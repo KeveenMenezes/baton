@@ -17,6 +17,7 @@ import (
 // internal/screen's; these parse the arguments and print.
 
 func init() {
+	portedHere("open", "park", "autopark", "agent", "bg", "run-tab", "panels")
 	register(Command{Name: "open", Usage: "open <id> [--no-agent] [--no-focus]",
 		Summary: "the task on screen (its workspace or tab, the panels) with its implementer; unparks it", Run: runOpen})
 	register(Command{Name: "park", Usage: "park <id> [--force] [--reason TEXT]",

@@ -261,7 +261,7 @@ func runHub(args []string, out, errw io.Writer) error {
 			return e.usage(hubUsage)
 		}
 	}
-	act := bashtask.Task{Bin: e.taskBin(), Env: append(host.Environ(), "TASK_STAGE_BY=user"), Dir: e.cwd}
+	act := e.actionsWith("TASK_STAGE_BY=user")
 	cols, lines := atoiOr(host.Getenv("BOARD_COLS"), 0), atoiOr(host.Getenv("BOARD_LINES"), 0)
 	m := &hub.Model{
 		Load: func(_ context.Context, column, closed bool, prs hub.PRs) ([]hub.Row, []hub.Epic) {

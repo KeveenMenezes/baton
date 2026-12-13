@@ -43,10 +43,14 @@ type Host struct {
 	// Append adds a line to a file (BOARD_TRACE); Touch sets a stamp's time, creating it.
 	Append func(path, line string)
 	Touch  func(path string, at time.Time)
+	// Self is this binary, which a screen's action on a ported command runs (nil: none, every action goes to the
+	// bash task; tests, whose binary is the test binary).
+	Self func() (string, error)
 }
 
 var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols,
-	Tty: func() bool { return isTerminal(os.Stdin) }, Environ: os.Environ, Screen: ttyScreen, Append: appendLine, Touch: touch}
+	Tty: func() bool { return isTerminal(os.Stdin) }, Environ: os.Environ, Screen: ttyScreen, Append: appendLine, Touch: touch,
+	Self: os.Executable}
 
 // errNoTerminal: a live screen started without a terminal (an agent's shell, a pipe).
 var errNoTerminal = errors.New("needs a terminal")

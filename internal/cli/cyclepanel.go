@@ -8,7 +8,6 @@ import (
 
 	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/store"
-	"github.com/KeveenMenezes/baton/internal/tui/bashtask"
 	"github.com/KeveenMenezes/baton/internal/tui/cyclepanel"
 	"github.com/KeveenMenezes/baton/internal/tui/panel"
 )
@@ -122,7 +121,7 @@ func runCycle(args []string, out, errw io.Writer) error {
 		_, err = fmt.Fprintln(out, frame(cols, lines))
 		return err
 	}
-	act := bashtask.Task{Bin: e.taskBin(), Env: append(host.Environ(), "TASK_STAGE_BY=user"), Dir: e.cwd}
+	act := e.actionsWith("TASK_STAGE_BY=user")
 	keys := &cyclepanel.Keys{ID: r.ID, Load: func() cyclepanel.Data { return e.cycleData(r) }, Act: act, Now: host.Now}
 	m := &panel.Model{Sig: func() string { return cycleSig(r) }, Frame: frame, Key: keys.Key, Cols: cols,
 		Lines: lines, Fixed: fixed}

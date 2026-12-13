@@ -16,7 +16,6 @@ import (
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tui"
-	"github.com/KeveenMenezes/baton/internal/tui/bashtask"
 	"github.com/KeveenMenezes/baton/internal/tui/boardview"
 )
 
@@ -25,10 +24,8 @@ func init() {
 		Summary: "the live board of an epic: columns from Azure/GitHub, keys h/l j/k enter u p c a r ? q", Run: runBoard})
 }
 
-// actions is the bash task the screens act through (TASK_BIN) until Phase 5a ports each command.
-func (e *env) actions() tui.Actions {
-	return bashtask.Task{Bin: e.taskBin(), Env: host.Environ(), Dir: e.cwd}
-}
+// actions is what the screens act through: this binary for the ported commands, the bash task (TASK_BIN) for the rest.
+func (e *env) actions() tui.Actions { return e.actionsWith() }
 
 // epicLabel is "short · title" from the epic's note. Ported from epic_label (dotfiles task/epic.sh).
 func (e *env) epicLabel(id string) string {
@@ -55,8 +52,8 @@ func (e *env) account(epic string) string {
 	return e.UI.WorkName
 }
 
-// autoparker runs the auto-park of an epic (every epic when "") for the board and the hub pane, through the bash
-// task. It skips while the all-epics stamp is fresh (baton watch or the hub popup did every epic) or, for one epic,
+// autoparker runs the auto-park of an epic (every epic when "") for the board and the hub pane, through the
+// screens' actions (this binary; the bash task with TASK_BATON=0). It skips while the all-epics stamp is fresh (baton watch or the hub popup did every epic) or, for one epic,
 // while that epic's own stamp is, unless forced (a). It touches only the stamp of what it runs: an epic's run must
 // not make the watch skip the other epics for a period.
 func (e *env) autoparker(epic string) func(ctx context.Context, force bool) string {
