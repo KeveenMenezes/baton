@@ -1,0 +1,96 @@
+# briefing: plan approved
+$ task __briefing t1 plan-approved
+-- exit: 0
+-- stdout
+Task t1, plan-approved. Your part: the user approved the plan. Now write the code, the automated tests and the docs, without asking again. When it is done: task ready . check (the check starts by itself: a fresh reviewer, then the tester). Keep the first line of TASK.md Next step current (one sentence, in English; the block under it is written by task); talk to the user in their own language (usually Brazilian Portuguese). Cycle now: stage build · plan approved (check yes) · acceptance 0/2. Acceptance criteria: a1 todo: the thing works; a2 todo: the docs say how.
+-- stderr (sorted)
+
+-- files of t1
+== TASK.md
+---
+ticket: -
+title: "Parity task"
+stage: build
+epic: -
+created: 2026-12-12
+tags: [task]
+---
+# t1
+
+<!-- The stage (front matter), the rest of the task cycle (rounds), the acceptance criteria and the change map
+     (.task/) change only through `task stage`, `task ready`, `task accept` and `task map`; this file stays the memory. Next step is
+     shown in the panels: English; the rest in the user's language. -->
+
+## Context
+
+
+## Repositories
+<!-- repos:start -->
+<!-- repos:end -->
+
+## Decisions
+
+
+## Next step
+Write the code.
+
+<!-- auto:start: written by task from .task/ (stage, criteria, findings, PR); write your own line above it -->
+- stage build · plan approved (check yes) · acceptance 0/2
+- todo a1: the thing works
+- todo a2: the docs say how
+<!-- auto:end -->
+
+
+## Log
+Older entries: LOG.md (`task log` adds one and moves the oldest there).
+- STAMP stage: none → build
+- STAMP ready: plan: x — plan, check no (small), next build (waiting for the user)
+- STAMP check: yes — risky
+- STAMP plan approved by the user (check: yes)
+
+== LOG.md
+# Log — t1
+
+Older entries of TASK.md's Log, oldest first. Not imported into sessions.
+
+- STAMP task created
+
+== .task/acceptance.json
+[
+  {
+    "id": "a1",
+    "description": "the thing works",
+    "steps": [
+      "run it",
+      "see it"
+    ],
+    "passes": false
+  },
+  {
+    "id": "a2",
+    "description": "the docs say how",
+    "steps": [],
+    "passes": false
+  }
+]
+
+== .task/state.json
+{
+  "stage_log": [
+    {
+      "stage": "build",
+      "from": null,
+      "at": "AT",
+      "ts":TS,
+      "by": "user"
+    }
+  ],
+  "ready": null,
+  "rounds": 0,
+  "plan_approved": true,
+  "check_phase": null,
+  "env_blocked": [],
+  "check": "yes",
+  "check_why": "risky"
+}
+

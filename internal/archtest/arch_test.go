@@ -29,6 +29,7 @@ var allowed = map[string][]string{
 	"internal/screen":     {"internal/model", "internal/cycle", "internal/board", "internal/mux", "internal/agent", "internal/config"},
 	"internal/watch":      {"internal/model", "internal/config", "internal/memory", "internal/mux", "internal/store", "internal/watch"},
 	"internal/preflight":  {"internal/config"},
+	"internal/e2e":        {}, // runs the built binary only; its code is all in _test.go files
 	"internal/agentstate": {},
 	"internal/vcs":        {"internal/vcs"},
 	"internal/assets":     {},

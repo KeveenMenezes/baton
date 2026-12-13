@@ -1,0 +1,287 @@
+# stats --json
+$ task stats --json
+-- exit: 0
+-- stdout
+{
+ "summary": {
+  "date": "2026-12-13",
+  "days": 7,
+  "sessions": 0,
+  "avg_ctx_per_call": 0,
+  "max_compactions": 0,
+  "sessions_over_3_compactions": 0,
+  "in_task_share": 0,
+  "subagent_share": 0.0,
+  "controller_avg_ctx": null,
+  "active_tasks_with_next_step": "1/1",
+  "cycle": {
+   "tasks_with_a_stage": 1,
+   "hours_per_stage": {
+    "build": 0.0,
+    "check": 0.0,
+    "ship": 0.0
+   },
+   "avg_rounds": 2.0
+  },
+  "tasks": [
+   {
+    "task": "t1",
+    "stage": "check",
+    "rounds": 2,
+    "lead_time_h": 0.0,
+    "user_gates": 1,
+    "user_interventions": 6,
+    "tokens": 0,
+    "findings": 2,
+    "findings_blocking": 1,
+    "checks_skipped": 0
+   }
+  ],
+  "task_calls": {
+   "total": 0,
+   "per_task_session": 0.0,
+   "by_subcommand": {},
+   "by_role": {}
+  },
+  "tooling_hours": 0.0,
+  "targets": {
+   "avg_ctx": 150000,
+   "compactions": 3,
+   "in_task_share": 0.8,
+   "controller_avg_ctx": 100000
+  }
+ },
+ "sessions": []
+}
+-- stderr (sorted)
+
+-- files of t1
+== TASK.md
+---
+ticket: -
+title: "Parity task"
+stage: check
+epic: -
+created: 2026-12-12
+tags: [task]
+parked: STAMP
+---
+# t1
+
+<!-- The stage (front matter), the rest of the task cycle (rounds), the acceptance criteria and the change map
+     (.task/) change only through `task stage`, `task ready`, `task accept` and `task map`; this file stays the memory. Next step is
+     shown in the panels: English; the rest in the user's language. -->
+
+## Context
+
+
+## Repositories
+<!-- repos:start -->
+<!-- repos:end -->
+
+## Decisions
+
+
+## Next step
+Write the code.
+
+<!-- auto:start: written by task from .task/ (stage, criteria, findings, PR); write your own line above it -->
+- stage check (round 2) · check: review · acceptance 1/1 · 1 open finding
+- finding f2 minor y.go: naming
+<!-- auto:end -->
+
+
+## Log
+Older entries: LOG.md (`task log` adds one and moves the oldest there).
+- STAMP entry 3
+- STAMP entry 4
+- STAMP entry 5
+- STAMP stage: build → check
+
+== LOG.md
+# Log — t1
+
+Older entries of TASK.md's Log, oldest first. Not imported into sessions.
+
+- STAMP task created
+- STAMP stage: none → build
+- STAMP ready: plan: x — plan, check no (small), next build (waiting for the user)
+- STAMP check: yes — risky
+- STAMP plan approved by the user (check: yes)
+- STAMP check: no — set by the user
+- STAMP map: db → failed
+- STAMP check: yes — set by the user
+- STAMP ready: build done — built; the check starts
+- STAMP stage: build → check
+- STAMP review: blocking finding on repo/x.go:12 — nil deref
+- STAMP review: minor finding on y.go — naming
+- STAMP check: blocking findings open → back to build
+- STAMP stage: check → build
+- STAMP review: finding f1 fixed
+- STAMP ready: build done; the check starts
+- STAMP stage: build → check
+- STAMP check: review done — all good; the tester starts
+- STAMP acceptance: a1 passes (1/2) — ran it
+- STAMP acceptance: a2 fails (1/2) — missing
+- STAMP ready: evidence — next ship (waiting for the user)
+- STAMP stage: check → ship
+- STAMP ship with acceptance 1/2 passing
+- STAMP ready: back to build — PR round: rename
+- STAMP stage: ship → build
+- STAMP stage: build → done
+- STAMP stage: done → paused
+- STAMP parked: manual
+- STAMP stage: paused → build
+- STAMP free text
+- STAMP more text
+- STAMP entry 1
+- STAMP entry 2
+
+== .task/acceptance.json
+[
+  {
+    "id": "a1",
+    "description": "the thing works",
+    "steps": [
+      "run it",
+      "see it"
+    ],
+    "passes": true,
+    "at": "AT",
+    "note": "ran it"
+  }
+]
+
+== .task/map.json
+{
+  "nodes": [
+    {
+      "id": "api",
+      "kind": "service",
+      "label": "The API",
+      "summary": "routes",
+      "status": "planned",
+      "link": "http://x"
+    },
+    {
+      "id": "db",
+      "kind": "data",
+      "label": "DB",
+      "summary": "",
+      "status": "failed",
+      "link": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "api",
+      "to": "db"
+    }
+  ]
+}
+
+== .task/review.json
+[
+  {
+    "id": "f1",
+    "severity": "blocking",
+    "file": "repo/x.go",
+    "line": 12,
+    "summary": "nil deref",
+    "status": "fixed",
+    "sha": "0b3b781"
+  },
+  {
+    "id": "f2",
+    "severity": "minor",
+    "file": "y.go",
+    "line": null,
+    "summary": "naming",
+    "status": "open",
+    "sha": "0b3b781"
+  }
+]
+
+== .task/state.json
+{
+  "stage_log": [
+    {
+      "stage": "build",
+      "from": null,
+      "at": "AT",
+      "ts":TS,
+      "by": "user"
+    },
+    {
+      "stage": "check",
+      "from": "build",
+      "at": "AT",
+      "ts":TS,
+      "by": "agent"
+    },
+    {
+      "stage": "build",
+      "from": "check",
+      "at": "AT",
+      "ts":TS,
+      "by": "agent"
+    },
+    {
+      "stage": "check",
+      "from": "build",
+      "at": "AT",
+      "ts":TS,
+      "by": "agent"
+    },
+    {
+      "stage": "ship",
+      "from": "check",
+      "at": "AT",
+      "ts":TS,
+      "by": "user"
+    },
+    {
+      "stage": "build",
+      "from": "ship",
+      "at": "AT",
+      "ts":TS,
+      "by": "agent"
+    },
+    {
+      "stage": "done",
+      "from": "build",
+      "at": "AT",
+      "ts":TS,
+      "by": "user"
+    },
+    {
+      "stage": "paused",
+      "from": "done",
+      "at": "AT",
+      "ts":TS,
+      "by": "user"
+    },
+    {
+      "stage": "build",
+      "from": "paused",
+      "at": "AT",
+      "ts":TS,
+      "by": "user"
+    },
+    {
+      "stage": "check",
+      "from": "build",
+      "at": "AT",
+      "ts":TS,
+      "by": "user"
+    }
+  ],
+  "ready": null,
+  "rounds": 2,
+  "plan_approved": false,
+  "check_phase": "review",
+  "env_blocked": [],
+  "check": "yes",
+  "check_why": "set by the user"
+}
+
