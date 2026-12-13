@@ -6,7 +6,7 @@ tracker or agent runtime is in use.
 
 ```mermaid
 flowchart LR
-  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight & agentstate
+  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight & agentstate & vcs
   preflight[internal/preflight] --> config
   screen[internal/screen] --> cycle & mux & agent & board
   watch[internal/watch] --> store & mux
@@ -17,6 +17,7 @@ flowchart LR
   tracker[internal/tracker] --> model
   mux[internal/mux] --> model & agentstate
   agentstate[internal/agentstate]
+  vcs[internal/vcs]
   agent[internal/agent] --> model
   cycle[internal/cycle] --> model
   memory[internal/memory]
@@ -41,6 +42,7 @@ flowchart LR
 | `internal/watch` | `baton watch`: the daemon's loop and stamps, the blocked-agent notification, the ship tick; adapters `bash/` (the task commands it still runs: epic sync, autopark, `__cycle-tick`), `launchd/` (macOS) and `systemd/` (Linux, a `systemd --user` unit) for install, uninstall, status (ADR 0009) | `model`, `config`, `memory`, `mux`, `store` | the cache folder (`~/.cache/task`), `task` subprocesses, `plutil`/`launchctl`/`systemctl` |
 | `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `tmux/` (sessions, windows and panes; labels and tokens in `@baton_*` options; the agents from the registry), `none/` (prints the command to start a role and the text to paste; the agents from the registry), `desktop/` (osascript / notify-send), `fake/` (in memory, for tests) (ADR 0009) | `model`, `config`, `agentstate` | processes via adapters |
 | `internal/agentstate` | the agent registry: the status and session of each Claude Code session, from its hooks (`baton hook agent-state`), one JSON file per session under `$XDG_STATE_HOME/baton/agents` (ADR 0009) | – | the registry folder |
+| `internal/vcs[/…]` | the port to git for the life-cycle commands (worktrees: add, remove, dirty count, branch, main clone, default base, the bootstrap script); `git/` (the git CLI), `fake/` (in memory, for tests) | – | processes via `git/` |
 | `internal/agent[/…]` | the agent names and the runtime port; `claude/` (Claude Code's command line for a role) | `model`, `config` | builds command lines |
 
 The table is enforced by `internal/archtest`.

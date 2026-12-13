@@ -33,6 +33,7 @@ type Env struct {
 	Tracker    Tracker
 	Screen     Screen
 	Watch      Watch
+	Life       Life // the life-cycle commands' settings per space (lifecycle.go)
 	// File is the config file read ("" without one); Sources says where each setting the file can hold came from
 	// (`baton config show`): "env <NAME>", "file" or "default".
 	File    string
@@ -210,6 +211,7 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.Tracker = trackerEnv(s, c, spaces)
 	e.Screen = screenEnv(s, c)
 	e.Watch = watchEnv(s, c)
+	e.Life = lifeEnv(getenv, spaces, e.Spaces, e.Roots, e.Watch.Dotfiles)
 	return e
 }
 
