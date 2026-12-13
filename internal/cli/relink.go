@@ -25,19 +25,6 @@ func init() {
 
 var ghTicketRx = regexp.MustCompile(`^[^/]+/[^#]+#[0-9]+$`)
 
-// claudeDirs are the Claude config folders whose projects/ hold the transcripts: TASK_CLAUDE_DIRS (space-separated),
-// else ~/.claude and CLAUDE_CONFIG_DIR.
-func claudeDirs() []string {
-	if v := host.Getenv("TASK_CLAUDE_DIRS"); v != "" {
-		return strings.Fields(v)
-	}
-	ds := []string{filepath.Join(host.Getenv("HOME"), ".claude")}
-	if c := host.Getenv("CLAUDE_CONFIG_DIR"); c != "" && c != ds[0] {
-		ds = append(ds, c)
-	}
-	return ds
-}
-
 // runRelink links an existing task to a ticket: front matter (ticket, title, upstream state; parent and epic for
 // Azure) and both epics' lists; --rename moves it to the standard name. Branches are never renamed. It refuses while
 // an agent of the task works; idle ones are stopped and resumed by id. Ported from cmd_relink (dotfiles task/relink.sh).
@@ -144,7 +131,7 @@ func runRelink(args []string, out, errw io.Writer) error {
 		} else {
 			steps = append(steps, fmt.Sprintf("move the rest of %s (TASK.md, .task/, .claude/…) to %s; symlink %s → %s", r.Dir, newDir, id, newID))
 		}
-		for _, t := range store.Transcripts(claudeDirs(), oldEnc, store.Subdirs(r.Dir)) {
+		for _, t := range store.Transcripts(e.ClaudeDirs, oldEnc, store.Subdirs(r.Dir)) {
 			steps = append(steps, fmt.Sprintf("transcripts: %s → %s (a symlink stays)", t, strings.Replace(t, oldEnc, newEnc, 1)))
 		}
 		steps = append(steps, "TASK.md heading and CLAUDE.md for "+newID)
@@ -198,7 +185,7 @@ func runRelink(args []string, out, errw io.Writer) error {
 		if err := store.MoveRest(r.Dir, newDir); err != nil {
 			return err
 		}
-		for _, t := range store.Transcripts(claudeDirs(), oldEnc, store.Subdirs(newDir)) {
+		for _, t := range store.Transcripts(e.ClaudeDirs, oldEnc, store.Subdirs(newDir)) {
 			if err := store.MoveTranscript(t, strings.Replace(t, oldEnc, newEnc, 1)); err != nil {
 				e.warn(err.Error())
 			}

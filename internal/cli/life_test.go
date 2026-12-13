@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -378,10 +379,14 @@ func TestMove(t *testing.T) {
 }
 
 // relink: dry run changes nothing; --rename --yes moves the worktrees, the rest of the folder (a symlink stays),
-// the transcripts (task folder and worktree, never one that only shares the prefix).
+// the transcripts (task folder and worktree, never one that only shares the prefix) of every folder claude_dirs
+// names, not only ~/.claude and CLAUDE_CONFIG_DIR (review f5).
 func TestRelink(t *testing.T) {
-	claude := t.TempDir()
-	w := newLifeWorld(t, map[string]string{"BATON_SPACES": "personal", "TASK_TRACKER": "0", "TASK_CLAUDE_DIRS": claude})
+	claude, other := t.TempDir(), t.TempDir()
+	cfg := filepath.Join(t.TempDir(), "config.toml")
+	must0(t, os.WriteFile(cfg, []byte(fmt.Sprintf("claude_dirs = [%q, %q]\n", other, claude)), 0o644))
+	w := newLifeWorld(t, map[string]string{"BATON_SPACES": "personal", "TASK_TRACKER": "0", "BATON_CONFIG": cfg,
+		"HOME": t.TempDir()})
 	ok := must(t)
 	ok(w.run("new", "-", "fix thing", "--repo", "api", "--no-open"))
 	d := filepath.Join(w.root, "fix-thing")
