@@ -116,7 +116,7 @@ func runWatch(args []string, out, errw io.Writer) error {
 	if steps == nil {
 		steps = bash.Task{Bin: e.taskBin()}
 	}
-	w := &watch.Watcher{Env: e.Watch, Mux: e.muxOf(), Store: e.st, Steps: steps, Home: home, Self: dot,
+	w := &watch.Watcher{Env: e.Watch, Mux: e.muxOf(io.Discard), Store: e.st, Steps: steps, Home: home, Self: dot,
 		Notify: e.Screen.Notify, Now: host.Now, Out: out}
 	if w.Env.Dotfiles = host.Getenv("TASK_DOTFILES"); w.Env.Dotfiles == "" { // as the bash says it
 		w.Env.Dotfiles = "~/dotfiles"

@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"github.com/KeveenMenezes/baton/internal/agent/claude"
+	"github.com/KeveenMenezes/baton/internal/agentstate"
 	"github.com/KeveenMenezes/baton/internal/config"
 	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/mux/fake"
+	"github.com/KeveenMenezes/baton/internal/mux/none"
 )
 
 type notes struct {
@@ -428,5 +430,45 @@ func TestPreviousReviewers(t *testing.T) {
 		if got := previousReviewers(c.prevs, c.old, c.closed); got != c.want {
 			t.Errorf("previousReviewers(%q, %q, %q) = %q, want %q", c.prevs, c.old, c.closed, got, c.want)
 		}
+	}
+}
+
+// none: no screen; the role's command and its briefing are printed, the live agents come from the registry.
+func TestHeadless(t *testing.T) {
+	ctx := context.Background()
+	var b strings.Builder
+	var live []agentstate.Entry
+	m := none.Mux{W: &b, Agents: func() []agentstate.Entry { return live }}
+	warns := []string{}
+	s := service(m, &warns)
+	n := newNotes(model.State{Stage: model.StageBuild})
+	if rest := s.Run(ctx, Task{ID: id, Dir: "/t/x", Notes: n}, []cycle.Effect{eff("relabel"), eff("roles", "", "build"), eff("notify-ready", "check", "")}); rest != nil {
+		t.Fatalf("rest %v", rest)
+	}
+	out := b.String()
+	if !strings.Contains(out, "# start t8880-migracao-plataforma-impl in a terminal:\ncd /t/x && BATON_AGENT=t8880-migracao-plataforma-impl claude --append-system-prompt-file /r/implementer.md -n '8880 · migracao-plataforma · implementer'") ||
+		!strings.Contains(out, "--session-id uuid-1\n# paste into t8880-migracao-plataforma-impl:\nTask "+id+", build. Your part: write the plan") ||
+		!strings.Contains(out, "8880 ready: check: 8880 migracao-plataforma") {
+		t.Errorf("output\n%s", out)
+	}
+	if n.fields["session_implementer"] != "uuid-1" || len(warns) != 0 ||
+		!reflect.DeepEqual(n.logs, []string{"cycle: build → implementer (t8880-migracao-plataforma-impl): briefing printed (no multiplexer)"}) {
+		t.Errorf("fields %v logs %v warns %v", n.fields, n.logs, warns)
+	}
+	// the implementer runs (its hooks filled the registry): only the text to paste
+	live = []agentstate.Entry{{Session: "uuid-1", Name: "t8880-migracao-plataforma-impl", Status: "idle"}}
+	b.Reset()
+	n.logs = nil
+	s.Run(ctx, Task{ID: id, Dir: "/t/x", Notes: n}, []cycle.Effect{eff("brief", "implementer", "plan-approved")})
+	if out := b.String(); strings.Contains(out, "# start") || !strings.HasPrefix(out, "# paste into t8880-migracao-plataforma-impl:\nTask "+id+", plan-approved.") {
+		t.Errorf("live agent\n%s", out)
+	}
+	// leaving the check: a busy reviewer (by the registry) is left alone
+	live = []agentstate.Entry{{Session: "r1", Name: "t8880-migracao-plataforma-review", Status: "working"}}
+	n = newNotes(model.State{Stage: model.StageShip})
+	n.fields["session_reviewer"] = "r1"
+	s.Run(ctx, Task{ID: id, Dir: "/t/x", Notes: n}, []cycle.Effect{eff("park-role", "reviewer")})
+	if len(warns) != 1 || !strings.Contains(warns[0], "is working: left as it is") {
+		t.Errorf("warns %v", warns)
 	}
 }

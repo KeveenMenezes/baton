@@ -69,14 +69,14 @@ func newSession() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-// runEffects runs on screen the effects baton can run (ADR 0005) and returns the rest for the bash. Everything
-// goes back with TASK_BATON_EFFECTS=bash or BATON_MUX=none (no screen to run them on).
+// runEffects runs on screen the effects baton can run (ADR 0005) and returns the rest for the bash (everything
+// with TASK_BATON_EFFECTS=bash). With mux none, a role's start command and briefing are printed on stderr.
 func (e *env) runEffects(r store.Ref, effs []cycle.Effect) []cycle.Effect {
-	if len(effs) == 0 || e.Screen.Bash || (e.Mux == "none" && host.Mux == nil) {
+	if len(effs) == 0 || e.Screen.Bash {
 		return effs
 	}
 	s := &screen.Service{
-		Mux: e.muxOf(), Runtime: claude.Runtime{}, Env: e.Screen, Roles: !e.CycleOff,
+		Mux: e.muxOf(e.errw), Runtime: claude.Runtime{}, Env: e.Screen, Roles: !e.CycleOff,
 		Warn: e.warn, NewID: newSession, Prog: e.Prog,
 		Preflight: func(ctx context.Context, _ screen.Task) []string { return e.preflight(ctx, r) },
 	}

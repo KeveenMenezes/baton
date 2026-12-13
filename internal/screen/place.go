@@ -16,13 +16,17 @@ import (
 // down: the multiplexer did not answer (the role effects only warn).
 type placement struct {
 	ws, main string
-	down     bool
+	down     bool // the multiplexer did not answer
+	headless bool // a multiplexer that shows nothing (none): the agents' commands are printed
 }
 
 // place finds the task's workspace. Without one (the task is not open, or it lives as a tab of the epic's
 // workspace) the effect goes back to the bash, whose task_up opens it (workspace, panels, WIP check).
 // Ported from task_live (dotfiles task/layout.sh), for the workspace-per-task layout.
 func (s *Service) place(ctx context.Context, t Task) (placement, error) {
+	if mux.IsHeadless(s.Mux) { // none: nothing to place; the commands are printed
+		return placement{headless: true}, nil
+	}
 	snap, err := s.Mux.Snapshot(ctx)
 	if err != nil {
 		return placement{down: true}, nil
@@ -116,18 +120,21 @@ func (s *Service) rolePane(ctx context.Context, t Task, p placement, tab string,
 // adopted, the old kept in previous_<role>); else a new agent in the role's pane, resuming the session when the
 // runtime has its transcript. Ported from role_up (dotfiles task/epic.sh), for the task kind.
 func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role, focus bool) (string, error) {
-	tab, err := s.roleTab(ctx, t, p, r)
-	if err != nil {
-		return "", err
+	var tab string
+	if !p.headless {
+		var err error
+		if tab, err = s.roleTab(ctx, t, p, r); err != nil {
+			return "", err
+		}
 	}
 	name := s.name(t, r)
 	key := "session_" + string(r)
 	uuid := t.Notes.Field(key)
 	if a, ok := s.agentOf(ctx, uuid); ok {
-		if a.Name != name {
+		if a.Name != name && !p.headless {
 			_ = s.Mux.RenameAgent(ctx, a.PaneID, name)
 		}
-		if focus {
+		if focus && !p.headless {
 			_ = s.Mux.Focus(ctx, mux.Focus{Workspace: p.ws, Tab: tab, Agent: a.PaneID})
 		}
 		return name, nil
@@ -151,9 +158,12 @@ func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role,
 			return "", err
 		}
 	}
-	pane, err := s.rolePane(ctx, t, p, tab, r)
-	if err != nil {
-		return "", err
+	var pane string
+	if !p.headless {
+		var err error
+		if pane, err = s.rolePane(ctx, t, p, tab, r); err != nil {
+			return "", err
+		}
 	}
 	effort := s.Env.Effort[string(r)]
 	if effort == "" && r == model.RoleReviewer {
@@ -168,11 +178,12 @@ func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role,
 		Resume: t.Notes.SessionExists(uuid), Model: s.Env.Model[string(r)], Effort: effort,
 		Window1M: s.Env.Window1M[string(r)], Dirs: dirs,
 	})
-	if focus {
+	if focus && !p.headless {
 		_ = s.Mux.Focus(ctx, mux.Focus{Workspace: p.ws, Tab: tab})
 	}
 	start := mux.Start{Name: name, Kind: s.Env.AgentKind, Pane: pane, Dir: t.Dir, Args: args}
 	// a pane that was just made is still loading its shell (direnv, prompt): retry while the multiplexer says so
+	var err error
 	for tries := 0; ; tries++ {
 		err = s.Mux.StartAgent(ctx, start)
 		if !errors.Is(err, mux.ErrShellLoading) || tries >= 40 {

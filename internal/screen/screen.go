@@ -224,10 +224,11 @@ func (s *Service) agentOf(ctx context.Context, session string) (mux.Agent, bool)
 	return mux.Agent{}, false
 }
 
-func (s *Service) paneStatus(ctx context.Context, pane string) string {
-	p, err := s.Mux.Pane(ctx, pane)
+// statusOf is the agent's status as its pane shows it now; without a pane to read (none) the snapshot's.
+func (s *Service) statusOf(ctx context.Context, a mux.Agent) string {
+	p, err := s.Mux.Pane(ctx, a.PaneID)
 	if err != nil {
-		return ""
+		return a.Status
 	}
 	return p.AgentStatus
 }
@@ -239,7 +240,7 @@ func (s *Service) parkRole(ctx context.Context, t Task, r model.Role) {
 	if !ok {
 		return
 	}
-	if st := s.paneStatus(ctx, a.PaneID); mux.Busy(st) {
+	if st := s.statusOf(ctx, a); mux.Busy(st) {
 		s.Warn(fmt.Sprintf("the %s of %s is %s: left as it is", r, t.ID, st))
 		return
 	}
@@ -309,7 +310,7 @@ func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, ol
 	if !ok {
 		return "", true
 	}
-	if st := s.paneStatus(ctx, a.PaneID); mux.Busy(st) {
+	if st := s.statusOf(ctx, a); mux.Busy(st) {
 		s.Warn(fmt.Sprintf("the reviewer of %s is %s: the fresh review waits", t.ID, st))
 		return "", false
 	}
@@ -355,6 +356,10 @@ func (s *Service) briefAt(ctx context.Context, t Task, place placement, r model.
 	}
 	if s.Mux.Prompt(ctx, name, cycle.Briefing(t.ID, what, t.Notes.Cycle(), s.Env.Brief[string(r)])+s.Env.BriefSuffix) != nil {
 		s.Warn("could not brief " + name)
+	}
+	if place.headless {
+		t.Notes.Log(fmt.Sprintf("cycle: %s → %s (%s): briefing printed (no multiplexer)", what, r, name))
+		return nil
 	}
 	t.Notes.Log(fmt.Sprintf("cycle: %s → %s (%s) briefed", what, r, name))
 	return nil

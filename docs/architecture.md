@@ -6,7 +6,7 @@ tracker or agent runtime is in use.
 
 ```mermaid
 flowchart LR
-  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight
+  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight & agentstate
   preflight[internal/preflight] --> config
   screen[internal/screen] --> cycle & mux & agent & board
   watch[internal/watch] --> store & mux
@@ -15,7 +15,8 @@ flowchart LR
   stats[internal/stats]
   store[internal/store] --> model & cycle & memory & config
   tracker[internal/tracker] --> model
-  mux[internal/mux] --> model
+  mux[internal/mux] --> model & agentstate
+  agentstate[internal/agentstate]
   agent[internal/agent] --> model
   cycle[internal/cycle] --> model
   memory[internal/memory]
@@ -38,7 +39,8 @@ flowchart LR
 | `internal/tracker[/…]` | the port (`Item`, `Start`, `PRLine`); `github/` (gh with the folder's account: PR line, issue, start = assign + linked branch), `azure/` (Boards REST with a token from az, sent in a header, never on a command line), `prcache/` (the PR line cache, the bash's files), `fake/` | `model`, `config` | network via adapters, cache files |
 | `internal/screen` | runs the cycle's effects on the multiplexer (stage tokens, ready notification, role agents parked, started and briefed); hands the rest back to the bash (ADR 0005) | `model`, `cycle`, `board`, `mux`, `agent`, `config` | through the ports; the notes through an interface |
 | `internal/watch` | `baton watch`: the daemon's loop and stamps, the blocked-agent notification, the ship tick; adapters `bash/` (the task commands it still runs: epic sync, autopark, `__cycle-tick`) and `launchd/` (install, uninstall, status) | `model`, `config`, `memory`, `mux`, `store` | the cache folder (`~/.cache/task`), `task` subprocesses, `plutil`/`launchctl` |
-| `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `none/` (prints what it would run), `fake/` (in memory, for tests); tmux later | `model`, `config` | processes via adapters |
+| `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `tmux/` (sessions, windows and panes; labels and tokens in `@baton_*` options; the agents from the registry), `none/` (prints the command to start a role and the text to paste; the agents from the registry), `desktop/` (osascript / notify-send), `fake/` (in memory, for tests) (ADR 0008) | `model`, `config`, `agentstate` | processes via adapters |
+| `internal/agentstate` | the agent registry: the status and session of each Claude Code session, from its hooks (`baton hook agent-state`), one JSON file per session under `$XDG_STATE_HOME/baton/agents` (ADR 0008) | – | the registry folder |
 | `internal/agent[/…]` | the agent names and the runtime port; `claude/` (Claude Code's command line for a role) | `model`, `config` | builds command lines |
 
 The table is enforced by `internal/archtest`.

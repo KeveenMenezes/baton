@@ -92,7 +92,7 @@ func runDoctor(args []string, out, errw io.Writer) error {
 			plans = append(plans, m)
 		}
 	}
-	snap, serr := e.muxOf().Snapshot(context.Background())
+	snap, serr := e.muxOf(io.Discard).Snapshot(context.Background())
 	var left, restart []string
 	for _, m := range plans {
 		label := m.Kind + " " + m.ID

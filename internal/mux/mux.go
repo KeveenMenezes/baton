@@ -5,6 +5,7 @@ package mux
 import (
 	"context"
 	"errors"
+	"strings"
 )
 
 // AgentStatus is what the multiplexer knows about an agent's pane.
@@ -84,6 +85,13 @@ type Start struct {
 	Args []string // the runtime's arguments
 }
 
+// Headless is a multiplexer that shows nothing (none): the caller prints what to run instead of placing panes. The
+// role agents run wherever the user starts them; the agent registry (Claude Code's hooks) says how they are.
+type Headless interface{ Headless() }
+
+// IsHeadless says whether m shows nothing.
+func IsHeadless(m Mux) bool { _, ok := m.(Headless); return ok }
+
 // Errors an adapter returns that the caller acts on.
 var (
 	// ErrNoScreen: the multiplexer is not running or cannot do it (none); the caller hands the work back.
@@ -127,4 +135,31 @@ type Mux interface {
 	Prompt(ctx context.Context, name, text string) error
 	// RenameAgent names the agent running in pane.
 	RenameAgent(ctx context.Context, pane, name string) error
+}
+
+// Command is the shell line that starts an agent in its folder: `cd 'dir' && BATON_AGENT='name' kind args…`, each
+// word quoted for a POSIX shell (the pane's shell must read that syntax). BATON_AGENT names the agent to the hooks
+// that fill the agent registry.
+func Command(s Start) string {
+	words := make([]string, 0, len(s.Args)+1)
+	words = append(words, Quote(s.Kind))
+	for _, a := range s.Args {
+		words = append(words, Quote(a))
+	}
+	line := strings.Join(words, " ")
+	if s.Name != "" {
+		line = "BATON_AGENT=" + Quote(s.Name) + " " + line
+	}
+	if s.Dir != "" {
+		line = "cd " + Quote(s.Dir) + " && " + line
+	}
+	return line
+}
+
+// Quote quotes a word for a POSIX shell: as it is when it is plain, else in single quotes.
+func Quote(w string) string {
+	if w != "" && strings.Trim(w, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./=:,+%@") == "" {
+		return w
+	}
+	return "'" + strings.ReplaceAll(w, "'", `'\''`) + "'"
 }

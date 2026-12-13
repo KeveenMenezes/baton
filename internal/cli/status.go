@@ -5,14 +5,19 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"time"
 
+	"github.com/KeveenMenezes/baton/internal/agentstate"
 	"github.com/KeveenMenezes/baton/internal/board"
 	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/mux"
+	"github.com/KeveenMenezes/baton/internal/mux/desktop"
 	"github.com/KeveenMenezes/baton/internal/mux/herdr"
 	"github.com/KeveenMenezes/baton/internal/mux/none"
+	"github.com/KeveenMenezes/baton/internal/mux/tmux"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
@@ -23,19 +28,40 @@ func init() {
 		Summary: "the active tasks (--all: every task) and their agents", Run: runList})
 }
 
-// muxOf is the multiplexer status and list read (herdr unless BATON_MUX=none).
-func (e *env) muxOf() mux.Mux {
+// muxOf is the multiplexer of the config (mux: herdr, tmux or none). none prints to w what the user runs by hand;
+// tmux and none read the agents from the registry the hooks fill (ADR 0008).
+func (e *env) muxOf(w io.Writer) mux.Mux {
 	if host.Mux != nil {
 		return host.Mux
 	}
-	if e.Mux == "none" {
-		return none.Mux{W: io.Discard}
+	switch e.Mux {
+	case "none":
+		return none.Mux{W: w, Agents: e.agents, Notifier: desktop.Notifier(runtime.GOOS)}
+	case "tmux":
+		m := tmux.New("", e.TmuxSocket)
+		reg := e.registry()
+		m.Agents, m.Notifier = e.agents, desktop.Notifier(runtime.GOOS)
+		m.Forget = func(session string) { _ = reg.Forget(session) }
+		return m
 	}
 	return herdr.New(e.Herdr)
 }
 
+func (e *env) registry() agentstate.Registry {
+	return agentstate.Registry{Dir: agentstate.Dir(host.Getenv)}
+}
+
+// agentAge: an entry of the registry older than this is an agent that died without its SessionEnd hook.
+const agentAge = 24 * time.Hour
+
+// agents are the registry's live agents, newest first.
+func (e *env) agents() []agentstate.Entry {
+	es, _ := e.registry().List() // an unreadable registry: no agent known
+	return agentstate.Fresh(es, host.Now(), agentAge)
+}
+
 func (e *env) snapshotMux() mux.Snapshot {
-	s, _ := e.muxOf().Snapshot(context.Background()) // what was read; a missing herdr is an empty screen
+	s, _ := e.muxOf(io.Discard).Snapshot(context.Background()) // what was read; a missing herdr is an empty screen
 	return s
 }
 

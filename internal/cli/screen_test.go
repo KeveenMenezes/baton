@@ -43,11 +43,25 @@ func TestEffectsRunOnScreen(t *testing.T) {
 	if e := strings.Join(effects(t, dir), " "); !strings.Contains(e, `"exit"`) {
 		t.Errorf("exit not handed back: %v (calls %v)", e, m.Calls)
 	}
-	// BATON_MUX=none: everything goes back (no screen)
+	// BATON_MUX=none: the role's command and briefing are printed; status shows the agent once its hooks ran
 	host.Mux = nil
-	dir, run = fixture(t, map[string]string{"TASK_BATON_EFFECTS": "", "BATON_MUX": "none"})
-	ok(run("stage", ".", "build"))
-	if e := strings.Join(effects(t, dir), " "); !strings.Contains(e, "relabel") || !strings.Contains(e, "roles") {
-		t.Errorf("none: %v", e)
+	state := t.TempDir()
+	dir, run = fixture(t, map[string]string{"TASK_BATON_EFFECTS": "", "BATON_MUX": "none", "BATON_STATE_DIR": state})
+	md, _ = os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if err := os.WriteFile(filepath.Join(dir, "TASK.md"), append([]byte("---\ntitle: t1\n---\n"), md...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errw := run("stage", ".", "build")
+	if code != 0 || len(effects(t, dir)) != 0 {
+		t.Fatalf("none: %d %v %s", code, effects(t, dir), errw)
+	}
+	m2 := regexp.MustCompile(`# start tt1-impl in a terminal:\ncd \S+ && BATON_AGENT=tt1-impl claude .*--session-id (\S+)\n# paste into tt1-impl:\nTask t1, build\.`).FindStringSubmatch(errw)
+	if m2 == nil {
+		t.Fatalf("none printed\n%s", errw)
+	}
+	host.Stdin = strings.NewReader(`{"hook_event_name":"UserPromptSubmit","session_id":"` + m2[1] + `","cwd":"` + dir + `"}`)
+	ok(run("hook", "agent-state"))
+	if _, out, _ := run("list", "--all", "--json"); !strings.Contains(out, `"working"`) {
+		t.Errorf("list after the hook\n%s", out)
 	}
 }
