@@ -20,6 +20,7 @@ type desk struct {
 	tasks   []Card
 	maps    bool
 	exits   []string
+	loose   []string
 	refresh []string
 	logs    []string
 }
@@ -27,6 +28,10 @@ type desk struct {
 func (d *desk) EpicLog(e, text string) { d.logs = append(d.logs, e+": "+text) }
 
 func (d *desk) Tasks(string) []Card { return d.tasks }
+func (d *desk) LooseEpic(t Task) (Epic, error) {
+	d.loose = append(d.loose, t.ID)
+	return Epic{ID: "0-loose", Label: "Loose · Tasks without an epic", Short: "Loose"}, nil
+}
 func (d *desk) Card(t Task) Card {
 	for _, c := range d.tasks {
 		if c.ID == t.ID {
@@ -95,7 +100,8 @@ func TestUpWorkspaces(t *testing.T) {
 func TestUpTabs(t *testing.T) {
 	m := &fake.Mux{NoGroups: true}
 	var warns, infos []string
-	s := lifeService(m, &desk{}, &warns, &infos)
+	d := &desk{}
+	s := lifeService(m, d, &warns, &infos)
 	s.Env.Panels = false
 	n := newNotes(model.State{Stage: model.StageBuild})
 	ws, tab, err := s.Up(context.Background(), task(n))
@@ -127,9 +133,12 @@ func TestUpTabs(t *testing.T) {
 	if s.Mode(context.Background()) != "tabs" {
 		t.Error("TASK_LAYOUT=tabs")
 	}
-	// a task without epic has no place in the tabs layout
-	if _, _, err := s.Up(context.Background(), Task{ID: id, Notes: n}); err == nil {
-		t.Error("no epic: want an error")
+	// a task without epic goes to the loose epic's workspace, as task_up did (review f9)
+	m = &fake.Mux{}
+	s.Mux = m
+	if _, _, err := s.Up(context.Background(), Task{ID: id, Notes: n}); err != nil || !reflect.DeepEqual(d.loose, []string{id}) ||
+		!m.Has("workspace Loose · Tasks without an epic") || !m.Has("tab w101 8880 · migracao-plataforma") {
+		t.Errorf("no epic: %v, loose %v, %q", err, d.loose, m.Calls)
 	}
 }
 

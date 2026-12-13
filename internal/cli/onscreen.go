@@ -192,6 +192,22 @@ func (d desk) Tasks(epic string) []screen.Card {
 }
 
 // Card reads one task.
+func (d desk) LooseEpic(t screen.Task) (screen.Epic, error) {
+	r, err := d.e.task(t.ID)
+	if err != nil {
+		return screen.Epic{}, err
+	}
+	id, err := d.e.looseEpic(d.e.st.RootOf(note(r)))
+	if err != nil {
+		return screen.Epic{}, err
+	}
+	if err := d.e.setEpic(r, id); err != nil {
+		return screen.Epic{}, err
+	}
+	d.e.refreshEpicBlock(id)
+	return d.e.epicOf(id), nil
+}
+
 func (d desk) Card(t screen.Task) screen.Card {
 	r, err := d.e.task(t.ID)
 	if err != nil {

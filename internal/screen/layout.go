@@ -53,6 +53,9 @@ type Desk interface {
 	Exit(ctx context.Context, t Task, stage string, yes bool) error
 	// EpicLog adds a line to the epic note's Log.
 	EpicLog(epic, text string)
+	// LooseEpic puts a task without an epic in the loose epic ("Tasks without an epic", made when missing) and
+	// writes it to the task's front matter. Ported from loose_epic (dotfiles task/epic.sh).
+	LooseEpic(t Task) (Epic, error)
 }
 
 // Place is something on screen that belongs to a task: its own workspace, or a tab of its epic's workspace.
@@ -343,6 +346,11 @@ func (s *Service) Up(ctx context.Context, t Task) (ws, tab string, err error) {
 	}
 	if ws, tab, _, ok := live(snap, t); ok {
 		return ws, tab, nil
+	}
+	if t.Epic.ID == "" && s.Desk != nil { // as task_up: a task without an epic goes to the loose one
+		if t.Epic, err = s.Desk.LooseEpic(t); err != nil {
+			return "", "", fmt.Errorf("%s has no epic: %w", t.ID, err)
+		}
 	}
 	s.wipCheck(ctx, snap, t)
 	var pane string

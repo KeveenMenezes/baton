@@ -9,6 +9,7 @@ import (
 
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/mux/fake"
+	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/watch/bash"
 )
 
@@ -142,5 +143,20 @@ func TestDoctorRelayout(t *testing.T) {
 	}
 	if code, _, _ := run("doctor", "relayout", "nope"); code == 0 {
 		t.Error("an unknown epic")
+	}
+}
+
+// open puts a task without an epic in the loose epic and writes it to the front matter (review f9).
+func TestOpenWithoutEpicGoesLoose(t *testing.T) {
+	dir, run := fixture(t, map[string]string{"TASK_BATON_EFFECTS": ""})
+	m := &fake.Mux{}
+	host.Mux = m
+	must(t)(run("open", "t1", "--no-agent"))
+	md, _ := os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if !strings.Contains(string(md), "epic: 0-loose") || !store.Exists(filepath.Join(filepath.Dir(dir), "_epics", "0-loose", "EPIC.md")) {
+		t.Errorf("loose epic\n%s\n%q", md, m.Calls)
+	}
+	if !m.Has("workspace t1 Loose") {
+		t.Errorf("not in the loose epic's group: %q", m.Calls)
 	}
 }
