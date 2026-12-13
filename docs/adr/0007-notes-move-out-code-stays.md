@@ -32,12 +32,19 @@ cheaper half of the same split.
   note without a prompt. Not `permissions.additionalDirectories` in the code folder's `.claude/settings.json`: a
   folder whose project settings add directories makes Claude ask the trust question again, in every new task folder,
   even under a trusted parent (seen in the end-to-end test). The hooks find the note with no config from the line
-  in CLAUDE.md that names it.
-- **`baton doctor migrate [<id>…|--all] [--apply]`** (`task doctor migrate`): a dry run unless `--apply`; under the
+  in CLAUDE.md that names it (with cwd elsewhere, from the session's project folder, `CLAUDE_PROJECT_DIR`). A bare
+  `<X>/<X>.md` is a note only at `<vault>/tasks|epics/<id>/` of a configured vault (a path the hooks name directly:
+  that shape), so a repository's `docs/docs.md` is never taken for one.
+- **`baton doctor migrate [<id>…|--all] [--apply] [--include-idle]`** (`task doctor migrate`): a dry run unless `--apply`; under the
   task's lock it moves the note, its log, `.task/` and `analises/` (a rename; copy and remove across disks),
   converts `epic:`, rewrites CLAUDE.md to name the note, and logs it. Idempotent: a migrated task is skipped and a
   migration cut short finishes on the next run. It refuses, changing nothing, while one of the task's agents is
-  working or waiting on the user (the multiplexer's snapshot; an unreadable multiplexer refuses too). Anything else
+  working or waiting on the user (the multiplexer's snapshot; an unreadable multiplexer refuses too), and while a
+  live idle session sits in its folders: that session holds the old note in its context and would edit it there,
+  an edit the vault's copy then hides. `--include-idle` migrates anyway and lists those sessions to restart. A
+  writer that resolved the task before the move follows it: a cycle file's or note's lock that moved while awaited
+  (or a folder that is no longer the task's) is resolved again by the id, so nothing is written to the old place
+  (the bash `with_lock` stops with "run it again"). Anything else
   in the folder (qa/, inputs, credential files) stays with the code: nothing sensitive goes to the vault.
 
 ## Consequences

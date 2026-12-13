@@ -23,16 +23,101 @@ func (s *Store) lock(path string) (func(), error) {
 	if err != nil {
 		return nil, fmt.Errorf("lock %s: %w", l, err)
 	}
-	return s.flock(f, l)
+	unlock, err := s.flock(f, l)
+	if err != nil {
+		return nil, err
+	}
+	// the lock file moved away while we waited (doctor migrate moves .task/ into the vault under this lock): the
+	// path is stale, and writing there would recreate an old .task/ that the vault's then shadows
+	if fi, err1 := os.Stat(l); err1 != nil || !sameFile(f, fi) {
+		unlock()
+		return nil, fmt.Errorf("%w: %s", errMoved, l)
+	}
+	return unlock, nil
 }
 
-// lockNote takes an exclusive flock(2) on the note itself.
-func (s *Store) lockNote(path string) (func(), error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("lock %s: %w", path, err)
+// errMoved: a cycle file's folder moved while its lock was awaited.
+var errMoved = errors.New("moved while waiting for its lock")
+
+func sameFile(f *os.File, fi os.FileInfo) bool {
+	ffi, err := f.Stat()
+	return err == nil && os.SameFile(ffi, fi)
+}
+
+// lockCycle locks the cycle file name of the task whose note folder is dir: dir re-resolved by the task's id
+// before taking the lock and again when the lock moved while awaited (a migration in between), so a writer that
+// resolved the task before `doctor migrate` writes to the vault, never to the old folder. It returns the file's
+// path, the unlock and the folder it settled on.
+func (s *Store) lockCycle(dir, name string) (string, func(), error) {
+	for range 3 {
+		dir = s.current(dir)
+		p := Path(dir, name)
+		unlock, err := s.lock(p)
+		if errors.Is(err, errMoved) {
+			continue
+		}
+		return p, unlock, err
 	}
-	return s.flock(f, path)
+	return "", nil, fmt.Errorf("%w: %s", errMoved, Path(dir, name))
+}
+
+// current is where the task whose note folder was dir keeps its cycle files now: its vault folder once migrated.
+func (s *Store) current(dir string) string {
+	id := filepath.Base(dir)
+	for _, r := range s.Roots {
+		if filepath.Dir(dir) == filepath.Clean(r) {
+			if ref, ok := s.lookup(id); ok {
+				return ref.NoteDir
+			}
+		}
+	}
+	return dir
+}
+
+// lockNote takes an exclusive flock(2) on the note itself and returns the path it locked: an old note that
+// `doctor migrate` moved into the vault (before or while the lock was awaited) is followed to its vault copy, so the
+// write lands there and never recreates the old note.
+func (s *Store) lockNote(path string) (string, func(), error) {
+	for range 3 {
+		f, err := os.Open(path)
+		if err != nil {
+			if n := s.currentNote(path); n != path && errors.Is(err, os.ErrNotExist) {
+				path = n
+				continue
+			}
+			return "", nil, fmt.Errorf("lock %s: %w", path, err)
+		}
+		unlock, err := s.flock(f, path)
+		if err != nil {
+			return "", nil, err
+		}
+		if fi, err := os.Stat(path); err == nil && sameFile(f, fi) {
+			return path, unlock, nil
+		}
+		unlock()
+		path = s.currentNote(path)
+	}
+	return "", nil, fmt.Errorf("%w: %s", errMoved, path)
+}
+
+// currentNote is where the old note at path lives now: its vault copy once migrated (else path).
+func (s *Store) currentNote(path string) string {
+	dir, b := filepath.Dir(path), filepath.Base(path)
+	id := filepath.Base(dir)
+	for _, r := range s.Roots {
+		r = filepath.Clean(r)
+		switch {
+		case b == "TASK.md" && filepath.Dir(dir) == r:
+			if ref, ok := s.lookup(id); ok {
+				return ref.Note
+			}
+		case b == "EPIC.md" && filepath.Dir(dir) == filepath.Join(r, "_epics"):
+			if n := s.EpicNote(id); n != "" {
+				return n
+			}
+		}
+	}
+	return path
 }
 
 func (s *Store) flock(f *os.File, name string) (func(), error) {

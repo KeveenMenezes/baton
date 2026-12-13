@@ -27,7 +27,7 @@ func LogPath(note string) string { return filepath.Join(filepath.Dir(note), memo
 // Log adds an entry to the note's Log and rotates the oldest to the log file (LOG.md, or <id>.log.md in a vault), keeping keep.
 // Ported from cmd_log (dotfiles task/memory.py).
 func (s *Store) Log(note, text string, at time.Time, keep int) error {
-	unlock, err := s.lockNote(note)
+	note, unlock, err := s.lockNote(note)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ type RotateResult struct {
 // Rotate moves the Log entries past keep to LOG.md (dry: only counts).
 // Ported from rotate_locked (dotfiles task/memory.py).
 func (s *Store) Rotate(note string, keep int, dry bool) (RotateResult, error) {
-	unlock, err := s.lockNote(note)
+	note, unlock, err := s.lockNote(note)
 	if err != nil {
 		return RotateResult{}, err
 	}
@@ -103,7 +103,7 @@ func (s *Store) rotateLocked(note, txt string, keep int, dry bool) (RotateResult
 // block is already current).
 // Ported from cmd_next (dotfiles task/memory.py).
 func (s *Store) Next(note, block string) error {
-	unlock, err := s.lockNote(note)
+	note, unlock, err := s.lockNote(note)
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func (s *Store) DelField(note, key string) error {
 }
 
 func (s *Store) editField(note string, edit func(string) string) error {
-	unlock, err := s.lockNote(note)
+	note, unlock, err := s.lockNote(note)
 	if err != nil {
 		return err
 	}

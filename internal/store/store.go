@@ -138,16 +138,45 @@ func (s *Store) Task(arg, cwd string) (Ref, error) {
 	return Ref{}, fmt.Errorf("task not found: %s (task list --all)", id)
 }
 
-// isNote says whether p is a note's file: TASK.md, EPIC.md, or a vault note (<id>.md in a folder named <id>).
-func isNote(p string) bool {
-	b := filepath.Base(p)
-	return (b == "TASK.md" || b == "EPIC.md" || b == filepath.Base(filepath.Dir(p))+".md") && isFile(p)
+// isNote says whether p is a note's file: TASK.md, EPIC.md, or a vault note — <id>.md only at
+// <vault>/tasks/<id>/ or <vault>/epics/<id>/ of a configured vault, so a repo's docs/docs.md or a code root's
+// tasks/<id>/<id>.md is never taken for one.
+func (s *Store) isNote(p string) bool {
+	if !isFile(p) {
+		return false
+	}
+	b, dir := filepath.Base(p), filepath.Dir(p)
+	if b == "TASK.md" || b == "EPIC.md" {
+		return true
+	}
+	if b != filepath.Base(dir)+".md" {
+		return false
+	}
+	for _, v := range s.Vaults {
+		if v == "" {
+			continue
+		}
+		if parent := filepath.Dir(dir); parent == filepath.Join(filepath.Clean(v), "tasks") ||
+			parent == filepath.Join(filepath.Clean(v), "epics") {
+			return true
+		}
+	}
+	return false
+}
+
+// namedVaultNote says whether p, named directly, has a vault note's shape: …/tasks|epics/<id>/<id>.md. The hooks
+// pass the note they found (from the code folder's CLAUDE.md) to a baton without config; walking up from a folder
+// never uses this looser test (isNote's: only the configured vault).
+func namedVaultNote(p string) bool {
+	dir := filepath.Dir(p)
+	g := filepath.Base(filepath.Dir(dir))
+	return filepath.Base(p) == filepath.Base(dir)+".md" && (g == "tasks" || g == "epics") && isFile(p)
 }
 
 // noteAt is the note of dir: its own (TASK.md, EPIC.md, <dir>/<name>.md), or the vault's for a code folder.
 func (s *Store) noteAt(dir string) string {
 	for _, n := range []string{"TASK.md", "EPIC.md", filepath.Base(dir) + ".md"} {
-		if p := filepath.Join(dir, n); isNote(p) {
+		if p := filepath.Join(dir, n); s.isNote(p) {
 			return p
 		}
 	}
@@ -173,7 +202,7 @@ func (s *Store) Note(where, cwd string) (string, error) {
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(cwd, p)
 	}
-	if strings.HasSuffix(p, ".md") && isNote(p) {
+	if strings.HasSuffix(p, ".md") && (s.isNote(p) || namedVaultNote(p)) {
 		return p, nil // a note named directly (the hooks pass one)
 	}
 	if fi, err := os.Stat(p); err == nil && fi.IsDir() {

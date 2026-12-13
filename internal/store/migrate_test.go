@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/KeveenMenezes/baton/internal/model"
 )
 
 const oldNote = `---
@@ -157,5 +160,83 @@ func TestNoteForVault(t *testing.T) {
 		if got := NoteForVault(in, "/v/tasks/t/t.md"); got != want {
 			t.Errorf("%q → %q", in, got)
 		}
+	}
+}
+
+// A writer that resolved the task before the migration writes to the vault, never to the old folder (f3): one
+// waiting on the state's lock while .task/ and the note move, one that starts after with the old Ref.
+func TestMigrateStaleWriter(t *testing.T) {
+	root, vault := t.TempDir(), t.TempDir()
+	dir := filepath.Join(root, "t1")
+	put(t, filepath.Join(dir, "TASK.md"), oldNote)
+	put(t, filepath.Join(dir, ".task", "state.json"), `{"stage": "build", "stage_log": [], "ready": null, "rounds": 0}`+"\n")
+	s := New([]string{root}, vault)
+	old, err := s.Task("t1", root)
+	if err != nil || old.NoteDir != dir {
+		t.Fatalf("%+v %v", old, err)
+	}
+	m, err := s.PlanTask("t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nd := filepath.Join(vault, "tasks", "t1")
+
+	// the migration holds the state's lock (as Migrate does) while a writer waits on it
+	unlock, err := s.lock(Path(dir, StateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.UpdateState(old.NoteDir, func(st model.State) (model.State, []string, error) {
+			st.Rounds = 7
+			return st, nil, nil
+		})
+		done <- err
+	}()
+	time.Sleep(50 * time.Millisecond) // the writer is waiting on the lock
+	for _, mv := range m.Moves {
+		var err error
+		switch mv.What {
+		case "note":
+			err = moveNote(mv.From, mv.To)
+		case "claude":
+		default:
+			err = move(mv.From, mv.To)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(dir, ".task")) {
+		t.Error("the waiting writer recreated the old .task/")
+	}
+	if st, err := s.State(nd); err != nil || st.Rounds != 7 {
+		t.Errorf("the write in the vault: %+v %v", st, err)
+	}
+
+	// after it, writers holding the old Ref: state, findings, the Log
+	if _, err := s.UpdateReview(old.NoteDir, func(f []model.Finding) ([]model.Finding, error) {
+		return append(f, model.Finding{ID: "f1", Summary: "x"}), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Log(old.Note, "late line", time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC), 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{".task", "TASK.md"} {
+		if exists(filepath.Join(dir, p)) {
+			t.Errorf("a stale writer recreated %s", p)
+		}
+	}
+	if !isFile(Path(nd, ReviewFile)) {
+		t.Error("findings not in the vault")
+	}
+	if n, _ := ReadNote(filepath.Join(nd, "t1.md")); !strings.Contains(n, "late line") {
+		t.Errorf("the Log line not in the vault note:\n%s", n)
 	}
 }

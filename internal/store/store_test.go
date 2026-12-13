@@ -475,6 +475,35 @@ func TestVaultLayout(t *testing.T) {
 	if LogPath(VaultTask(vault, "new")) != filepath.Join(vault, "tasks", "new", "new.log.md") {
 		t.Error(LogPath(VaultTask(vault, "new")))
 	}
+	// <X>/<X>.md outside <vault>/tasks|epics/<id>/ is not a note: a repo's docs/docs.md, the code root's own
+	// tasks/<id>/<id>.md (f1) — from inside them Note walks up to the task's real note
+	write(filepath.Join(root, "new", "repo", "docs", "docs.md"), "# docs\n")
+	write(filepath.Join(root, "new", "new.md"), "# not the note\n")
+	write(filepath.Join(vault, "other", "x", "x.md"), "# x\n")
+	for where, want := range map[string]string{
+		filepath.Join(root, "new", "repo", "docs"): VaultTask(vault, "new"),
+		filepath.Join(root, "new"):                 VaultTask(vault, "new"),
+	} {
+		if got, err := s.Note(where, root); err != nil || got != want {
+			t.Errorf("Note(%s) = %s %v, want %s", where, got, err, want)
+		}
+	}
+	for _, p := range []string{filepath.Join(root, "new", "repo", "docs", "docs.md"), filepath.Join(root, "new", "new.md"),
+		filepath.Join(vault, "other", "x", "x.md")} {
+		if s.isNote(p) {
+			t.Errorf("isNote(%s)", p)
+		}
+	}
+	if !s.isNote(VaultTask(vault, "new")) || !s.isNote(VaultEpic(vault, "ve")) || !s.isNote(OldTask(root, "old")) {
+		t.Error("isNote: a real note")
+	}
+	// named directly (the hooks, with no config): a vault note's shape is enough; docs/docs.md is not one
+	if got, err := New([]string{root}).Note(VaultTask(vault, "new"), root); err != nil || got != VaultTask(vault, "new") {
+		t.Errorf("a vault note named directly, no vault configured: %s %v", got, err)
+	}
+	if got, err := New([]string{root}).Note(filepath.Join(root, "new", "repo", "docs", "docs.md"), root); err == nil {
+		t.Errorf("docs/docs.md named directly taken for a note: %s", got)
+	}
 	// without a vault the same store sees only the old layout
 	if _, err := New([]string{root}).Task("new", root); err == nil {
 		t.Error("a vault task without the vault")

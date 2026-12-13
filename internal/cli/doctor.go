@@ -14,7 +14,7 @@ import (
 // doctor: repairs and migrations of the folders on disk. Today one: migrate, the notes out of the code folders into
 // the vault (ADR 0007).
 
-const doctorUsage = "doctor migrate [<id>…|--all] [--apply]"
+const doctorUsage = "doctor migrate [<id>…|--all] [--apply] [--include-idle]"
 
 func init() {
 	register(Command{Name: "doctor", Usage: doctorUsage,
@@ -30,11 +30,13 @@ func runDoctor(args []string, out, errw io.Writer) error {
 		return e.usage(doctorUsage)
 	}
 	var ids []string
-	apply, all := false, false
+	apply, all, idle := false, false, false
 	for _, a := range args[1:] {
 		switch a {
 		case "--apply":
 			apply = true
+		case "--include-idle":
+			idle = true
 		case "--all":
 			all = true
 		default:
@@ -80,7 +82,7 @@ func runDoctor(args []string, out, errw io.Writer) error {
 		}
 	}
 	snap, serr := e.muxOf().Snapshot(context.Background())
-	var left []string
+	var left, restart []string
 	for _, m := range plans {
 		label := m.Kind + " " + m.ID
 		switch {
@@ -92,8 +94,17 @@ func runDoctor(args []string, out, errw io.Writer) error {
 			left = append(left, m.ID)
 			continue
 		}
-		if busy := busyAgents(snap, m); busy != "" {
-			fmt.Fprintf(out, "%s: left as it is: %s (migrate it once the agent is idle)\n", label, busy)
+		busy, live := liveAgents(snap, m)
+		if len(busy) > 0 {
+			fmt.Fprintf(out, "%s: left as it is: %s (migrate it once the agent is idle)\n", label, strings.Join(busy, ", "))
+			left = append(left, m.ID)
+			continue
+		}
+		if len(live) > 0 && !idle {
+			// a live idle session keeps the old note in its context and would edit it there, its edit lost under the
+			// vault's copy: refused unless --include-idle (then those sessions are listed to restart)
+			fmt.Fprintf(out, "%s: left as it is: %s (its session holds the old note: quit it, or --include-idle and restart it right after)\n",
+				label, strings.Join(live, ", "))
 			left = append(left, m.ID)
 			continue
 		}
@@ -123,6 +134,10 @@ func runDoctor(args []string, out, errw io.Writer) error {
 			e.warn("could not write the log of " + note + ": " + err.Error())
 		}
 		e.info(label + ": migrated")
+		restart = append(restart, live...)
+	}
+	if len(restart) > 0 {
+		fmt.Fprintf(out, "restart these sessions now (they still hold the old note): %s\n", strings.Join(restart, ", "))
 	}
 	if !apply {
 		fmt.Fprintln(out, "dry run: nothing changed (--apply to migrate)")
@@ -136,11 +151,11 @@ func runDoctor(args []string, out, errw io.Writer) error {
 	return nil
 }
 
-// busyAgents names the agents working or waiting on the user in the migration's folders ("" when none).
-func busyAgents(s mux.Snapshot, m store.Migration) string {
-	var out []string
+// liveAgents names the agents in the migration's folders: busy, working or waiting on the user; live, any other
+// agent the multiplexer shows (idle, done…), whose session still holds the old note.
+func liveAgents(s mux.Snapshot, m store.Migration) (busy, live []string) {
 	for _, a := range s.Agents {
-		if !mux.Busy(a.Status) || a.Cwd == "" {
+		if a.Cwd == "" || a.Status == "" {
 			continue
 		}
 		for _, d := range []string{m.Dir, m.NoteDir} {
@@ -149,10 +164,14 @@ func busyAgents(s mux.Snapshot, m store.Migration) string {
 				if name == "" {
 					name = a.PaneID
 				}
-				out = append(out, fmt.Sprintf("%s is %s", name, a.Status))
+				if mux.Busy(a.Status) {
+					busy = append(busy, fmt.Sprintf("%s is %s", name, a.Status))
+				} else {
+					live = append(live, fmt.Sprintf("%s is %s", name, a.Status))
+				}
 				break
 			}
 		}
 	}
-	return strings.Join(out, ", ")
+	return busy, live
 }

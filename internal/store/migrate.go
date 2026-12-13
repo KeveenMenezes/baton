@@ -131,7 +131,7 @@ func (s *Store) Migrate(m Migration) error {
 		if mv.What != "note" {
 			continue
 		}
-		unlock, err := s.lockNote(mv.From)
+		_, unlock, err := s.lockNote(mv.From)
 		if err != nil {
 			return err
 		}

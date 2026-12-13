@@ -52,8 +52,19 @@ func TestDoctorMigrate(t *testing.T) {
 		t.Fatal("a busy task moved")
 	}
 
+	// an idle live session still holds the old note (f2): refused too, unless --include-idle, which lists it to restart
 	m.Agents[0].Status = "idle"
-	ok(run("doctor", "migrate", "--all", "--apply"))
+	code, out, _ = run("doctor", "migrate", "--all", "--apply")
+	if code == 0 || !strings.Contains(out, "t1-impl is idle") || !strings.Contains(out, "--include-idle") {
+		t.Errorf("idle: %d\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "TASK.md")); err != nil {
+		t.Fatal("a task with an idle live agent moved")
+	}
+	out = ok(run("doctor", "migrate", "--all", "--apply", "--include-idle"))
+	if !strings.Contains(out, "restart these sessions now (they still hold the old note): t1-impl is idle") {
+		t.Errorf("--include-idle:\n%s", out)
+	}
 	if _, err := os.Stat(filepath.Join(nd, "t1.md")); err != nil {
 		t.Fatal("not migrated")
 	}

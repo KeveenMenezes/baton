@@ -167,8 +167,7 @@ func HasState(dir string) bool {
 // UpdateState runs fn on the task's state under its lock and saves what fn returns. fn returns, besides the new
 // state, the keys it writes even when zero (StageKeys after a stage move, "check_why" after an approval).
 func (s *Store) UpdateState(dir string, fn func(model.State) (model.State, []string, error)) (model.State, error) {
-	p := Path(dir, StateFile)
-	unlock, err := s.lock(p)
+	p, unlock, err := s.lockCycle(dir, StateFile)
 	if err != nil {
 		return model.State{}, err
 	}
@@ -240,7 +239,7 @@ func (s *Store) Acceptance(dir string) ([]model.Criterion, error) {
 
 // UpdateAcceptance runs fn on the criteria under the file's lock and saves what it returns.
 func (s *Store) UpdateAcceptance(dir string, fn func([]model.Criterion) ([]model.Criterion, error)) ([]model.Criterion, error) {
-	return update(s, Path(dir, AcceptanceFile), ".acceptance.", fn, criterionValue)
+	return update(s, dir, AcceptanceFile, ".acceptance.", fn, criterionValue)
 }
 
 // Review reads a task's findings.
@@ -256,11 +255,11 @@ func (s *Store) Review(dir string) ([]model.Finding, error) {
 
 // UpdateReview runs fn on the findings under the file's lock and saves what it returns.
 func (s *Store) UpdateReview(dir string, fn func([]model.Finding) ([]model.Finding, error)) ([]model.Finding, error) {
-	return update(s, Path(dir, ReviewFile), ".review.", fn, findingValue)
+	return update(s, dir, ReviewFile, ".review.", fn, findingValue)
 }
 
-func update[T any](s *Store, p, prefix string, fn func([]T) ([]T, error), enc func(T) *jv) ([]T, error) {
-	unlock, err := s.lock(p)
+func update[T any](s *Store, dir, name, prefix string, fn func([]T) ([]T, error), enc func(T) *jv) ([]T, error) {
+	p, unlock, err := s.lockCycle(dir, name)
 	if err != nil {
 		return nil, err
 	}
@@ -334,8 +333,7 @@ func OrderJSON(m cycle.Map) string {
 // UpdateMap runs fn on the change map under its lock and saves what it returns (with every node's status, as
 // map.py's load sets it). fn returning false saves nothing.
 func (s *Store) UpdateMap(dir string, fn func(cycle.Map) (cycle.Map, bool, error)) (cycle.Map, error) {
-	p := Path(dir, MapFile)
-	unlock, err := s.lock(p)
+	p, unlock, err := s.lockCycle(dir, MapFile)
 	if err != nil {
 		return cycle.Map{}, err
 	}
