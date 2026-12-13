@@ -32,7 +32,8 @@ the environment it builds today.
 ## Consequences
 - baton runs without the bash: `baton config init`, edit the spaces, done.
 - A broken file stops every baton command, since falling back to the defaults would send the notes to other roots.
-  `baton config check` shows the error. The Claude hooks run baton with stderr discarded (a hook must not get in
+  `baton config check` shows the error, at the file and the line of its key (`config.toml:7: preflight[0] (VPN):
+  command is required`). The Claude hooks run baton with stderr discarded (a hook must not get in
   the agent's way), so their Log lines (push, green tests, PR) are lost while the file is broken; the Stop hook
   checks the file and tells the agent once, which is where it surfaces.
 - `mux = "tmux"` was refused until the tmux adapter existed, so the file never promised what baton did not run;

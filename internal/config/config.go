@@ -196,15 +196,16 @@ func Parse(b []byte, file string, getenv func(string) string) (Config, error) {
 		for i, k := range und {
 			keys[i] = k.String()
 		}
-		return Config{}, fmt.Errorf("%s: unknown key %s", file, strings.Join(keys, ", "))
+		return Config{}, fmt.Errorf("%s: unknown key %s", where(b, file, und[0].String()), strings.Join(keys, ", "))
 	}
 	c.File = file
 	home := getenv("HOME")
 	var bad error // the first path that does not expand to an absolute one: a relative root follows the cwd
+	badKey := ""
 	exp := func(key, p string) string {
 		x, err := expand(p, home, getenv)
 		if err != nil && bad == nil {
-			bad = fmt.Errorf("%s = %q: %w", key, p, err)
+			bad, badKey = fmt.Errorf("%s = %q: %w", key, p, err), key
 		}
 		return x
 	}
@@ -225,10 +226,12 @@ func Parse(b []byte, file string, getenv func(string) string) (Config, error) {
 		}
 	}
 	if bad != nil {
-		return Config{}, fmt.Errorf("%s: %w", file, bad)
+		return Config{}, fmt.Errorf("%s: %w", where(b, file, badKey), bad)
 	}
 	if err := c.validate(); err != nil {
-		return Config{}, fmt.Errorf("%s: %w", file, err)
+		var ke keyErr
+		_ = errors.As(err, &ke)
+		return Config{}, fmt.Errorf("%s: %w", where(b, file, ke.key), err)
 	}
 	if len(c.Spaces) == 0 {
 		c.Spaces, c.DefaultSpaces = Default(home).Spaces, true
@@ -237,7 +240,7 @@ func Parse(b []byte, file string, getenv func(string) string) (Config, error) {
 }
 
 func (c Config) validate() error {
-	oneOf := func(what, v string, ok ...string) error {
+	oneOf := func(key, what, v string, ok ...string) error {
 		if v == "" {
 			return nil
 		}
@@ -246,15 +249,15 @@ func (c Config) validate() error {
 				return nil
 			}
 		}
-		return fmt.Errorf("%s = %q: want one of %s", what, v, strings.Join(ok, ", "))
+		return keyErr{key, fmt.Errorf("%s = %q: want one of %s", what, v, strings.Join(ok, ", "))}
 	}
-	if err := oneOf("mux", c.Mux, "herdr", "tmux", "none"); err != nil {
+	if err := oneOf("mux", "mux", c.Mux, "herdr", "tmux", "none"); err != nil {
 		return err
 	}
-	if err := oneOf("layout", c.Layout, "auto", "tabs"); err != nil {
+	if err := oneOf("layout", "layout", c.Layout, "auto", "tabs"); err != nil {
 		return err
 	}
-	if err := oneOf("runtime", c.Runtime, "claude"); err != nil {
+	if err := oneOf("runtime", "runtime", c.Runtime, "claude"); err != nil {
 		return err
 	}
 	names := make([]string, 0, len(c.Roles))
@@ -263,7 +266,7 @@ func (c Config) validate() error {
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		if err := oneOf("[roles."+n+"]", n, Roles...); err != nil {
+		if err := oneOf("roles."+n, "[roles."+n+"]", n, Roles...); err != nil {
 			return err
 		}
 	}
@@ -271,67 +274,68 @@ func (c Config) validate() error {
 		"limits.epic_kb": c.Limits.EpicKB, "watch.interval": c.Watch.Interval, "watch.sync_every": c.Watch.SyncEvery,
 		"watch.autopark_every": c.Watch.AutoparkEvery, "watch.pr_cache_ttl": c.Watch.PRCacheTTL} {
 		if v < 0 {
-			return fmt.Errorf("%s = %d: must not be negative", k, v)
+			return keyErr{k, fmt.Errorf("%s = %d: must not be negative", k, v)}
 		}
 	}
 	for i, p := range c.Preflight {
 		at := fmt.Sprintf("preflight[%d]", i)
+		key := at
 		if p.Name != "" {
 			at += " (" + p.Name + ")"
 		}
 		if strings.TrimSpace(p.Command) == "" {
-			return fmt.Errorf("%s: command is required", at)
+			return keyErr{key + ".command", fmt.Errorf("%s: command is required", at)}
 		}
 		if p.Name == "" && p.Message == "" {
-			return fmt.Errorf("%s: name or message is required (the line the user sees when it fails)", at)
+			return keyErr{key, fmt.Errorf("%s: name or message is required (the line the user sees when it fails)", at)}
 		}
 		for _, sp := range p.Spaces {
 			if !c.hasSpace(sp) {
-				return fmt.Errorf("%s: spaces: %q is not a space of this file", at, sp)
+				return keyErr{key + ".spaces", fmt.Errorf("%s: spaces: %q is not a space of this file", at, sp)}
 			}
 		}
 		if p.Timeout < 0 {
-			return fmt.Errorf("%s: timeout = %d: must not be negative", at, p.Timeout)
+			return keyErr{key + ".timeout", fmt.Errorf("%s: timeout = %d: must not be negative", at, p.Timeout)}
 		}
 	}
 	seen, roots, azure := map[string]bool{}, map[string]bool{}, ""
 	for i, s := range c.Spaces {
-		at := fmt.Sprintf("spaces[%d] (%s)", i, s.Name)
+		at, key := fmt.Sprintf("spaces[%d] (%s)", i, s.Name), fmt.Sprintf("spaces[%d]", i)
 		if s.Root == "" {
-			return fmt.Errorf("%s: root is required", at)
+			return keyErr{key + ".root", fmt.Errorf("%s: root is required", at)}
 		}
 		if seen[s.Name] {
-			return fmt.Errorf("%s: the name is repeated", at)
+			return keyErr{key + ".name", fmt.Errorf("%s: the name is repeated", at)}
 		}
 		if roots[filepath.Clean(s.Root)] {
-			return fmt.Errorf("%s: root %s is another space's", at, s.Root)
+			return keyErr{key + ".root", fmt.Errorf("%s: root %s is another space's", at, s.Root)}
 		}
 		seen[s.Name], roots[filepath.Clean(s.Root)] = true, true
 		if s.Notes != "" {
 			// the vault holds notes only: code under it would be indexed, notes under root mix with the worktrees
 			n, r := filepath.Clean(s.Notes), filepath.Clean(s.Root)
 			if n == r || within(n, r) || within(r, n) {
-				return fmt.Errorf("%s: notes %s and root %s must be apart (neither inside the other)", at, s.Notes, s.Root)
+				return keyErr{key + ".notes", fmt.Errorf("%s: notes %s and root %s must be apart (neither inside the other)", at, s.Notes, s.Root)}
 			}
 			if roots[n] {
-				return fmt.Errorf("%s: notes %s is another space's", at, s.Notes)
+				return keyErr{key + ".notes", fmt.Errorf("%s: notes %s is another space's", at, s.Notes)}
 			}
 			roots[n] = true
 		}
-		if err := oneOf(at+": tracker", s.Tracker, "github", "azure", "none"); err != nil {
+		if err := oneOf(key+".tracker", at+": tracker", s.Tracker, "github", "azure", "none"); err != nil {
 			return err
 		}
 		if (s.Azure != Azure{}) && s.Tracker != "azure" {
-			return fmt.Errorf("%s: [azure] needs tracker = \"azure\"", at)
+			return keyErr{key + ".azure", fmt.Errorf("%s: [azure] needs tracker = \"azure\"", at)}
 		}
 		if s.Tracker != "azure" {
 			continue
 		}
 		if s.Azure.Org == "" || s.Azure.Project == "" {
-			return fmt.Errorf("%s: tracker = \"azure\" needs azure.org and azure.project", at)
+			return keyErr{key + ".tracker", fmt.Errorf("%s: tracker = \"azure\" needs azure.org and azure.project", at)}
 		}
 		if azure != "" {
-			return fmt.Errorf("%s: only one space may use azure (%s does)", at, azure)
+			return keyErr{key + ".tracker", fmt.Errorf("%s: only one space may use azure (%s does)", at, azure)}
 		}
 		azure = s.Name
 	}
@@ -396,4 +400,98 @@ func expand(p, home string, getenv func(string) string) (string, error) {
 		return "", errors.New("not an absolute path (start it with /, ~ or $HOME)")
 	}
 	return x, nil
+}
+
+// keyErr is a config error and the key it is about ("spaces[1].root", "mux"): Parse puts the key's line in front.
+type keyErr struct {
+	key string
+	err error
+}
+
+func (e keyErr) Error() string { return e.err.Error() }
+func (e keyErr) Unwrap() error { return e.err }
+
+// where is "file:line" for the key's line in the file (b), or its table's when the key is not written (a required
+// one missing), or the file alone when neither is found.
+func where(b []byte, file, key string) string {
+	lines := keyLines(b)
+	for k := key; k != ""; {
+		if n, ok := lines[k]; ok {
+			return fmt.Sprintf("%s:%d", file, n)
+		}
+		i := strings.LastIndexAny(k, ".[")
+		if i < 0 {
+			break
+		}
+		k = k[:i]
+	}
+	return file
+}
+
+// keyLines maps the keys of a TOML file to their line: "mux", "limits.task_kb", "spaces[1]" (the table's header),
+// "spaces[1].root", "spaces[1].azure.org" (dotted key or sub-table), and each also without its index ("spaces.root":
+// its first line), the way the decoder names an unknown key. A line inside a multi-line string is not a key.
+func keyLines(b []byte) map[string]int {
+	m := map[string]int{}
+	set := func(k string, n int) {
+		if _, ok := m[k]; !ok {
+			m[k] = n
+		}
+	}
+	join := func(t, k string) string {
+		if t == "" {
+			return k
+		}
+		return t + "." + k
+	}
+	count := map[string]int{} // arrays of tables: how many elements so far
+	table, plain, quote := "", "", ""
+	for i, l := range strings.Split(string(b), "\n") {
+		n, t := i+1, strings.TrimSpace(l)
+		if quote != "" {
+			if strings.Count(t, quote)%2 == 1 {
+				quote = ""
+			}
+			continue
+		}
+		switch {
+		case t == "" || strings.HasPrefix(t, "#"):
+		case strings.HasPrefix(t, "[["):
+			name, _, _ := strings.Cut(strings.TrimPrefix(t, "[["), "]]")
+			name = strings.TrimSpace(name)
+			table, plain = fmt.Sprintf("%s[%d]", name, count[name]), name
+			count[name]++
+			set(table, n)
+			set(plain, n)
+		case strings.HasPrefix(t, "["):
+			name, _, _ := strings.Cut(strings.TrimPrefix(t, "["), "]")
+			name = strings.TrimSpace(name)
+			table, plain = name, name
+			best := ""
+			for arr := range count { // a sub-table of the last element: [spaces.azure] after [[spaces]]
+				if strings.HasPrefix(name, arr+".") && len(arr) > len(best) {
+					best = arr
+				}
+			}
+			if best != "" {
+				table = fmt.Sprintf("%s[%d]%s", best, count[best]-1, name[len(best):])
+			}
+			set(table, n)
+			set(plain, n)
+		default:
+			k, v, ok := strings.Cut(t, "=")
+			k = strings.TrimSpace(k)
+			if !ok || k == "" || strings.Trim(k, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != "" {
+				continue
+			}
+			set(join(table, k), n)
+			set(join(plain, k), n)
+			for _, q := range []string{`"""`, "'''"} {
+				if strings.Count(v, q)%2 == 1 {
+					quote = q
+				}
+			}
+		}
+	}
+	return m
 }

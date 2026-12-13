@@ -115,38 +115,77 @@ func TestParse(t *testing.T) {
 }
 
 func TestParseInvalid(t *testing.T) {
-	cases := []struct{ name, toml, want string }{
-		{"syntax", `mux = `, "c.toml"},
-		{"unknown key", "mux = \"none\"\ncolour = 1", "unknown key colour"},
-		{"unknown space key", "[[spaces]]\nroot = \"/w\"\nrot = 1", "unknown key spaces.rot"},
-		{"mux", `mux = "screen"`, `mux = "screen"`},
-		{"mux", `mux = "screen"`, `mux = "screen"`},
-		{"preflight without command", "[[preflight]]\nname = \"VPN\"", "preflight[0] (VPN): command is required"},
-		{"preflight without name or message", "[[preflight]]\ncommand = \"true\"", "name or message is required"},
-		{"preflight negative timeout", "[[preflight]]\nname = \"x\"\ncommand = \"true\"\ntimeout = -1", "timeout = -1"},
-		{"preflight unknown space", "[[spaces]]\nname = \"w\"\nroot = \"/a\"\n[[preflight]]\nname = \"x\"\ncommand = \"true\"\nspaces = [\"work\"]", `"work" is not a space`},
-		{"relative root", "[[spaces]]\nroot = \"notes\"", `spaces[0].root = "notes": not an absolute path`},
-		{"dot root", "[[spaces]]\nroot = \"./notes\"", "not an absolute path"},
-		{"unset var root", "[[spaces]]\nroot = \"$UNSET/tasks\"", `spaces[0].root = "$UNSET/tasks": $UNSET not set`},
-		{"unset braced var", "[[spaces]]\nroot = \"/a\"\nrepos = \"${NOPE}/p\"", "spaces[0].repos = \"${NOPE}/p\": $NOPE not set"},
-		{"relative claude dir", `claude_dirs = ["claude"]`, `claude_dirs = "claude"`},
-		{"runtime", `runtime = "codex"`, `runtime = "codex"`},
-		{"role", "[roles.boss]\nmodel = \"x\"", "[roles.boss]"},
-		{"negative", "[limits]\nlog_keep = -1", "limits.log_keep = -1"},
-		{"no root", "[[spaces]]\nname = \"w\"", "root is required"},
-		{"same name", "[[spaces]]\nname = \"w\"\nroot = \"/a\"\n[[spaces]]\nname = \"w\"\nroot = \"/b\"", "name is repeated"},
-		{"same root", "[[spaces]]\nroot = \"/a\"\n[[spaces]]\nroot = \"/a/\"", "another space's"},
-		{"tracker", "[[spaces]]\nroot = \"/a\"\ntracker = \"jira\"", `tracker = "jira"`},
-		{"azure without org", "[[spaces]]\nroot = \"/a\"\ntracker = \"azure\"", "needs azure.org"},
-		{"azure table elsewhere", "[[spaces]]\nroot = \"/a\"\nazure = { org = \"o\", project = \"p\" }", `needs tracker = "azure"`},
-		{"two azure", "[[spaces]]\nroot = \"/a\"\ntracker = \"azure\"\nazure = { org = \"o\", project = \"p\" }\n" +
+	// at: the error starts with the file and the line of the key it is about (4c: "refused with the file/line")
+	cases := []struct{ name, at, toml, want string }{
+		{"syntax", "c.toml", `mux = `, "c.toml"},
+		{"unknown key", "c.toml:2:", "mux = \"none\"\ncolour = 1", "unknown key colour"},
+		{"unknown space key", "c.toml:3:", "[[spaces]]\nroot = \"/w\"\nrot = 1", "unknown key spaces.rot"},
+		{"mux", "c.toml:1:", `mux = "screen"`, `mux = "screen"`},
+		{"mux", "c.toml:1:", `mux = "screen"`, `mux = "screen"`},
+		{"preflight without command", "c.toml:1:", "[[preflight]]\nname = \"VPN\"", "preflight[0] (VPN): command is required"},
+		{"preflight without name or message", "c.toml:1:", "[[preflight]]\ncommand = \"true\"", "name or message is required"},
+		{"preflight negative timeout", "c.toml:4:", "[[preflight]]\nname = \"x\"\ncommand = \"true\"\ntimeout = -1", "timeout = -1"},
+		{"preflight unknown space", "c.toml:7:", "[[spaces]]\nname = \"w\"\nroot = \"/a\"\n[[preflight]]\nname = \"x\"\ncommand = \"true\"\nspaces = [\"work\"]", `"work" is not a space`},
+		{"relative root", "c.toml:2:", "[[spaces]]\nroot = \"notes\"", `spaces[0].root = "notes": not an absolute path`},
+		{"dot root", "c.toml:2:", "[[spaces]]\nroot = \"./notes\"", "not an absolute path"},
+		{"unset var root", "c.toml:2:", "[[spaces]]\nroot = \"$UNSET/tasks\"", `spaces[0].root = "$UNSET/tasks": $UNSET not set`},
+		{"unset braced var", "c.toml:3:", "[[spaces]]\nroot = \"/a\"\nrepos = \"${NOPE}/p\"", "spaces[0].repos = \"${NOPE}/p\": $NOPE not set"},
+		{"relative claude dir", "c.toml:1:", `claude_dirs = ["claude"]`, `claude_dirs = "claude"`},
+		{"runtime", "c.toml:1:", `runtime = "codex"`, `runtime = "codex"`},
+		{"role", "c.toml:1:", "[roles.boss]\nmodel = \"x\"", "[roles.boss]"},
+		{"negative", "c.toml:2:", "[limits]\nlog_keep = -1", "limits.log_keep = -1"},
+		{"no root", "c.toml:1:", "[[spaces]]\nname = \"w\"", "root is required"},
+		{"same name", "c.toml:5:", "[[spaces]]\nname = \"w\"\nroot = \"/a\"\n[[spaces]]\nname = \"w\"\nroot = \"/b\"", "name is repeated"},
+		{"same root", "c.toml:4:", "[[spaces]]\nroot = \"/a\"\n[[spaces]]\nroot = \"/a/\"", "another space's"},
+		{"tracker", "c.toml:3:", "[[spaces]]\nroot = \"/a\"\ntracker = \"jira\"", `tracker = "jira"`},
+		{"azure without org", "c.toml:3:", "[[spaces]]\nroot = \"/a\"\ntracker = \"azure\"", "needs azure.org"},
+		{"azure table elsewhere", "c.toml:3:", "[[spaces]]\nroot = \"/a\"\nazure = { org = \"o\", project = \"p\" }", `needs tracker = "azure"`},
+		{"two azure", "c.toml:7:", "[[spaces]]\nroot = \"/a\"\ntracker = \"azure\"\nazure = { org = \"o\", project = \"p\" }\n" +
 			"[[spaces]]\nroot = \"/b\"\ntracker = \"azure\"\nazure = { org = \"o\", project = \"q\" }", "only one space may use azure"},
 	}
 	for _, c := range cases {
 		_, err := Parse([]byte(c.toml), "c.toml", vars)
-		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), "c.toml") {
-			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), c.at) {
+			t.Errorf("%s: %v, want %s … %q", c.name, err, c.at, c.want)
 		}
+	}
+}
+
+func TestKeyLines(t *testing.T) {
+	b := []byte(`# comment
+mux = "tmux"
+[limits]
+task_kb = 12
+[[spaces]]
+name = "work"
+azure.org = "o"
+[[spaces]]
+root = "/b"
+[spaces.azure]
+project = "p"
+[[preflight]]
+command = """
+fake = 1
+"""
+name = "x"
+`)
+	got := keyLines(b)
+	for k, n := range map[string]int{"mux": 2, "limits": 3, "limits.task_kb": 4, "spaces[0]": 5, "spaces": 5,
+		"spaces[0].name": 6, "spaces.name": 6, "spaces[0].azure.org": 7, "spaces[1]": 8, "spaces[1].root": 9,
+		"spaces.root": 9, "spaces[1].azure": 10, "spaces[1].azure.project": 11, "preflight[0].command": 13,
+		"preflight[0].name": 16} {
+		if got[k] != n {
+			t.Errorf("%s: line %d, want %d", k, got[k], n)
+		}
+	}
+	if _, ok := got["preflight[0].fake"]; ok {
+		t.Errorf("a line of a multi-line string is a key: %v", got)
+	}
+	if w := where(b, "c.toml", "spaces[1].tracker"); w != "c.toml:8" {
+		t.Errorf("a key not written points at its table: %s", w)
+	}
+	if w := where(b, "c.toml", "watch.interval"); w != "c.toml" {
+		t.Errorf("nothing written: %s", w)
 	}
 }
 
