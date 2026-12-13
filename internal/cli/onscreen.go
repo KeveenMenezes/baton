@@ -200,6 +200,15 @@ func (d desk) HasMap(t screen.Task) bool {
 	return err == nil && len(m.Nodes) > 0
 }
 
+// EpicLog adds a line to the epic note's Log.
+func (d desk) EpicLog(epic, text string) {
+	if f := d.e.st.EpicNote(epic); f != "" {
+		if err := d.e.st.Log(f, text, host.Now(), d.e.LogKeep); err != nil {
+			d.e.warn(err.Error())
+		}
+	}
+}
+
 // Refresh rewrites the epic's generated block after a park (refresh_epic_block): the epic commands own it.
 func (d desk) Refresh(epic string) {
 	if refreshEpic != nil && epic != "" {

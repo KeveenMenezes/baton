@@ -21,7 +21,10 @@ type desk struct {
 	maps    bool
 	exits   []string
 	refresh []string
+	logs    []string
 }
+
+func (d *desk) EpicLog(e, text string) { d.logs = append(d.logs, e+": "+text) }
 
 func (d *desk) Tasks(string) []Card { return d.tasks }
 func (d *desk) Card(t Task) Card {

@@ -50,6 +50,8 @@ type Desk interface {
 	Refresh(epic string)
 	// Exit is what the exit effect does for done and discarded: offer task close (yes: the user already said so).
 	Exit(ctx context.Context, t Task, stage string, yes bool) error
+	// EpicLog adds a line to the epic note's Log.
+	EpicLog(epic, text string)
 }
 
 // Place is something on screen that belongs to a task: its own workspace, or a tab of its epic's workspace.
