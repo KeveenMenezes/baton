@@ -46,13 +46,14 @@ baton reads and writes the layout of the bash `task`, under the roots in `BATON_
 space's root in `~/.config/baton/config.toml`, ADR 0006). A space with a notes vault (`notes` in the file, or
 `BATON_NOTES`, positional to `BATON_ROOTS`) keeps its notes there and its code in the root (ADR 0007):
 ```
-<notes>/tasks/<id>/<id>.md         the task's note: front matter (epic: "[[<epic>]]", ticket…), Context, Plan, Decisions, Next step, Log
+<notes>/tasks/<id>/<id>.md         the task's note: front matter (stage, epic: "[[<epic>]]", ticket, repos, prs, parked, closed…), Context, Plan, Decisions, Next step, Log
 <notes>/tasks/<id>/<id>.log.md     older Log entries (memory.Rotate moves them)
-<notes>/tasks/<id>/.task/state.json       stage, rounds, stage_log, ready proposal, plan approval, check decision
+<notes>/tasks/<id>/.task/state.json       rounds, stage_log, ready proposal, plan approval, check decision (the stage: the note's front matter, ADR 0008)
 <notes>/tasks/<id>/.task/acceptance.json  acceptance criteria (only the tester flips them)
 <notes>/tasks/<id>/.task/review.json      review findings
 <notes>/tasks/<id>/.task/map.json         the change map
-<notes>/epics/<id>/<id>.md         the epic: goal, shared decisions (+ its <id>.log.md)
+<notes>/epics/<id>/<id>.md         the epic: goal, its tasks (an embedded Bases view), shared decisions (+ its <id>.log.md)
+<notes>/bases/tasks.base           the vault's views of the tasks (Obsidian Bases; baton doctor vault writes it)
 <root>/<id>/<repo>                 one git worktree per repository, CLAUDE.md and .claude/: the agent runs here
 <root>/_epics/<id>/                CLAUDE.md and .claude/: the controller runs here
 ${XDG_CACHE_HOME:-~/.cache}/task/pr/<worktree, / → _>  the last PR line of a worktree (TASK_PR_CACHE_TTL)
@@ -70,8 +71,14 @@ A task is named by its id, `.` (the current folder: the code folder or anything 
 folder. While the bash still writes these files the store takes the bash's locks and formats and keeps unknown keys
 (ADR 0004).
 
-**Next** (Fase 3b): the stage in the front matter (the single source of the fields people query, written only by
-baton), Obsidian Bases views, the epic's Tasks block as a view.
+The front matter is the query surface (ADR 0008): a task's `stage:` lives only there (`store.UpdateState` writes it
+under the note's lock and drops it from state.json; `store.State` overlays it), `status:` is derived
+(`memory.TaskStatus`: closed with a `closed:` date, done on done/discarded, else active), and `repos:`/`prs:` are
+inline lists only the CLI writes. Readers take the older format (`status:` plus the stage in state.json;
+`memory.TaskStage`). Obsidian Bases, a core plugin, reads those fields: `<notes>/bases/tasks.base`
+(`memory.TasksBase`) and the epic's embedded view (`memory.EpicTasksView`, `epic == this`), which replaces the
+generated Tasks block in the vault. `baton doctor migrate` converts a note in place (`memory.TaskForVault`,
+`EpicWithView`, state.json's stage dropped) and writes the `.base`; `baton doctor vault` writes it alone.
 
 ## Agents and hooks
 baton starts role agents through `agent.Runtime` in panes from `mux.Mux`. Agent hooks (session start, stop,
