@@ -221,6 +221,18 @@ func TestMapCommand(t *testing.T) {
 	if code != 2 || !strings.Contains(errw, "argument kind: invalid choice: 'nope'") {
 		t.Errorf("bad kind: %d %q", code, errw)
 	}
+	// the usage lines of map.py's argparse, word for word (add-edge and render have no choices to fill in)
+	for args, want := range map[string]string{
+		"add-node x":    "usage: task map <id> add-node [-h] [--summary SUMMARY] [--link LINK] [--status {planned,doing,done,failed}] id {external,service,data,flag,test,api} label\n",
+		"add-edge x":    "usage: task map <id> add-edge [-h] from to\n",
+		"set x":         "usage: task map <id> set [-h] node {planned,doing,done,failed}\n",
+		"render --cols": "usage: task map <id> render [-h] [--cols COLS] [--lines LINES] [--title TITLE] [--no-color]\n",
+	} {
+		code, _, errw := run(append([]string{"map", "t1"}, strings.Fields(args)...)...)
+		if code != 2 || !strings.HasPrefix(errw, want) {
+			t.Errorf("map %s: %d %q, want the usage %q", args, code, errw, want)
+		}
+	}
 	code, _, errw = run("map", "t1", "add-edge", "db", "api")
 	if code != 1 || !strings.Contains(errw, "cycle") {
 		t.Errorf("an edge that makes a cycle: %d %q", code, errw)

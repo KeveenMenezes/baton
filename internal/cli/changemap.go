@@ -38,9 +38,9 @@ type usageErr struct{ sub, msg string }
 func (u usageErr) Error() string { return u.msg }
 
 var mapUsage = map[string]string{
-	"add-node": "[-h] [--summary SUMMARY] [--link LINK] [--status {%[2]s}] id {%[1]s} label",
+	"add-node": "[-h] [--summary SUMMARY] [--link LINK] [--status {STATUSES}] id {KINDS} label",
 	"add-edge": "[-h] from to",
-	"set":      "[-h] node {%[2]s}",
+	"set":      "[-h] node {STATUSES}",
 	"render":   "[-h] [--cols COLS] [--lines LINES] [--title TITLE] [--no-color]",
 }
 
@@ -50,8 +50,10 @@ func (e *env) mapUsageErr(err error) error {
 		return err
 	}
 	prog := fmt.Sprintf("%s map <id> %s", e.Prog, u.sub)
-	fmt.Fprintf(e.errw, "usage: %s %s\n%s: error: %s\n", prog,
-		fmt.Sprintf(mapUsage[u.sub], strings.Join(cycle.NodeKinds, ","), strings.Join(cycle.NodeStatuses, ",")), prog, u.msg)
+	// placeholders, not Sprintf verbs: a usage with no verb would get "%!(EXTRA …)" appended
+	usage := strings.NewReplacer("KINDS", strings.Join(cycle.NodeKinds, ","),
+		"STATUSES", strings.Join(cycle.NodeStatuses, ",")).Replace(mapUsage[u.sub])
+	fmt.Fprintf(e.errw, "usage: %s %s\n%s: error: %s\n", prog, usage, prog, u.msg)
 	return exitCode(2)
 }
 
