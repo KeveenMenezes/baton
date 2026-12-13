@@ -53,6 +53,12 @@ type Env struct {
 	Effects  string   // BATON_EFFECTS: file the transitions' effects are appended to (one JSON array a line: id, kind, arguments)
 	StageBy  string   // who moves a stage: TASK_STAGE_BY, default "user"
 	CycleOff bool     // TASK_CYCLE_ROLES=0: no role effects (tests)
+	// Spaces names the roots, in their order: BATON_SPACES (colon-separated); else the config's spaces, or with
+	// BATON_ROOTS "work" and "personal" (the order the bash task passes them), then the root's folder name.
+	Spaces     []string
+	ClaudeDirs []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), default ~/.claude ~/.claude-wiipo
+	Herdr      string   // the herdr binary: HERDR_BIN_PATH, default herdr
+	Mux        string   // BATON_MUX: herdr (default while the bash task calls) | none
 }
 
 // FromEnv reads Env with getenv (os.Getenv in main; a map in tests).
@@ -82,6 +88,30 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.Effects = getenv("BATON_EFFECTS")
 	e.StageBy = first(getenv("TASK_STAGE_BY"), e.StageBy)
 	e.CycleOff = getenv("TASK_CYCLE_ROLES") == "0"
+	if v := getenv("BATON_SPACES"); v != "" {
+		e.Spaces = strings.Split(v, ":")
+	} else if getenv("BATON_ROOTS") == "" {
+		for _, s := range c.Spaces {
+			e.Spaces = append(e.Spaces, s.Name)
+		}
+	}
+	for i := len(e.Spaces); i < len(e.Roots); i++ {
+		switch i {
+		case 0:
+			e.Spaces = append(e.Spaces, "work")
+		case 1:
+			e.Spaces = append(e.Spaces, "personal")
+		default:
+			e.Spaces = append(e.Spaces, filepath.Base(e.Roots[i]))
+		}
+	}
+	if v := getenv("TASK_CLAUDE_DIRS"); v != "" {
+		e.ClaudeDirs = strings.Fields(v)
+	} else if home := getenv("HOME"); home != "" {
+		e.ClaudeDirs = []string{filepath.Join(home, ".claude"), filepath.Join(home, ".claude-wiipo")}
+	}
+	e.Herdr = first(getenv("HERDR_BIN_PATH"), "herdr")
+	e.Mux = first(getenv("BATON_MUX"), "herdr")
 	return e
 }
 

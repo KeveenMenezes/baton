@@ -6,7 +6,8 @@ tracker or agent runtime is in use.
 
 ```mermaid
 flowchart LR
-  cli[internal/cli] --> store & tracker & mux & agent & cycle & memory & config
+  cli[internal/cli] --> store & tracker & mux & agent & board & cycle & memory & config
+  board[internal/board] --> model & mux
   store[internal/store] --> model & cycle & memory & config
   tracker[internal/tracker] --> model
   mux[internal/mux] --> model
@@ -22,11 +23,12 @@ flowchart LR
 | `internal/cli` | commands, help, output | any `internal/` | stdout/stderr |
 | `internal/model` | domain types | – | none |
 | `internal/cycle` | build → check → ship | `model` | none |
-| `internal/memory` | Log rotation, size limits | – | none |
+| `internal/memory` | Log rotation, size limits, front matter and section reads | – | none |
+| `internal/board` | the rows of `status` and `list` (JSON and text) from tasks + a mux snapshot | `model`, `mux` (types) | none |
 | `internal/config` | config file | – | reads config |
 | `internal/store` | notes + state | `model`, `cycle`, `memory`, `config` | notes folder |
 | `internal/tracker[/…]` | GitHub, Azure Boards | `model`, `config` | network via adapters |
-| `internal/mux[/…]` | herdr, tmux, none | `model`, `config` | processes via adapters |
+| `internal/mux[/…]` | herdr (read-only `Snapshot` for now), tmux, none | `model`, `config` | processes via adapters |
 | `internal/agent[/…]` | Claude Code | `model`, `config` | builds command lines |
 
 The table is enforced by `internal/archtest`.

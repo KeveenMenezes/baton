@@ -25,6 +25,9 @@ func (m Mux) Open(_ context.Context, place, label, dir string, cmd []string) (mu
 // Status implements mux.Mux: without a multiplexer nothing is known.
 func (Mux) Status(context.Context, mux.Pane) (mux.AgentStatus, error) { return mux.StatusUnknown, nil }
 
+// Snapshot implements mux.Mux: nothing is on screen.
+func (Mux) Snapshot(context.Context) (mux.Snapshot, error) { return mux.Snapshot{}, nil }
+
 // Notify implements mux.Mux.
 func (m Mux) Notify(_ context.Context, title, body string) error {
 	_, err := fmt.Fprintf(m.W, "%s: %s\n", title, body)

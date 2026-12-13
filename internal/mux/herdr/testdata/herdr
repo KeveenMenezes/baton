@@ -1,0 +1,8 @@
+#!/bin/sh
+# A fake herdr: `herdr <what> list` prints a fixed JSON result.
+case "$1 $2" in
+"agent list") echo '{"result":{"agents":[{"pane_id":"p1","tab_id":"t1","workspace_id":"w1","name":"claude","agent_status":"idle","agent_session":{"value":"s-impl"}}]}}' ;;
+"workspace list") echo '{"result":{"workspaces":[{"workspace_id":"w1","label":"t1 · build","group":"g","agent_status":"idle"}]}}' ;;
+"tab list") [ -n "$FAKE_TAB_FAIL" ] && exit 1; echo '{"result":{"tabs":[{"tab_id":"t1","label":"t1","workspace_id":"w1","agent_status":"working"}]}}' ;;
+*) exit 2 ;;
+esac

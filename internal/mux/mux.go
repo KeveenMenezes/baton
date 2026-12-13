@@ -21,9 +21,45 @@ type Pane struct {
 	Label string
 }
 
+// Workspace is a place (a herdr workspace, a tmux session) as the multiplexer lists it.
+type Workspace struct {
+	ID          string
+	Label       string
+	Group       string
+	AgentStatus string
+}
+
+// Tab is a tab of a workspace.
+type Tab struct {
+	ID          string
+	Label       string
+	WorkspaceID string
+	AgentStatus string // the status the multiplexer shows for the tab ("" when none)
+}
+
+// Agent is a pane running a coding agent, with the agent's session id when the multiplexer knows it.
+type Agent struct {
+	PaneID      string
+	TabID       string
+	WorkspaceID string
+	Name        string
+	Session     string
+	Status      string // idle | working | blocked | done | unknown ("" when none)
+}
+
+// Snapshot is everything the multiplexer shows at one moment: what status, list and the board read.
+type Snapshot struct {
+	Workspaces []Workspace
+	Tabs       []Tab
+	Agents     []Agent
+}
+
 // Mux opens places for tasks and agents and reports on them.
 type Mux interface {
 	Name() string
+	// Snapshot lists the workspaces, tabs and agents; an absent or failing multiplexer gives an empty one and the
+	// error.
+	Snapshot(ctx context.Context) (Snapshot, error)
 	// Open runs cmd in dir in a pane labeled label inside the place named place (a workspace, a tmux session…).
 	Open(ctx context.Context, place, label, dir string, cmd []string) (Pane, error)
 	Status(ctx context.Context, p Pane) (AgentStatus, error)
