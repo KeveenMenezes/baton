@@ -27,6 +27,7 @@ var allowed = map[string][]string{
 	"internal/mux":      {"internal/model", "internal/config", "internal/mux"},
 	"internal/agent":    {"internal/model", "internal/config", "internal/agent"},
 	"internal/screen":   {"internal/model", "internal/cycle", "internal/board", "internal/mux", "internal/agent", "internal/config"},
+	"internal/watch":    {"internal/model", "internal/config", "internal/memory", "internal/mux", "internal/store", "internal/watch"},
 	"internal/cli":      {"internal/"},
 	"internal/archtest": {},
 	"cmd/":              {"internal/cli"},

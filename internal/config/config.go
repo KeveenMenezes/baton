@@ -61,6 +61,23 @@ type Env struct {
 	Mux        string   // BATON_MUX: herdr (default while the bash task calls) | none
 	Tracker    Tracker
 	Screen     Screen
+	Watch      Watch
+}
+
+// Watch is what `baton watch` takes from the environment (the bash task watch's names).
+type Watch struct {
+	Interval      int    // seconds between ticks: TASK_WATCH_INTERVAL, default 60
+	SyncEvery     int    // epic sync --all: TASK_WATCH_SYNC_EVERY, default 900
+	AutoparkEvery int    // autopark: TASK_AUTOPARK_EVERY, default 900
+	PRTTL         int    // a ship task's PR state is refreshed this old: TASK_PR_CACHE_TTL, default 300
+	Label         string // the launchd label: TASK_WATCH_LABEL, default dev.task.watch
+	LaunchAgents  string // TASK_LAUNCHAGENTS, default ~/Library/LaunchAgents
+	Launchctl     bool   // TASK_WATCH_LAUNCHCTL, default 1: install/uninstall load and unload the agent
+	Dotfiles      string // the home checkout, the only one that may epic sync: TASK_DOTFILES, default ~/dotfiles
+	Task          string // the bash task the steps it still owns run with: TASK_BIN, default task (in PATH)
+	Cache         string // ${XDG_CACHE_HOME:-~/.cache}/task: the stamps and watch-blocked.json
+	Log           string // the launchd agent's log: ~/Library/Logs/task-watch.log
+	Home          string
 }
 
 // Screen is what the cycle effects baton runs on the multiplexer take from the environment (the bash names).
@@ -129,7 +146,34 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.Mux = first(getenv("BATON_MUX"), "herdr")
 	e.Tracker = trackerEnv(getenv)
 	e.Screen = screenEnv(getenv)
+	e.Watch = watchEnv(getenv)
 	return e
+}
+
+func watchEnv(getenv func(string) string) Watch {
+	num := func(k string, def int) int {
+		if n, err := strconv.Atoi(strings.TrimSpace(getenv(k))); err == nil {
+			return n
+		}
+		return def
+	}
+	home := getenv("HOME")
+	cache := getenv("XDG_CACHE_HOME")
+	if cache == "" {
+		cache = filepath.Join(home, ".cache")
+	}
+	return Watch{
+		Interval: num("TASK_WATCH_INTERVAL", 60), SyncEvery: num("TASK_WATCH_SYNC_EVERY", 900),
+		AutoparkEvery: num("TASK_AUTOPARK_EVERY", 900), PRTTL: num("TASK_PR_CACHE_TTL", 300),
+		Label:        first(getenv("TASK_WATCH_LABEL"), "dev.task.watch"),
+		LaunchAgents: first(getenv("TASK_LAUNCHAGENTS"), filepath.Join(home, "Library", "LaunchAgents")),
+		Launchctl:    first(getenv("TASK_WATCH_LAUNCHCTL"), "1") == "1",
+		Dotfiles:     first(getenv("TASK_DOTFILES"), filepath.Join(home, "dotfiles")),
+		Task:         first(getenv("TASK_BIN"), "task"),
+		Cache:        filepath.Join(cache, "task"),
+		Log:          filepath.Join(home, "Library", "Logs", "task-watch.log"),
+		Home:         home,
+	}
 }
 
 func screenEnv(getenv func(string) string) Screen {
