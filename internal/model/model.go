@@ -121,17 +121,37 @@ func (f Finding) Loc() string {
 	return f.File
 }
 
-// PR is one pull request of the task, as the last sync saw it (.task/pr.json).
+// PR is one pull request of the task, as the last sync saw it (.task/pr.json): the repo is the worktree's folder
+// name, Me the login gh answered as, Comments the reviews, comments and inline comments with a body.
 type PR struct {
-	Repo   string
-	Number int
-	Merged bool
-	Draft  bool
-	State  string
+	Repo     string    `json:"repo"`
+	Number   int       `json:"number"`
+	URL      string    `json:"url"`
+	State    string    `json:"state"`
+	Draft    bool      `json:"draft"`
+	Merged   bool      `json:"merged"`
+	Me       string    `json:"me"`
+	Comments []Comment `json:"comments"`
 }
 
-// PRs is the task's pull requests; Stale when the last sync failed and these are older.
+// Comment is a comment on a pull request: ID is "r<id>" (a review's body), "c<id>" (a conversation comment) or
+// "i<id>" (an inline comment, with Path and Line); At is the time GitHub gave (RFC 3339).
+type Comment struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"` // review, comment, inline
+	Author string `json:"author"`
+	Body   string `json:"body"`
+	Path   string `json:"path,omitempty"`
+	Line   int    `json:"line,omitempty"`
+	At     string `json:"at"`
+	Repo   string `json:"repo,omitempty"`   // set on a comment taken out of its PR
+	Number int    `json:"number,omitempty"` // idem
+}
+
+// PRs is the task's pull requests; Stale when the last sync failed and these are older; Fetched the Unix time of
+// the sync.
 type PRs struct {
-	PRs   []PR
-	Stale bool
+	PRs     []PR  `json:"prs"`
+	Fetched int64 `json:"fetched"`
+	Stale   bool  `json:"stale"`
 }
