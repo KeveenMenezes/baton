@@ -60,6 +60,20 @@ type Env struct {
 	Herdr      string   // the herdr binary: HERDR_BIN_PATH, default herdr
 	Mux        string   // BATON_MUX: herdr (default while the bash task calls) | none
 	Tracker    Tracker
+	Screen     Screen
+}
+
+// Screen is what the cycle effects baton runs on the multiplexer take from the environment (the bash names).
+type Screen struct {
+	Bash        bool   // TASK_BATON_EFFECTS=bash: every effect goes back to the bash (BATON_EFFECTS), none runs here
+	Notify      bool   // TASK_NOTIFY, default 1: the ready notification
+	Visual      bool   // TASK_VISUAL, default 1: the workspace's stage / needs_you tokens
+	RolesDir    string // TASK_ROLES_DIR, default ${TASK_DOTFILES:-~/dotfiles}/task/roles: <role>.md and settings-200k.json
+	AgentKind   string // TASK_AGENT_KIND, default claude
+	BriefSuffix string // TASK_BRIEF_SUFFIX: appended to every briefing (tests: "reply only OK")
+	// Per role (implementer, reviewer, tester, controller): TASK_MODEL_<role>, TASK_EFFORT_<role>, TASK_1M_<role>=1.
+	Model, Effort map[string]string
+	Window1M      map[string]bool
 }
 
 // FromEnv reads Env with getenv (os.Getenv in main; a map in tests).
@@ -114,7 +128,39 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.Herdr = first(getenv("HERDR_BIN_PATH"), "herdr")
 	e.Mux = first(getenv("BATON_MUX"), "herdr")
 	e.Tracker = trackerEnv(getenv)
+	e.Screen = screenEnv(getenv)
 	return e
+}
+
+func screenEnv(getenv func(string) string) Screen {
+	s := Screen{
+		Bash:        getenv("TASK_BATON_EFFECTS") == "bash",
+		Notify:      first(getenv("TASK_NOTIFY"), "1") == "1",
+		Visual:      first(getenv("TASK_VISUAL"), "1") == "1",
+		RolesDir:    getenv("TASK_ROLES_DIR"),
+		AgentKind:   first(getenv("TASK_AGENT_KIND"), "claude"),
+		BriefSuffix: getenv("TASK_BRIEF_SUFFIX"),
+		Model:       map[string]string{},
+		Effort:      map[string]string{},
+		Window1M:    map[string]bool{},
+	}
+	if s.RolesDir == "" {
+		dot := getenv("TASK_DOTFILES")
+		if dot == "" {
+			dot = filepath.Join(getenv("HOME"), "dotfiles")
+		}
+		s.RolesDir = filepath.Join(dot, "task", "roles")
+	}
+	for _, r := range []string{"implementer", "reviewer", "tester", "controller"} {
+		if v := getenv("TASK_MODEL_" + r); v != "" {
+			s.Model[r] = v
+		}
+		if v := getenv("TASK_EFFORT_" + r); v != "" {
+			s.Effort[r] = v
+		}
+		s.Window1M[r] = getenv("TASK_1M_"+r) == "1"
+	}
+	return s
 }
 
 // Tracker is what the tracker adapters and the PR cache take from the environment (the bash task's names).

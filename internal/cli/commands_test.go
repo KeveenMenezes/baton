@@ -36,7 +36,9 @@ func fixture(t *testing.T, env map[string]string) (string, func(args ...string) 
 	if err := os.WriteFile(filepath.Join(dir, "TASK.md"), []byte(taskMD), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	vars := map[string]string{"BATON_ROOTS": root, "BATON_EFFECTS": filepath.Join(root, "effects"), "BATON_PROG": "task"}
+	// the effects go to the file, as the bash reads them, and nothing reaches a real herdr (screen_test runs them)
+	vars := map[string]string{"BATON_ROOTS": root, "BATON_EFFECTS": filepath.Join(root, "effects"), "BATON_PROG": "task",
+		"TASK_BATON_EFFECTS": "bash", "HERDR_BIN_PATH": filepath.Join(root, "no-herdr")}
 	for k, v := range env {
 		vars[k] = v
 	}

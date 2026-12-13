@@ -100,6 +100,18 @@ func Labeled(s, l string) bool {
 // Ported from TASK_WS_JQ (dotfiles task/lib.sh).
 func taskWS(w mux.Workspace, old, nw string) bool { return Labeled(w.Label, old) || w.Label == nw }
 
+// TaskWorkspace finds the task's own workspace (the workspace-per-task layout): its new or old label.
+// Ported from task_ws (dotfiles task/layout.sh).
+func TaskWorkspace(snap mux.Snapshot, id string) (mux.Workspace, bool) {
+	old, nw := Label(id), WSLabel(id)
+	for _, w := range snap.Workspaces {
+		if taskWS(w, old, nw) {
+			return w, true
+		}
+	}
+	return mux.Workspace{}, false
+}
+
 // sessionStatus is the status of the agent whose session is s ("" when none).
 func sessionStatus(snap mux.Snapshot, s string) string {
 	if s == "" {

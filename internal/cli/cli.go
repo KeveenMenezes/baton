@@ -52,7 +52,9 @@ func Run(args []string, out, errw io.Writer) int {
 func help(out io.Writer) {
 	names := make([]string, 0, len(commands))
 	for n := range commands {
-		names = append(names, n)
+		if !strings.HasPrefix(n, "__") { // hidden: for the bash task and the tests
+			names = append(names, n)
+		}
 	}
 	sort.Strings(names)
 	fmt.Fprintln(out, "baton: epics and tasks with AI role agents (build → check → ship)\n\nCommands:")

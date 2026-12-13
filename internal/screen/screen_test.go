@@ -1,0 +1,322 @@
+package screen
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/KeveenMenezes/baton/internal/agent/claude"
+	"github.com/KeveenMenezes/baton/internal/config"
+	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/model"
+	"github.com/KeveenMenezes/baton/internal/mux"
+	"github.com/KeveenMenezes/baton/internal/mux/fake"
+)
+
+type notes struct {
+	fields   map[string]string
+	logs     []string
+	sessions map[string]bool
+	snap     cycle.Snapshot
+}
+
+func (n *notes) Field(k string) string { return n.fields[k] }
+func (n *notes) SetField(k, v string) error {
+	n.fields[k] = v
+	return nil
+}
+func (n *notes) DelField(k string) error {
+	delete(n.fields, k)
+	return nil
+}
+func (n *notes) Log(l string)                { n.logs = append(n.logs, l) }
+func (n *notes) SessionExists(u string) bool { return n.sessions[u] }
+func (n *notes) Cycle() cycle.Snapshot       { return n.snap }
+func newNotes(st model.State) *notes {
+	return &notes{fields: map[string]string{}, sessions: map[string]bool{}, snap: cycle.Snapshot{State: st}}
+}
+func eff(kind string, a ...string) cycle.Effect { return append(cycle.Effect{kind}, a...) }
+
+const id = "8880-migracao-plataforma"
+
+// open is a task already on screen (its own workspace "8880 migracao-plataforma", tab dev, the implementer's pane).
+func open() *fake.Mux {
+	return &fake.Mux{
+		Workspaces: []mux.Workspace{{ID: "w1", Label: "other"}, {ID: "w2", Label: "8880 migracao-plataforma"}},
+		TabList:    []mux.Tab{{ID: "w2:t1", Label: "dev", WorkspaceID: "w2"}},
+		PaneList:   []mux.Pane{{ID: "w2:p1", TabID: "w2:t1", WorkspaceID: "w2", Label: "implementer"}, {ID: "w2:p2", TabID: "w2:t1", WorkspaceID: "w2", Label: "cycle"}},
+	}
+}
+
+func service(m mux.Mux, warns *[]string) *Service {
+	n := 0
+	return &Service{
+		Mux: m, Runtime: claude.Runtime{}, Roles: true,
+		Env:   config.Screen{Notify: true, Visual: true, RolesDir: "/r", AgentKind: "claude", Model: map[string]string{}, Effort: map[string]string{}, Window1M: map[string]bool{}},
+		Warn:  func(s string) { *warns = append(*warns, s) },
+		NewID: func() string { n++; return "uuid-" + string(rune('0'+n)) },
+		Sleep: func(time.Duration) {},
+	}
+}
+
+func TestSimpleEffects(t *testing.T) {
+	m, warns := open(), []string{}
+	s := service(m, &warns)
+	n := newNotes(model.State{Stage: model.StageCheck, Ready: &model.Ready{Next: "ship"}})
+	m.Agents = []mux.Agent{{PaneID: "w2:p1", Name: "t8880-migracao-plataforma-impl", Status: "idle"}}
+	rest := s.Run(context.Background(), Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{
+		eff("relabel"), eff("notify-ready", "check", "plan"), eff("notify-ready", "ship", "stage"), eff("say-implementer", "hello"),
+	})
+	want := []string{
+		"report w2 stage=check needs_you=ready",
+		"notify 8880 ready: plan | 8880 migracao-plataforma — y in its cycle panel | request",
+		"notify 8880 ready: ship | 8880 migracao-plataforma — y in its cycle panel | request",
+		"prompt t8880-migracao-plataforma-impl | hello",
+	}
+	if rest != nil || !reflect.DeepEqual(m.Calls, want) || len(warns) != 0 {
+		t.Errorf("rest %v warns %v calls\n%s", rest, warns, strings.Join(m.Calls, "\n"))
+	}
+}
+
+func TestRelabelWithoutWorkspaceOrVisual(t *testing.T) {
+	m, warns := &fake.Mux{}, []string{}
+	s := service(m, &warns)
+	n := newNotes(model.State{Stage: model.StageBuild})
+	if rest := s.Run(context.Background(), Task{ID: id, Notes: n}, []cycle.Effect{eff("relabel")}); rest != nil || len(m.Calls) != 0 {
+		t.Errorf("no workspace: rest %v calls %v", rest, m.Calls)
+	}
+	m = open()
+	s = service(m, &warns)
+	s.Env.Visual, s.Env.Notify = false, false
+	s.Run(context.Background(), Task{ID: id, Notes: n}, []cycle.Effect{eff("relabel"), eff("notify-ready", "check", "stage")})
+	if len(m.Calls) != 0 {
+		t.Errorf("TASK_VISUAL=0 TASK_NOTIFY=0: %v", m.Calls)
+	}
+	m = open()
+	s = service(m, &warns)
+	s.Run(context.Background(), Task{ID: id, Notes: newNotes(model.State{Stage: "discarded"})}, []cycle.Effect{eff("relabel")})
+	if !reflect.DeepEqual(m.Calls, []string{"report w2 stage=none -needs_you"}) {
+		t.Errorf("an exit: %v", m.Calls)
+	}
+}
+
+func TestHandBack(t *testing.T) {
+	m, warns := open(), []string{}
+	s := service(m, &warns)
+	n := newNotes(model.State{Stage: model.StageDone})
+	if rest := s.Run(context.Background(), Task{ID: id, Notes: n}, []cycle.Effect{eff("exit", "build", "0")}); rest != nil {
+		t.Errorf("exit to a working stage does nothing: %v", rest)
+	}
+	effs := []cycle.Effect{eff("relabel"), eff("exit", "done", "0"), eff("notify-ready", "x", "stage")}
+	if rest := s.Run(context.Background(), Task{ID: id, Notes: n}, effs); !reflect.DeepEqual(rest, effs[1:]) {
+		t.Errorf("exit and after: %v", rest)
+	}
+	if len(m.Calls) != 1 {
+		t.Errorf("only the relabel ran: %v", m.Calls)
+	}
+	s.Env.Bash = true
+	if rest := s.Run(context.Background(), Task{ID: id, Notes: n}, effs); !reflect.DeepEqual(rest, effs) {
+		t.Errorf("TASK_BATON_EFFECTS=bash: %v", rest)
+	}
+	// the task is not open: the role effect goes back (the bash's task_up opens it)
+	s = service(&fake.Mux{}, &warns)
+	effs = []cycle.Effect{eff("roles", "build", "check"), eff("relabel")}
+	if rest := s.Run(context.Background(), Task{ID: id, Notes: newNotes(model.State{Stage: "check"})}, effs); !reflect.DeepEqual(rest, effs) {
+		t.Errorf("not open: %v", rest)
+	}
+}
+
+func TestBriefStartsTheImplementer(t *testing.T) {
+	m, warns := &fake.Mux{
+		Workspaces: []mux.Workspace{{ID: "w2", Label: "8880 migracao-plataforma"}},
+		TabList:    []mux.Tab{{ID: "w2:t1", Label: "dev", WorkspaceID: "w2"}},
+		PaneList:   []mux.Pane{{ID: "w2:p1", TabID: "w2:t1", WorkspaceID: "w2", Label: "cycle"}},
+	}, []string{}
+	s := service(m, &warns)
+	s.Env.BriefSuffix = " reply only OK"
+	n := newNotes(model.State{Stage: model.StageBuild, PlanApproved: true})
+	n.fields["ticket"] = "Org/repo#12"
+	if rest := s.Run(context.Background(), Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("brief", "implementer", "plan-approved")}); rest != nil {
+		t.Fatalf("rest %v", rest)
+	}
+	// the root pane belongs to the cycle panel: a split to its left becomes the implementer's
+	want := []string{
+		"split w2:p1 right", "swap w2:p101 w2:p1", "rename-pane w2:p101 implementer",
+		"start trepo-12-impl w2:p101 --append-system-prompt-file /r/implementer.md -n 8880 · migracao-plataforma · implementer --settings /r/settings-200k.json --session-id uuid-1",
+	}
+	if !reflect.DeepEqual(m.Calls[:4], want) || !strings.HasPrefix(m.Calls[4], "prompt trepo-12-impl | Task "+id+", plan-approved. Your part: the user approved the plan.") || !strings.HasSuffix(m.Calls[4], " reply only OK") {
+		t.Errorf("calls\n%s", strings.Join(m.Calls, "\n"))
+	}
+	if n.fields["session_implementer"] != "uuid-1" || !reflect.DeepEqual(n.logs, []string{"cycle: plan-approved → implementer (trepo-12-impl) briefed"}) || len(warns) != 0 {
+		t.Errorf("fields %v logs %v warns %v", n.fields, n.logs, warns)
+	}
+	// again: the live agent of the session is found, nothing starts
+	m.Calls = nil
+	s.Run(context.Background(), Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("brief", "implementer", "build")})
+	if len(m.Calls) != 1 || !strings.HasPrefix(m.Calls[0], "prompt trepo-12-impl | ") {
+		t.Errorf("found: %v", m.Calls)
+	}
+}
+
+func TestRoleUpSessions(t *testing.T) {
+	ctx := context.Background()
+	// a known session with a transcript resumes; a live agent under another name is renamed and focused
+	m, warns := open(), []string{}
+	s := service(m, &warns)
+	n := newNotes(model.State{})
+	n.fields["session_tester"] = "u-old"
+	n.sessions["u-old"] = true
+	p, _ := s.place(ctx, Task{ID: id, Notes: n})
+	if name, err := s.roleUp(ctx, Task{ID: id, Dir: "/t", Notes: n}, p, model.RoleTester, true); err != nil || name != "t8880-migracao-plataforma-test" {
+		t.Fatalf("start: %q %v", name, err)
+	}
+	if !m.Has("tab w2 test") || !m.Has("rename-pane w2:p102 tester") || !m.Has("focus w2 w2:t101 ") || !m.Has("start t8880-migracao-plataforma-test w2:p102 ") || !strings.HasSuffix(m.Calls[len(m.Calls)-1], "--resume u-old") {
+		t.Errorf("calls\n%s", strings.Join(m.Calls, "\n"))
+	}
+	m.Agents[0].Name = "elsewhere"
+	m.Calls = nil
+	if _, err := s.roleUp(ctx, Task{ID: id, Notes: n}, p, model.RoleTester, true); err != nil || !reflect.DeepEqual(m.Calls, []string{"rename-agent w2:p102 t8880-migracao-plataforma-test", "focus w2 w2:t101 w2:p102"}) {
+		t.Errorf("live: %v %v", err, m.Calls)
+	}
+	// /clear: the agent holding the name runs a new session; it is adopted, the old one kept
+	m.Agents[0].Session = "u-new"
+	m.Calls = nil
+	n.fields["previous_tester"] = "u-0"
+	if _, err := s.roleUp(ctx, Task{ID: id, Notes: n}, p, model.RoleTester, false); err != nil || len(m.Calls) != 0 {
+		t.Errorf("adopt: %v %v", err, m.Calls)
+	}
+	if n.fields["session_tester"] != "u-new" || n.fields["previous_tester"] != "u-old,u-0" {
+		t.Errorf("adopt fields %v", n.fields)
+	}
+}
+
+func TestStartRetriesAndFailures(t *testing.T) {
+	ctx := context.Background()
+	m, warns := open(), []string{}
+	m.StartErrs = []error{mux.ErrShellLoading, mux.ErrShellLoading, mux.ErrAgentNotReady}
+	s := service(m, &warns)
+	sleeps := 0
+	s.Sleep = func(time.Duration) { sleeps++ }
+	n := newNotes(model.State{})
+	p, _ := s.place(ctx, Task{ID: id, Notes: n})
+	if name, err := s.roleUp(ctx, Task{ID: id, Notes: n}, p, model.RoleReviewer, false); err != nil || name == "" || sleeps != 2 {
+		t.Errorf("not ready still names it: %q %v sleeps %d", name, err, sleeps)
+	}
+	m = open()
+	m.Fail = map[string]error{"StartAgent": errors.New("boom")}
+	s = service(m, &warns)
+	n = newNotes(model.State{Stage: model.StageCheck})
+	s.Run(ctx, Task{ID: id, Notes: n}, []cycle.Effect{eff("brief", "tester", "test")})
+	if !reflect.DeepEqual(warns, []string{"could not start the tester of " + id}) || len(n.logs) != 0 {
+		t.Errorf("start fails: warns %v logs %v", warns, n.logs)
+	}
+	m.Fail = map[string]error{"Prompt": errors.New("boom")}
+	warns = nil
+	s.Run(ctx, Task{ID: id, Notes: n}, []cycle.Effect{eff("brief", "tester", "test")})
+	if !reflect.DeepEqual(warns, []string{"could not brief t8880-migracao-plataforma-test"}) || len(n.logs) != 1 {
+		t.Errorf("prompt fails: warns %v logs %v", warns, n.logs)
+	}
+}
+
+func TestReviewerEffortHigh(t *testing.T) {
+	m, warns := open(), []string{}
+	s := service(m, &warns)
+	n := newNotes(model.State{})
+	p, _ := s.place(context.Background(), Task{ID: id, Notes: n})
+	_, _ = s.roleUp(context.Background(), Task{ID: id, Notes: n}, p, model.RoleReviewer, false)
+	if c := m.Calls[len(m.Calls)-1]; !strings.Contains(c, "--effort high") {
+		t.Errorf("reviewer effort: %s", c)
+	}
+	s.Env.Effort["reviewer"] = "max"
+	n.fields = map[string]string{}
+	m.Agents = nil
+	_, _ = s.roleUp(context.Background(), Task{ID: id, Notes: n}, p, model.RoleReviewer, false)
+	if c := m.Calls[len(m.Calls)-1]; !strings.Contains(c, "--effort max") {
+		t.Errorf("TASK_EFFORT_reviewer: %s", c)
+	}
+}
+
+// Ported cases from cycle_roles / cycle_fresh_reviewer (dotfiles task/cycle.sh).
+func TestRolesFreshReviewer(t *testing.T) {
+	ctx := context.Background()
+	m, warns := open(), []string{}
+	m.TabList = append(m.TabList, mux.Tab{ID: "w2:t2", Label: "review", WorkspaceID: "w2"})
+	m.PaneList = append(m.PaneList, mux.Pane{ID: "w2:p9", TabID: "w2:t2", WorkspaceID: "w2", Label: "reviewer"})
+	m.Agents = []mux.Agent{{PaneID: "w2:p9", Name: "t8880-migracao-plataforma-rev", Session: "rev-1", Status: "idle"}}
+	s := service(m, &warns)
+	n := newNotes(model.State{Stage: model.StageCheck, StageLog: []model.Transition{{Stage: "check", By: "agent"}}})
+	n.fields["session_reviewer"] = "rev-1"
+	n.fields["previous_reviewer"] = "rev-0"
+	if rest := s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "build", "check")}); rest != nil {
+		t.Fatalf("rest %v", rest)
+	}
+	want := []string{"split w2:p9 down", "close w2:p9", "rename-pane w2:p101 reviewer"}
+	if !reflect.DeepEqual(m.Calls[:3], want) || !strings.HasPrefix(m.Calls[3], "start t8880-migracao-plataforma-rev w2:p101 ") || !strings.HasSuffix(m.Calls[3], "--session-id uuid-1") ||
+		!strings.HasPrefix(m.Calls[4], "prompt t8880-migracao-plataforma-rev | Task "+id+", check. Your part: fresh review") {
+		t.Errorf("calls (no focus: the agent moved it)\n%s", strings.Join(m.Calls, "\n"))
+	}
+	if n.fields["previous_reviewer"] != "rev-1,rev-0" || n.fields["session_reviewer"] != "uuid-1" {
+		t.Errorf("fields %v", n.fields)
+	}
+	// a busy reviewer: the fresh review waits
+	m.Agents[0].Status = "working"
+	m.Calls, n.logs = nil, nil
+	s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "build", "check")})
+	if len(m.Calls) != 0 || !reflect.DeepEqual(warns, []string{"the reviewer of " + id + " is working: the fresh review waits"}) ||
+		!reflect.DeepEqual(n.logs, []string{"check: the previous reviewer is still busy; the fresh review waits (task stage " + id + " check again when it is idle)"}) {
+		t.Errorf("busy: calls %v warns %v logs %v", m.Calls, warns, n.logs)
+	}
+}
+
+func TestRolesLeavingCheckParks(t *testing.T) {
+	m, warns := open(), []string{}
+	m.TabList = append(m.TabList, mux.Tab{ID: "w2:t2", Label: "review", WorkspaceID: "w2"}, mux.Tab{ID: "w2:t3", Label: "test", WorkspaceID: "w2"})
+	m.PaneList = append(m.PaneList, mux.Pane{ID: "w2:p9", TabID: "w2:t2", WorkspaceID: "w2"}, mux.Pane{ID: "w2:p8", TabID: "w2:t3", WorkspaceID: "w2"})
+	m.Agents = []mux.Agent{
+		{PaneID: "w2:p9", Session: "rev-1", Status: "done"},
+		{PaneID: "w2:p8", Session: "test-1", Status: "blocked"},
+		{PaneID: "w2:p1", Name: "t8880-migracao-plataforma-impl", Session: "impl-1", Status: "idle"},
+	}
+	s := service(m, &warns)
+	n := newNotes(model.State{Stage: model.StageShip})
+	n.fields["session_reviewer"], n.fields["session_tester"], n.fields["session_implementer"] = "rev-1", "test-1", "impl-1"
+	s.Run(context.Background(), Task{ID: id, Notes: n}, []cycle.Effect{eff("roles", "check", "ship")})
+	if m.Calls[0] != "close w2:p9" || !strings.HasPrefix(m.Calls[1], "prompt t8880-migracao-plataforma-impl | Task "+id+", ship.") {
+		t.Errorf("calls\n%s", strings.Join(m.Calls, "\n"))
+	}
+	if !reflect.DeepEqual(warns, []string{"the tester of " + id + " is blocked: left as it is"}) || n.logs[0] != "cycle: reviewer parked (session kept)" {
+		t.Errorf("warns %v logs %v", warns, n.logs)
+	}
+	// TASK_CYCLE_ROLES=0: nothing
+	m.Calls = nil
+	s.Roles = false
+	if rest := s.Run(context.Background(), Task{ID: id, Notes: n}, []cycle.Effect{eff("roles", "check", "ship"), eff("brief", "tester", "test"), eff("say-implementer", "x")}); rest != nil || len(m.Calls) != 0 {
+		t.Errorf("roles off: %v %v", rest, m.Calls)
+	}
+}
+
+func TestHerdrDown(t *testing.T) {
+	m, warns := open(), []string{}
+	m.Fail = map[string]error{"*": errors.New("herdr: connection refused")}
+	s := service(m, &warns)
+	n := newNotes(model.State{Stage: model.StageCheck})
+	rest := s.Run(context.Background(), Task{ID: id, Notes: n}, []cycle.Effect{
+		eff("relabel"), eff("notify-ready", "check", "stage"), eff("say-implementer", "x"), eff("park-role", "reviewer"), eff("roles", "build", "check"),
+	})
+	if rest != nil || !reflect.DeepEqual(warns, []string{"could not start the reviewer of " + id}) || len(n.logs) != 0 {
+		t.Errorf("rest %v warns %v logs %v", rest, warns, n.logs)
+	}
+}
+
+func TestFocusWhenTheUserMoved(t *testing.T) {
+	m, warns := open(), []string{}
+	s := service(m, &warns)
+	n := newNotes(model.State{Stage: model.StageCheck, StageLog: []model.Transition{{Stage: "check", By: "user"}}})
+	s.Run(context.Background(), Task{ID: id, Notes: n}, []cycle.Effect{eff("roles", "build", "check")})
+	if !m.Has("focus w2 ") {
+		t.Errorf("no focus: %v", m.Calls)
+	}
+}

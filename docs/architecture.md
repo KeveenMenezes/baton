@@ -6,7 +6,8 @@ tracker or agent runtime is in use.
 
 ```mermaid
 flowchart LR
-  cli[internal/cli] --> store & tracker & mux & agent & board & mapgraph & stats & cycle & memory & config
+  cli[internal/cli] --> store & tracker & mux & agent & screen & board & mapgraph & stats & cycle & memory & config
+  screen[internal/screen] --> cycle & mux & agent & board
   board[internal/board] --> model & mux
   mapgraph[internal/mapgraph] --> cycle
   stats[internal/stats]
@@ -32,8 +33,9 @@ flowchart LR
 | `internal/config` | config file | – | reads config |
 | `internal/store` | notes + state | `model`, `cycle`, `memory`, `config` | notes folder |
 | `internal/tracker[/…]` | the port (`Item`, `Start`, `PRLine`); `github/` (gh with the folder's account: PR line, issue, start = assign + linked branch), `azure/` (Boards REST with a token from az, sent in a header, never on a command line), `prcache/` (the PR line cache, the bash's files), `fake/` | `model`, `config` | network via adapters, cache files |
-| `internal/mux[/…]` | herdr (read-only `Snapshot` for now), tmux, none | `model`, `config` | processes via adapters |
-| `internal/agent[/…]` | Claude Code | `model`, `config` | builds command lines |
+| `internal/screen` | runs the cycle's effects on the multiplexer (stage tokens, ready notification, role agents parked, started and briefed); hands the rest back to the bash (ADR 0005) | `model`, `cycle`, `board`, `mux`, `agent`, `config` | through the ports; the notes through an interface |
+| `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `none/` (prints what it would run), `fake/` (in memory, for tests); tmux later | `model`, `config` | processes via adapters |
+| `internal/agent[/…]` | the agent names and the runtime port; `claude/` (Claude Code's command line for a role) | `model`, `config` | builds command lines |
 
 The table is enforced by `internal/archtest`.
 

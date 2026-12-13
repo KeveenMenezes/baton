@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"golang.org/x/term"
+
+	"github.com/KeveenMenezes/baton/internal/mux"
 )
 
 // Host is what commands take from the process besides their arguments and out/err: the environment, the working
@@ -26,6 +28,8 @@ type Host struct {
 	Cols func() int
 	// Environ is the environment the adapters' tools run with (gh, az).
 	Environ func() []string
+	// Mux replaces the multiplexer the environment names (tests: an in-memory one); nil in main.
+	Mux mux.Mux
 }
 
 var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols, Environ: os.Environ}

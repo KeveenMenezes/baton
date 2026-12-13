@@ -35,3 +35,20 @@ func TestClaudeDirsAndHerdr(t *testing.T) {
 		t.Errorf("set: %+v", e)
 	}
 }
+
+func TestScreen(t *testing.T) {
+	s := FromEnv(env(map[string]string{"HOME": "/h"}), Config{}).Screen
+	if s.Bash || !s.Notify || !s.Visual || s.RolesDir != "/h/dotfiles/task/roles" || s.AgentKind != "claude" || s.Window1M["reviewer"] {
+		t.Errorf("defaults: %+v", s)
+	}
+	s = FromEnv(env(map[string]string{"HOME": "/h", "TASK_BATON_EFFECTS": "bash", "TASK_NOTIFY": "0", "TASK_VISUAL": "0",
+		"TASK_DOTFILES": "/d", "TASK_MODEL_reviewer": "opus", "TASK_EFFORT_tester": "low", "TASK_1M_implementer": "1",
+		"TASK_BRIEF_SUFFIX": " ok"}), Config{}).Screen
+	if !s.Bash || s.Notify || s.Visual || s.RolesDir != "/d/task/roles" || s.Model["reviewer"] != "opus" ||
+		s.Effort["tester"] != "low" || !s.Window1M["implementer"] || s.BriefSuffix != " ok" {
+		t.Errorf("set: %+v", s)
+	}
+	if s := FromEnv(env(map[string]string{"TASK_ROLES_DIR": "/r", "TASK_DOTFILES": "/d"}), Config{}).Screen; s.RolesDir != "/r" {
+		t.Errorf("TASK_ROLES_DIR: %q", s.RolesDir)
+	}
+}

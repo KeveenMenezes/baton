@@ -1,0 +1,191 @@
+package screen
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/KeveenMenezes/baton/internal/agent"
+	"github.com/KeveenMenezes/baton/internal/board"
+	"github.com/KeveenMenezes/baton/internal/model"
+	"github.com/KeveenMenezes/baton/internal/mux"
+)
+
+// placement is where the task lives on screen: its own workspace and its main tab ("dev", else the first one).
+// down: the multiplexer did not answer (the role effects only warn).
+type placement struct {
+	ws, main string
+	down     bool
+}
+
+// place finds the task's workspace. Without one (the task is not open, or it lives as a tab of the epic's
+// workspace) the effect goes back to the bash, whose task_up opens it (workspace, panels, WIP check).
+// Ported from task_live (dotfiles task/layout.sh), for the workspace-per-task layout.
+func (s *Service) place(ctx context.Context, t Task) (placement, error) {
+	snap, err := s.Mux.Snapshot(ctx)
+	if err != nil {
+		return placement{down: true}, nil
+	}
+	w, ok := board.TaskWorkspace(snap, t.ID)
+	if !ok {
+		return placement{}, errHandBack
+	}
+	tabs, err := s.Mux.Tabs(ctx, w.ID)
+	if err != nil || len(tabs) == 0 {
+		return placement{down: true}, nil
+	}
+	p := placement{ws: w.ID, main: tabs[0].ID}
+	for _, tb := range tabs {
+		if tb.Label == "dev" {
+			p.main = tb.ID
+			break
+		}
+	}
+	return p, nil
+}
+
+// roleTab is the role's tab: the implementer's is the main tab; the reviewer and the tester always have their own
+// ("review", "test"), made when missing with the pane labeled with the role. Ported from task_role_tab
+// (dotfiles task/layout.sh).
+func (s *Service) roleTab(ctx context.Context, t Task, p placement, r model.Role) (string, error) {
+	var name string
+	switch r {
+	case model.RoleReviewer:
+		name = "review"
+	case model.RoleTester:
+		name = "test"
+	default:
+		return p.main, nil
+	}
+	tabs, err := s.Mux.Tabs(ctx, p.ws)
+	if err != nil {
+		return "", err
+	}
+	for _, tb := range tabs {
+		if tb.Label == name {
+			return tb.ID, nil
+		}
+	}
+	tab, pane, err := s.Mux.CreateTab(ctx, p.ws, t.Dir, name)
+	if err != nil {
+		return "", err
+	}
+	if pane != "" {
+		_ = s.Mux.RenamePane(ctx, pane, string(r))
+	}
+	return tab, nil
+}
+
+// rolePane is the pane the role runs in: the one labeled with the role; else the tab's first pane (the
+// implementer's: a split to its left when that one belongs to another role). Ported from role_pane
+// (dotfiles task/epic.sh), for the task roles.
+func (s *Service) rolePane(ctx context.Context, t Task, p placement, tab string, r model.Role) (string, error) {
+	panes, err := s.Mux.Panes(ctx, p.ws)
+	if err != nil {
+		return "", err
+	}
+	var root *mux.Pane
+	for i := range panes {
+		if panes[i].TabID != tab {
+			continue
+		}
+		if panes[i].Label == string(r) {
+			return panes[i].ID, nil
+		}
+		if root == nil {
+			root = &panes[i]
+		}
+	}
+	if root == nil {
+		return "", fmt.Errorf("no pane in tab %s", tab)
+	}
+	pane := root.ID
+	if r == model.RoleImplementer && root.Label != "" {
+		if pane, err = s.Mux.Split(ctx, root.ID, "right", t.Dir, 0.55); err != nil {
+			return "", err
+		}
+		_ = s.Mux.Swap(ctx, pane, root.ID)
+	}
+	_ = s.Mux.RenamePane(ctx, pane, string(r))
+	return pane, nil
+}
+
+// roleUp finds the role's agent, or starts it, and returns its name: the live agent of the role's session
+// (renamed when its name differs); an agent holding the role's name whose session changed (/clear: the new one is
+// adopted, the old kept in previous_<role>); else a new agent in the role's pane, resuming the session when the
+// runtime has its transcript. Ported from role_up (dotfiles task/epic.sh), for the task kind.
+func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role, focus bool) (string, error) {
+	tab, err := s.roleTab(ctx, t, p, r)
+	if err != nil {
+		return "", err
+	}
+	name := s.name(t, r)
+	key := "session_" + string(r)
+	uuid := t.Notes.Field(key)
+	if a, ok := s.agentOf(ctx, uuid); ok {
+		if a.Name != name {
+			_ = s.Mux.RenameAgent(ctx, a.PaneID, name)
+		}
+		if focus {
+			_ = s.Mux.Focus(ctx, mux.Focus{Workspace: p.ws, Tab: tab, Agent: a.PaneID})
+		}
+		return name, nil
+	}
+	if a, ok, err := s.Mux.Agent(ctx, name); err == nil && ok {
+		if a.Session != "" && a.Session != uuid {
+			if uuid != "" {
+				prev := t.Notes.Field("previous_" + string(r))
+				if prev != "" {
+					prev = "," + prev
+				}
+				_ = t.Notes.SetField("previous_"+string(r), uuid+prev)
+			}
+			_ = t.Notes.SetField(key, a.Session)
+		}
+		return name, nil
+	}
+	if uuid == "" {
+		uuid = s.NewID()
+		if err := t.Notes.SetField(key, uuid); err != nil {
+			return "", err
+		}
+	}
+	pane, err := s.rolePane(ctx, t, p, tab, r)
+	if err != nil {
+		return "", err
+	}
+	effort := s.Env.Effort[string(r)]
+	if effort == "" && r == model.RoleReviewer {
+		effort = "high" // cycle_brief_role: the reviewer runs with effort high
+	}
+	args := s.Runtime.Args(agent.Spec{
+		Role: r, Label: board.Label(t.ID), RolesDir: s.Env.RolesDir, Session: uuid,
+		Resume: t.Notes.SessionExists(uuid), Model: s.Env.Model[string(r)], Effort: effort,
+		Window1M: s.Env.Window1M[string(r)],
+	})
+	if focus {
+		_ = s.Mux.Focus(ctx, mux.Focus{Workspace: p.ws, Tab: tab})
+	}
+	start := mux.Start{Name: name, Kind: s.Env.AgentKind, Pane: pane, Dir: t.Dir, Args: args}
+	// a pane that was just made is still loading its shell (direnv, prompt): retry while the multiplexer says so
+	for tries := 0; ; tries++ {
+		err = s.Mux.StartAgent(ctx, start)
+		if !errors.Is(err, mux.ErrShellLoading) || tries >= 40 {
+			break
+		}
+		s.sleep(250 * time.Millisecond)
+	}
+	if err != nil && !errors.Is(err, mux.ErrAgentNotReady) { // not ready: waiting on the trust prompt, named anyway
+		return "", fmt.Errorf("start %s: %w", name, err)
+	}
+	return name, nil
+}
+
+func (s *Service) sleep(d time.Duration) {
+	if s.Sleep != nil {
+		s.Sleep(d)
+		return
+	}
+	time.Sleep(d)
+}

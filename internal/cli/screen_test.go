@@ -1,0 +1,53 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/KeveenMenezes/baton/internal/mux"
+	"github.com/KeveenMenezes/baton/internal/mux/fake"
+)
+
+// The effects run on screen (an in-memory multiplexer here); only what baton does not run reaches BATON_EFFECTS.
+func TestEffectsRunOnScreen(t *testing.T) {
+	dir, run := fixture(t, map[string]string{"TASK_BATON_EFFECTS": ""})
+	m := &fake.Mux{
+		Workspaces: []mux.Workspace{{ID: "w1", Label: "t1"}},
+		TabList:    []mux.Tab{{ID: "w1:t1", Label: "dev", WorkspaceID: "w1"}},
+		PaneList:   []mux.Pane{{ID: "w1:p1", TabID: "w1:t1", WorkspaceID: "w1", Label: "implementer"}},
+	}
+	host.Mux = m
+	md, _ := os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if err := os.WriteFile(filepath.Join(dir, "TASK.md"), append([]byte("---\ntitle: t1\n---\n"), md...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ok := must(t)
+	ok(run("stage", ".", "build"))
+	if e := effects(t, dir); len(e) != 0 {
+		t.Errorf("handed back: %v", e)
+	}
+	if !m.Has("report w1 stage=build -needs_you") || !m.Has("start tt1-impl w1:p1 ") || !m.Has("prompt tt1-impl | Task t1, build. Your part: write the plan") {
+		t.Errorf("calls\n%s", strings.Join(m.Calls, "\n"))
+	}
+	md, _ = os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if !regexp.MustCompile(`(?m)^session_implementer: [0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).Match(md) ||
+		!strings.Contains(string(md), "cycle: build → implementer (tt1-impl) briefed") {
+		t.Errorf("TASK.md\n%s", md)
+	}
+	// an exit is the bash's (close/park), and it ends the run
+	m.Calls = nil
+	ok(run("stage", ".", "paused"))
+	if e := strings.Join(effects(t, dir), " "); !strings.Contains(e, `"exit"`) {
+		t.Errorf("exit not handed back: %v (calls %v)", e, m.Calls)
+	}
+	// BATON_MUX=none: everything goes back (no screen)
+	host.Mux = nil
+	dir, run = fixture(t, map[string]string{"TASK_BATON_EFFECTS": "", "BATON_MUX": "none"})
+	ok(run("stage", ".", "build"))
+	if e := strings.Join(effects(t, dir), " "); !strings.Contains(e, "relabel") || !strings.Contains(e, "roles") {
+		t.Errorf("none: %v", e)
+	}
+}

@@ -25,6 +25,9 @@ func init() {
 
 // muxOf is the multiplexer status and list read (herdr unless BATON_MUX=none).
 func (e *env) muxOf() mux.Mux {
+	if host.Mux != nil {
+		return host.Mux
+	}
 	if e.Mux == "none" {
 		return none.Mux{W: io.Discard}
 	}
