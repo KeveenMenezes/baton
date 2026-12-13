@@ -73,9 +73,12 @@ type UI struct {
 	BoardInterval int    // seconds between the board's reloads: TASK_BOARD_INTERVAL, default 30
 	HubRefresh    int    // seconds between the hub pane's reloads: TASK_HUB_REFRESH, default 30
 	Editor        string // the hub's e: VISUAL, else EDITOR, default vi
+	// HubDirs are the folders whose repositories the hub lists: TASK_HUB_DIRS (colon-separated; the bash task
+	// passes its repos folders and TASK_PROJECT_DIRS), else the spaces' repos.
+	HubDirs []string
 }
 
-func uiEnv(getenv func(string) string) UI {
+func uiEnv(getenv func(string) string, spaces []Space) UI {
 	num := func(name string, def int) int {
 		if n, err := strconv.Atoi(strings.TrimSpace(getenv(name))); err == nil && n > 0 {
 			return n
@@ -85,8 +88,26 @@ func uiEnv(getenv func(string) string) UI {
 	return UI{
 		WIPLimit: num("TASK_WIP_LIMIT", 3), WorkName: first(getenv("TASK_WORK_NAME"), "work"),
 		BoardInterval: num("TASK_BOARD_INTERVAL", 30), HubRefresh: num("TASK_HUB_REFRESH", 30),
-		Editor: first(getenv("VISUAL"), first(getenv("EDITOR"), "vi")),
+		Editor: first(getenv("VISUAL"), first(getenv("EDITOR"), "vi")), HubDirs: hubDirs(getenv("TASK_HUB_DIRS"), spaces),
 	}
+}
+
+func hubDirs(v string, spaces []Space) []string {
+	var out []string
+	if v != "" {
+		for _, d := range strings.Split(v, ":") {
+			if d != "" {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+	for _, sp := range spaces {
+		if sp.Repos != "" {
+			out = append(out, sp.Repos)
+		}
+	}
+	return out
 }
 
 // Screen is what the cycle effects baton runs on the multiplexer take from the environment (the bash names).
@@ -234,7 +255,7 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.Tracker = trackerEnv(s, c, spaces)
 	e.Screen = screenEnv(s, c)
 	e.Watch = watchEnv(s, c)
-	e.UI = uiEnv(getenv)
+	e.UI = uiEnv(getenv, spaces)
 	return e
 }
 

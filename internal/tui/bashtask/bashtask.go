@@ -66,3 +66,11 @@ func (t *term) SetStderr(w io.Writer) {
 		t.c.Stderr = w
 	}
 }
+
+// Output runs a program off screen in dir and returns its stdout (the hub's zoxide folders, a worktree's git state).
+func Output(ctx context.Context, dir, name string, args ...string) (string, error) {
+	c := exec.CommandContext(ctx, name, args...)
+	c.Dir = dir
+	out, err := c.Output()
+	return string(out), err
+}

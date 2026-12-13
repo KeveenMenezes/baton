@@ -1,0 +1,583 @@
+package hub
+
+import (
+	"context"
+	"strings"
+	"time"
+	"unicode"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/KeveenMenezes/baton/internal/tui"
+)
+
+// PRs is how fresh the PR badges of a load are.
+type PRs int
+
+// The loads: the first from the cache as it is (instant), then the cache for 5 min (start), then gh (ctrl-r).
+const (
+	CacheOnly PRs = iota
+	Cached
+	Fresh
+)
+
+// Header is the popup hub's header line; the pane's starts with the epic's label.
+const Header = "enter open · y approve · s stage · p park · x close · R role · L link ticket · n new task · / search · ? keys · q quit"
+
+// PaneHeader is the pane's header after the epic's label.
+const PaneHeader = " · Azure/GitHub columns · enter open · y approve · p park · ? keys"
+
+// Model is the hub. Ported from cmd_hub and hub_pane (task/hub.sh): fzf's list, search and preview, the actions of
+// hub_act with their confirmations, selectors and prompt inside the screen.
+type Model struct {
+	// Load reads the rows (column: by Azure/GitHub column; closed: done tasks too) and the epics (the m selector).
+	Load func(ctx context.Context, column, closed bool, prs PRs) ([]Row, []Epic)
+	// Preview is the preview of a row at a size.
+	Preview func(ctx context.Context, kind, key string, cols, lines int) string
+	Act     tui.Actions
+	// Edit is the editor on a task's note (e).
+	Edit func(id string) tea.ExecCommand
+	// Autopark runs the auto-park when its period is over: once on the popup's start, on the pane's timer.
+	Autopark func(ctx context.Context, force bool) string
+	Pane     string        // the pane's epic ("" : the popup hub)
+	Label    string        // the pane's epic label (its header)
+	Refresh  time.Duration // the pane's reloads (TASK_HUB_REFRESH)
+	Every    time.Duration // the pane's auto-park (TASK_AUTOPARK_EVERY)
+	Cols     int
+	Lines    int
+	Fixed    bool
+	Trace    func(string)
+	// Become is what the popup runs on the terminal after it quits (enter, R, C, n, N: fzf's become): the words of
+	// a task command.
+	Become []string
+
+	exec func(tea.ExecCommand, tea.ExecCallback) tea.Cmd // tea.Exec; the tests run the command in place
+
+	rows     []Row
+	epics    []Epic
+	column   bool
+	closed   bool
+	loaded   bool
+	query    string
+	search   bool // after /: every key types
+	cur      int  // index in the visible rows
+	sel      Row  // the selected row (kept across reloads)
+	preview  string
+	prevKey  string
+	showPrev bool
+	help     bool
+	out      string // an action's output, shown until a key
+	ask      *ask
+	gen      int
+	lastAuto time.Time
+	shown    string
+	quitting bool
+}
+
+// ask is a question inside the screen: y/N (options nil, input false), a pick from options, or a line of text.
+type ask struct {
+	q       string
+	pre     string // what came before the question (a dry run)
+	options []string
+	labels  []string
+	input   bool
+	text    string
+	cur     int
+	then    func(answer string) tea.Cmd
+}
+
+type loadedMsg struct {
+	rows  []Row
+	epics []Epic
+	gen   int
+	prs   PRs
+}
+type previewMsg struct{ key, text string }
+type refreshMsg struct{ gen int }
+type actedMsg struct{ out string }
+type execMsg struct{ err error }
+
+func (m *Model) trace(s string) {
+	if m.Trace != nil {
+		m.Trace(s)
+	}
+}
+
+// Init loads the rows from the cache, then the PR state (fzf's start:reload).
+func (m *Model) Init() tea.Cmd {
+	m.column = m.Pane != ""
+	m.showPrev = m.Pane == ""
+	m.lastAuto = time.Now()
+	if m.Pane == "" && m.Autopark != nil { // the popup: the auto-park timer on start (it skips inside its period)
+		ap := m.Autopark
+		return tea.Batch(m.load(CacheOnly), func() tea.Msg { ap(context.Background(), false); return nil })
+	}
+	return m.load(CacheOnly)
+}
+
+func (m *Model) load(prs PRs) tea.Cmd {
+	m.gen++
+	gen, column, closed := m.gen, m.column, m.closed
+	return func() tea.Msg {
+		rows, epics := m.Load(context.Background(), column, closed, prs)
+		return loadedMsg{rows, epics, gen, prs}
+	}
+}
+
+// visible is the rows the query keeps (fzf's fuzzy match on what a row shows, order kept: --no-sort).
+func (m *Model) visible() []Row {
+	if m.query == "" {
+		return m.rows
+	}
+	var out []Row
+	for _, r := range m.rows {
+		if Match(m.query, ansi.Strip(r.Display)) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Match is fzf's fuzzy match: the query's characters in order, case-insensitive unless the query has a capital
+// (smart case); spaces separate terms that must all match.
+func Match(query, s string) bool {
+	for _, term := range strings.Fields(query) {
+		hay := s
+		if strings.ToLower(term) == term {
+			hay = strings.ToLower(s)
+		}
+		i := 0
+		r := []rune(term)
+		for _, c := range hay {
+			if i < len(r) && c == r[i] {
+				i++
+			}
+		}
+		if i < len(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *Model) fix() {
+	v := m.visible()
+	if len(v) == 0 {
+		m.cur, m.sel = 0, Row{}
+		return
+	}
+	for i, r := range v {
+		if r.Kind == m.sel.Kind && r.Key == m.sel.Key {
+			m.cur = i
+		}
+	}
+	m.cur = max(0, min(m.cur, len(v)-1))
+	m.sel = v[m.cur]
+}
+
+func (m *Model) previewWidth() int {
+	if m.Pane != "" {
+		return m.Cols * 50 / 100
+	}
+	return m.Cols * 55 / 100
+}
+
+// wantPreview asks for the selected row's preview when it changed.
+func (m *Model) wantPreview() tea.Cmd {
+	if !m.showPrev || m.help || m.sel.Kind == "" || m.Preview == nil {
+		return nil
+	}
+	k := m.sel.Kind + "\t" + m.sel.Key
+	if k == m.prevKey {
+		return nil
+	}
+	m.prevKey, m.preview = k, ""
+	kind, key, w, h := m.sel.Kind, m.sel.Key, m.previewWidth()-2, m.Lines
+	return func() tea.Msg { return previewMsg{k, m.Preview(context.Background(), kind, key, w, h)} }
+}
+
+func (m *Model) tick() tea.Cmd {
+	if m.Pane == "" || m.Refresh <= 0 {
+		return nil
+	}
+	gen := m.gen
+	return tui.Tick(m.Refresh, func(time.Time) tea.Msg { return refreshMsg{gen} })
+}
+
+// Update handles the data, the size and the keys.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case loadedMsg:
+		if msg.gen != m.gen {
+			return m, nil
+		}
+		m.rows, m.epics = msg.rows, msg.epics
+		first := !m.loaded
+		m.loaded = true
+		m.trace("reload")
+		m.fix()
+		m.prevKey = "" // the preview follows the new data
+		cmds := []tea.Cmd{m.wantPreview()}
+		if first && msg.prs == CacheOnly {
+			cmds = append(cmds, m.load(Cached))
+		} else {
+			cmds = append(cmds, m.tick())
+		}
+		return m, tea.Batch(cmds...)
+	case previewMsg:
+		if msg.key == m.prevKey {
+			m.preview = msg.text
+		}
+		return m, nil
+	case refreshMsg:
+		if msg.gen != m.gen {
+			return m, nil
+		}
+		var cmds []tea.Cmd
+		if m.Autopark != nil && m.Every > 0 && time.Since(m.lastAuto) >= m.Every {
+			m.lastAuto = time.Now()
+			ap := m.Autopark
+			cmds = append(cmds, func() tea.Msg { ap(context.Background(), false); return nil })
+		}
+		return m, tea.Batch(append(cmds, m.load(Cached))...)
+	case actedMsg:
+		m.out = msg.out
+		if strings.TrimSpace(m.out) == "" {
+			m.out = ""
+		}
+		return m, m.load(Cached)
+	case execMsg:
+		return m, m.load(Cached)
+	case askMsg:
+		then := msg.then
+		m.ask = &ask{q: msg.q, pre: strings.TrimRight(msg.out, "\n"), then: func(a string) tea.Cmd {
+			if a == "y" {
+				return m.run(then...)
+			}
+			return nil
+		}}
+		return m, nil
+	case tea.WindowSizeMsg:
+		if !m.Fixed {
+			m.Cols, m.Lines = msg.Width, msg.Height
+			m.prevKey = ""
+		}
+		return m, m.wantPreview()
+	case tea.KeyPressMsg:
+		mm, cmd := m.key(msg)
+		return mm, tea.Batch(cmd, m.wantPreview())
+	}
+	return m, nil
+}
+
+func (m *Model) quit() (tea.Model, tea.Cmd) {
+	m.quitting = true
+	return m, tea.Quit
+}
+
+// keys the hub binds (fzf: HUB_ALL_KEYS); the others type into the query.
+const bound = "yshpxeRmLSCXnNAq?"
+
+func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	k := msg.String()
+	if k == "ctrl+c" {
+		return m.quit()
+	}
+	if m.out != "" {
+		m.out = ""
+		return m, nil
+	}
+	if m.ask != nil {
+		return m.answer(msg)
+	}
+	if k == "ctrl+p" && m.Pane != "" { // the pane's preview starts hidden
+		m.showPrev = !m.showPrev
+		m.help = false
+		return m, nil
+	}
+	switch k {
+	case "up", "ctrl+k", "ctrl+p":
+		m.move(-1)
+		return m, nil
+	case "down", "ctrl+j", "ctrl+n":
+		m.move(1)
+		return m, nil
+	case "pgup":
+		m.move(-m.listHeight())
+		return m, nil
+	case "pgdown":
+		m.move(m.listHeight())
+		return m, nil
+	case "backspace":
+		if r := []rune(m.query); len(r) > 0 {
+			m.query = string(r[:len(r)-1])
+			m.fix()
+		}
+		return m, nil
+	case "esc":
+		if m.search {
+			m.search, m.query = false, ""
+			m.fix()
+			return m, nil
+		}
+		if m.help {
+			m.help = false
+			return m, nil
+		}
+		if m.Pane != "" { // the pane stays open: esc clears
+			m.query = ""
+			m.fix()
+			return m, nil
+		}
+		return m.quit()
+	case "enter":
+		return m.enter()
+	case "ctrl+a":
+		if m.Pane == "" {
+			m.closed = !m.closed
+			return m, m.load(Cached)
+		}
+		return m, nil
+	case "ctrl+g":
+		if m.Pane == "" {
+			m.column = !m.column
+			return m, m.load(Cached)
+		}
+		return m, nil
+	case "ctrl+r":
+		return m, m.load(Fresh)
+	}
+	r := []rune(msg.Text)
+	if len(r) != 1 || !unicode.IsPrint(r[0]) {
+		return m, nil
+	}
+	if !m.search && strings.ContainsRune(bound, r[0]) {
+		return m.action(k)
+	}
+	if !m.search && k == "/" {
+		m.search = true
+		return m, nil
+	}
+	m.query += string(r)
+	m.cur = 0
+	m.sel = Row{}
+	m.fix()
+	return m, nil
+}
+
+func (m *Model) move(d int) {
+	v := m.visible()
+	if len(v) == 0 {
+		return
+	}
+	n := m.cur + d
+	switch { // --cycle
+	case n < 0 && d == -1:
+		n = len(v) - 1
+	case n >= len(v) && d == 1:
+		n = 0
+	}
+	m.cur = max(0, min(n, len(v)-1))
+	m.sel = v[m.cur]
+}
+
+func (m *Model) listHeight() int { return max(1, m.Lines-3) }
+
+// run is an action off screen: its output is shown until a key, then the rows reload (fzf: execute + reload).
+func (m *Model) run(args ...string) tea.Cmd {
+	return func() tea.Msg {
+		out, err := m.Act.Run(context.Background(), args...)
+		if err != nil && strings.TrimSpace(out) == "" {
+			out = err.Error()
+		}
+		return actedMsg{out}
+	}
+}
+
+// term is a command on the terminal (an editor, a wizard, a role's agent in the pane), then a reload.
+func (m *Model) term(c tea.ExecCommand) tea.Cmd {
+	run := m.exec
+	if run == nil {
+		run = tea.Exec
+	}
+	return run(c, func(err error) tea.Msg { return execMsg{err} })
+}
+
+// become leaves the popup for a command on the terminal (fzf's become); the pane runs it and stays.
+func (m *Model) become(args ...string) (tea.Model, tea.Cmd) {
+	if m.Pane != "" {
+		return m, m.term(m.Act.Interactive(args...))
+	}
+	m.Become = args
+	return m.quit()
+}
+
+func (m *Model) confirm(q string, then func() tea.Cmd) (tea.Model, tea.Cmd) {
+	m.ask = &ask{q: q, then: func(a string) tea.Cmd {
+		if a == "y" {
+			return then()
+		}
+		return nil
+	}}
+	return m, nil
+}
+
+func (m *Model) pick(q string, options, labels []string, then func(string) tea.Cmd) (tea.Model, tea.Cmd) {
+	m.ask = &ask{q: q, options: options, labels: labels, then: then}
+	return m, nil
+}
+
+func (m *Model) answer(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	a := m.ask
+	k := msg.String()
+	switch {
+	case a.input:
+		switch k {
+		case "enter":
+			m.ask = nil
+			return m, a.then(strings.TrimSpace(a.text))
+		case "esc":
+			m.ask = nil
+		case "backspace":
+			if r := []rune(a.text); len(r) > 0 {
+				a.text = string(r[:len(r)-1])
+			}
+		default:
+			if r := []rune(msg.Text); len(r) == 1 && unicode.IsPrint(r[0]) {
+				a.text += msg.Text
+			}
+		}
+	case a.options != nil:
+		switch k {
+		case "up", "ctrl+k", "ctrl+p":
+			a.cur = (a.cur + len(a.options) - 1) % len(a.options)
+		case "down", "ctrl+j", "ctrl+n", "tab":
+			a.cur = (a.cur + 1) % len(a.options)
+		case "enter":
+			m.ask = nil
+			return m, a.then(a.options[a.cur])
+		case "esc", "q":
+			m.ask = nil
+		}
+	default:
+		m.ask = nil
+		if k == "y" || k == "Y" {
+			return m, a.then("y")
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) enter() (tea.Model, tea.Cmd) {
+	r := m.sel
+	switch r.Kind {
+	case "task":
+		return m.become("open", r.Key)
+	case "epic":
+		return m.become("epic", "open", r.Key)
+	case "dir", "new":
+		return m.become("hub", "--act", "enter", r.Kind, r.Key)
+	}
+	return m, nil
+}
+
+// action is one key of hub_act on the selected row.
+func (m *Model) action(k string) (tea.Model, tea.Cmd) {
+	kind, id := m.sel.Kind, m.sel.Key
+	switch k {
+	case "q":
+		if m.Pane != "" { // the pane stays open (ctrl-c ends it)
+			return m, nil
+		}
+		return m.quit()
+	case "?":
+		m.help = !m.help
+		if m.help {
+			m.showPrev = true
+		}
+		return m, nil
+	case "n":
+		return m.become("new-wizard")
+	case "N":
+		return m.become("epic", "new")
+	case "A":
+		return m, func() tea.Msg {
+			out, _ := m.Act.Run(context.Background(), "autopark", "--dry-run")
+			return askMsg{out: out, q: "park these?", then: []string{"autopark"}}
+		}
+	}
+	switch k + ":" + kind {
+	case "y:task":
+		return m, m.run("cycle", id, "--key", "y")
+	case "s:task":
+		st := []string{"build", "check", "ship", "done", "discarded", "paused"}
+		return m.pick("stage for "+id+" › ", st, nil, func(s string) tea.Cmd { return m.run("stage", id, s, "--yes") })
+	case "h:task":
+		return m, m.run("cycle", id, "--history")
+	case "p:task":
+		return m.confirm("park "+id+"?", func() tea.Cmd { return m.run("park", id) })
+	case "x:task":
+		return m.confirm("close "+id+" (checks, worktrees go, branches stay)?", func() tea.Cmd { return m.run("close", id) })
+	case "e:task":
+		if m.Edit != nil {
+			return m, m.term(m.Edit(id))
+		}
+		return m, nil
+	case "R:task":
+		return m.pick("role for "+id+" › ", []string{"implementer", "reviewer", "tester"}, nil,
+			func(r string) tea.Cmd {
+				_, c := m.become("agent", id, r, "--focus")
+				return c
+			})
+	case "m:task":
+		var ids, labels []string
+		for _, e := range m.epics {
+			ids, labels = append(ids, e.ID), append(labels, e.Label)
+		}
+		if len(ids) == 0 {
+			return m, nil
+		}
+		return m.pick("move "+id+" to › ", ids, labels, func(e string) tea.Cmd { return m.run("move", id, e) })
+	case "L:task":
+		m.ask = &ask{q: "ticket for " + id + " (Azure number or owner/repo#n): ", input: true, then: func(t string) tea.Cmd {
+			if t == "" {
+				return nil
+			}
+			return func() tea.Msg {
+				out, err := m.Act.Run(context.Background(), "relink", id, t, "--rename")
+				if err != nil {
+					return actedMsg{out}
+				}
+				return askMsg{out: out, q: "apply it?", then: []string{"relink", id, t, "--rename", "--yes"}}
+			}
+		}}
+		return m, nil
+	case "S:epic":
+		return m, m.run("hub", "--act", "S", "epic", id)
+	case "C:epic":
+		return m.become("agent", id, "controller", "--focus")
+	case "X:epic":
+		return m.confirm("close the epic "+id+" (archives it)?", func() tea.Cmd { return m.run("epic", "close", id) })
+	}
+	if kind == "" {
+		return m, nil
+	}
+	m.out = "nothing for " + k + " on a " + kind + " row"
+	return m, nil
+}
+
+// askMsg is a dry run's output followed by a y/N question (A, L).
+type askMsg struct {
+	out  string
+	q    string
+	then []string
+}
+
+// Ask is the question on screen ("" for none).
+func (m *Model) Ask() string {
+	if m.ask == nil {
+		return ""
+	}
+	return m.ask.q
+}
