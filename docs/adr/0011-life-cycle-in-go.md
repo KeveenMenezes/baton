@@ -25,8 +25,12 @@ multiplexer, not only herdr.
 - **The effects `exit` and `map-pane` run in baton** (the `Desk` asks or closes, parks a paused task, opens the map
   pane); nothing a cycle move returns goes back to the bash any more unless `TASK_BATON_EFFECTS=bash`.
 - **Commands one file each, ported with their cases** (`open`, `park`, `autopark`, `agent`, `bg`, `run-tab`,
-  `panels`, `new`, `add-repo`, `close`, `epic …`, `move`/`relink`, `pr …`, `handoff`, `capture`, …); `baton watch`
-  calls the ported steps in-process instead of `task` subprocesses. The bash delegates each with `baton_on`
+  `panels`, `new` (an `owner/repo#n`, `AB#id` or PR URL; no argument: a wizard), `add-repo`, `close`, `path`,
+  `epic list|open|sync|new|close|relayout`, `move`/`relink`, `pr sync|comments|drafts|body`, `pr-body`, `issue-new`,
+  `tickets`, `handoff`, `capture`); the old names `new-wizard`, `new-from-issue`, `new-from-item` and `review` are
+  hidden aliases (`__new-wizard`, …). Upstream they go through the ports: `vcs` (git worktrees) and `tracker`
+  (issues, sub-issues, work items, reviews). `baton watch` calls the ported steps in-process (autopark, epic sync,
+  the ship tick) instead of `task` subprocesses. The bash delegates each with `baton_on`
   (`TASK_BATON=0` keeps its own), as in every phase before.
 - **The screens' actions run this binary for a ported command** (`goActions`, the `tui.Actions` adapter): each
   ported command registers its name (`portedHere`); the rest still go to the bash `task`, and `TASK_BATON=0` sends
@@ -40,8 +44,8 @@ multiplexer, not only herdr.
   `sh -c 'command -v baton >/dev/null 2>&1 && baton hook <event> || exec bash "$0"' '<the .sh>'`, so a machine
   without baton, or with one older than this, keeps the bash hook until 5c. `baton doctor hooks [--apply]` rewrites
   every task's and epic's `.claude/settings.json` (a dry run by default).
-- **Maintenance lives under `doctor`** (`hooks`, `roles`, `migrate`, `relayout`, …); the bash's old names delegate
-  to it.
+- **Maintenance lives under `doctor`** (`hooks`, `roles`, `migrate`, `vault`, `relayout`, `compact-memory`,
+  `migrate-stage`, `panels`); the bash's old names delegate to it.
 
 ## Consequences
 - tmux and none get the whole life cycle, not only the cycle's effects; the fake mux tests both layouts, the WIP
@@ -50,5 +54,8 @@ multiplexer, not only herdr.
   here. The dotfiles copies stay for the bash path until 5c.
 - The settings line depends on `sh` and `command -v`; a broken baton in PATH that exits non-zero falls back to the
   `.sh` too (it runs twice only if baton did its part and then failed).
-- What stays bash until 5c: the controller's `agent` (it goes with `epic open`), `board --restart`, `visual sync`,
-  the CLAUDE.md part of `task hooks`, the e2e.
+- What stays bash until 5c: the controller's `agent` (`epic open --agent` opens the screen in baton, then starts it
+  in the bash), `epic pick`, `migrate-stage --unset-inferred|--to-3` (baton reads the older stage names as they
+  are), `board --restart`, `visual sync`, the CLAUDE.md part of `task hooks`, the e2e.
+- `handoff` waits by polling the agent's status instead of `herdr --wait`, so it works on every multiplexer; the
+  wizard of `new` and `issue-new` asks line by line (a number to pick) instead of fzf.

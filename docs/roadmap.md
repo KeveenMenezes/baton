@@ -45,8 +45,11 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
    - 5a, done: the life cycle in Go (ADR 0011). The mux port gains workspaces, groups, renames, closes and pane
      moves (herdr, tmux, none); `internal/screen` holds the layout (`TaskUp`, park/WIP/busy, `Agent`, panels, bg and
      run tabs, relayout) and runs the `exit` and `map-pane` effects; `open`, `park`, `autopark`, `agent`, `bg`,
-     `run-tab`, `panels` and `doctor relayout` are baton commands, the watch's autopark runs in-process, and the
-     screens' actions run baton for a ported command. Roles and templates are embedded with overrides in
+     `run-tab`, `panels`, `new` (references and wizard), `add-repo`, `close`, `path`, `epic …`, `move`, `relink`,
+     `pr …`, `pr-body`, `issue-new`, `tickets`, `handoff` and `capture` are baton commands (worktrees through the new
+     `vcs` port, issues/sub-issues/work items/reviews through `tracker`), `doctor` absorbs `relayout`,
+     `compact-memory`, `migrate-stage` and `panels`, the watch's autopark, epic sync and ship tick run in-process,
+     and the screens' actions run baton for a ported command. Roles and templates are embedded with overrides in
      `~/.config/baton/{roles,templates}/` (`doctor roles`); the hooks are `baton hook …` with the `.sh` as fallback
-     (`doctor hooks [--apply]`). Left for 5c: the controller's agent with `epic open`, the CLAUDE.md part of
-     `task hooks`, the e2e in Go.
+     (`doctor hooks [--apply]`). Left for 5c: the controller's agent with `epic open`, `epic pick`, the CLAUDE.md part
+     of `task hooks`, `migrate-stage --unset-inferred|--to-3`, the e2e in Go.
