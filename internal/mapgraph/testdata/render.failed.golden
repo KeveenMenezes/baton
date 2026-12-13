@@ -1,0 +1,13 @@
+┌────────────┐   ┌───────┐   ┌────────────┐
+│ ⊘ E2E test │──>│ ⊘ API │──>│ ✗ Swap API │
+└────────────┘   └───────┘   └────────────┘
+
+┌────────┐
+│ ● Docs │
+└────────┘
+
+ 1 ✗ Swap API
+ 2 ● Docs
+ 3 ⊘ API
+ 4 ⊘ E2E test
+○ planned  ◐ doing  ● done  ✗ failed  ⊘ blocked   A ──> B: A depends on B

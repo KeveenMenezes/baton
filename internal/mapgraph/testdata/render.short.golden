@@ -1,0 +1,7 @@
+(small pane: work order)
+
+ 1 ● Migration
+ 2 ◐ API
+ 3 ● Feature flag
+ 4 ○ Admin screen
+○ planned  ◐ doing  ● done  ✗ failed  ⊘ blocked   A ──> B: A depends on B

@@ -22,9 +22,19 @@ type Host struct {
 	// Ask puts a y/N question on the terminal; without one the answer is yes (the caller has already warned).
 	// Ported from cycle_ask (dotfiles task/cycle.sh).
 	Ask func(question string, errw io.Writer) bool
+	// Cols is the width of the terminal on stdout (0 when stdout is not one).
+	Cols func() int
 }
 
-var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk}
+var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols}
+
+func ttyCols() int {
+	w, _, err := term.GetSize(int(os.Stdout.Fd()))
+	if err != nil {
+		return 0
+	}
+	return w
+}
 
 // isTerminal says whether f is a terminal (isatty, as the bash `-t 0`): /dev/null is a character device but not one.
 func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }

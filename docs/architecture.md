@@ -6,8 +6,9 @@ tracker or agent runtime is in use.
 
 ```mermaid
 flowchart LR
-  cli[internal/cli] --> store & tracker & mux & agent & board & cycle & memory & config
+  cli[internal/cli] --> store & tracker & mux & agent & board & mapgraph & cycle & memory & config
   board[internal/board] --> model & mux
+  mapgraph[internal/mapgraph] --> cycle
   store[internal/store] --> model & cycle & memory & config
   tracker[internal/tracker] --> model
   mux[internal/mux] --> model
@@ -24,6 +25,7 @@ flowchart LR
 | `internal/model` | domain types | – | none |
 | `internal/cycle` | build → check → ship | `model` | none |
 | `internal/memory` | Log rotation, size limits, front matter and section reads | – | none |
+| `internal/mapgraph` | `map render`: layered drawing of the change map in box characters (no graph-easy), work order, legend | `cycle`, `model` | none |
 | `internal/board` | the rows of `status` and `list` (JSON and text) from tasks + a mux snapshot | `model`, `mux` (types) | none |
 | `internal/config` | config file | – | reads config |
 | `internal/store` | notes + state | `model`, `cycle`, `memory`, `config` | notes folder |

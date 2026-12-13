@@ -8,7 +8,7 @@ import (
 
 // The change map (.task/map.json): what the change touches and what depends on what. An edge From → To means
 // "From depends on To". A node that depends, directly or not, on a failed node shows as blocked.
-// Ported from dotfiles task/map.py (all but render, which draws with graph-easy).
+// Ported from dotfiles task/map.py; render lives in internal/mapgraph.
 
 // Node kinds and statuses.
 var (
@@ -38,6 +38,12 @@ var (
 		"blocked": "fill:#c678dd,stroke:#8a4f9c,color:#fff",
 	}
 )
+
+// Glyph is the mark of a shown status (planned, doing, done, failed, blocked).
+func Glyph(status string) string { return glyph[status] }
+
+// Shown is the shown statuses in legend order.
+func Shown() []string { return append([]string(nil), glyphOrder...) }
 
 // Node is one thing the change touches.
 type Node struct {

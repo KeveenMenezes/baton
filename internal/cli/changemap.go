@@ -4,13 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/mapgraph"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
-// The change map (.task/map.json); render stays in the bash task (graph-easy) for now.
+// The change map (.task/map.json); render draws with internal/mapgraph (no graph-easy).
 // Ported from cmd_map (dotfiles task/cycle.sh) and map.py.
 
 func init() {
@@ -39,6 +41,7 @@ var mapUsage = map[string]string{
 	"add-node": "[-h] [--summary SUMMARY] [--link LINK] [--status {%[2]s}] id {%[1]s} label",
 	"add-edge": "[-h] from to",
 	"set":      "[-h] node {%[2]s}",
+	"render":   "[-h] [--cols COLS] [--lines LINES] [--title TITLE] [--no-color]",
 }
 
 func (e *env) mapUsageErr(err error) error {
@@ -196,7 +199,76 @@ func runMap(args []string, out, errw io.Writer) error {
 		_, err = io.WriteString(out, txt)
 		return err
 	case "render":
-		return fmt.Errorf("map render: not in baton yet (%s map %s render, from the bash task)", e.Prog, r.ID)
+		o, err := renderOptions(args)
+		if err != nil {
+			return e.mapUsageErr(err)
+		}
+		m, err := e.st.Map(r.Dir)
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(out, mapgraph.Render(norm(m), o))
+		return err
 	}
 	return fmt.Errorf("%s map: unknown command '%s'", e.Prog, sub)
+}
+
+// renderOptions parses `map render [--cols N] [--lines N] [--title T] [--no-color]`. The width defaults as
+// Python's shutil.get_terminal_size: COLUMNS, else the terminal on stdout, else 100. --watch (the redrawing panel)
+// stays in the bash task.
+func renderOptions(args []string) (mapgraph.Options, error) {
+	o := mapgraph.Options{Color: true}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		name, val, inline := strings.Cut(a, "=")
+		take := func() (string, error) {
+			if inline {
+				return val, nil
+			}
+			if i+1 >= len(args) {
+				return "", usageErr{"render", fmt.Sprintf("argument %s: expected one argument", name)}
+			}
+			i++
+			return args[i], nil
+		}
+		num := func() (int, error) {
+			v, err := take()
+			if err != nil {
+				return 0, err
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return 0, usageErr{"render", fmt.Sprintf("argument %s: invalid int value: '%s'", name, v)}
+			}
+			return n, nil
+		}
+		var err error
+		switch name {
+		case "--cols":
+			o.Cols, err = num()
+		case "--lines":
+			o.Lines, err = num()
+		case "--title":
+			o.Title, err = take()
+		case "--no-color":
+			o.Color = false
+		case "--watch":
+			err = fmt.Errorf("render --watch: the redrawing panel runs in the bash task")
+		default:
+			err = usageErr{"render", "unrecognized arguments: " + a}
+		}
+		if err != nil {
+			return o, err
+		}
+	}
+	if o.Cols <= 0 {
+		if n, err := strconv.Atoi(host.Getenv("COLUMNS")); err == nil && n > 0 {
+			o.Cols = n
+		} else if n := host.Cols(); n > 0 {
+			o.Cols = n
+		} else {
+			o.Cols = 100
+		}
+	}
+	return o, nil
 }

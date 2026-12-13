@@ -49,6 +49,7 @@ func fixture(t *testing.T, env map[string]string) (string, func(args ...string) 
 		Now:    func() time.Time { clock = clock.Add(time.Minute); return clock },
 		Stdin:  strings.NewReader(""),
 		Ask:    func(string, io.Writer) bool { return vars["ANSWER"] == "y" },
+		Cols:   func() int { return 0 },
 	}
 	return dir, func(args ...string) (int, string, string) {
 		var out, errw bytes.Buffer
@@ -221,8 +222,18 @@ func TestMapCommand(t *testing.T) {
 	if code != 1 || !strings.Contains(errw, "cycle") {
 		t.Errorf("an edge that makes a cycle: %d %q", code, errw)
 	}
-	if code, _, errw := run("map", "t1", "render"); code != 1 || !strings.Contains(errw, "not in baton yet") {
-		t.Errorf("render: %d %q", code, errw)
+	code, out, errw = run("map", "t1", "render", "--cols", "80", "--no-color", "--title=T")
+	if code != 0 || !strings.HasPrefix(out, "T\n┌") || !strings.Contains(out, "A ──> B: A depends on B") || strings.Contains(out, "\033") {
+		t.Errorf("render: %d %q %q", code, out, errw)
+	}
+	if code, out, _ := run("map", "t1", "render"); code != 0 || !strings.Contains(out, "\033[") {
+		t.Errorf("render with colors (100 columns by default): %d %q", code, out)
+	}
+	if code, _, errw := run("map", "t1", "render", "--cols", "x"); code != 2 || !strings.Contains(errw, "argument --cols: invalid int value: 'x'") {
+		t.Errorf("render --cols x: %d %q", code, errw)
+	}
+	if code, _, errw := run("map", "t1", "render", "--watch"); code == 0 || !strings.Contains(errw, "bash task") {
+		t.Errorf("render --watch: %d %q", code, errw)
 	}
 }
 
