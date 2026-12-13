@@ -105,7 +105,8 @@ func tilde(p string) string {
 
 // doctorMigrateStage gives the active tasks without a state an empty one (stage not set): the stage is never
 // derived from upstream. Dry run unless apply. Ported from cmd_migrate_stage (dotfiles task/cycle.sh); its
-// --unset-inferred and --to-3 stay with the bash task (baton reads the older stage names as they are).
+// one-time rewrites (--to-3, --lang-en, --unset-inferred) were done before the bash was retired and only say so
+// (baton reads the older stage names as they are).
 func doctorMigrateStage(e *env, out io.Writer, args []string) error {
 	want, apply, asJSON := "", false, false
 	for _, a := range args {
@@ -116,6 +117,8 @@ func doctorMigrateStage(e *env, out io.Writer, args []string) error {
 			apply = false
 		case "--json":
 			asJSON = true
+		case "--to-3", "--lang-en", "--unset-inferred":
+			return fmt.Errorf("migrate-stage %s is retired: the one-time rewrite of the stages was done (2026) before the bash task went", a)
 		default:
 			if strings.HasPrefix(a, "-") {
 				return e.usage(doctorUsage)

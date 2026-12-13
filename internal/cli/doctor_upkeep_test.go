@@ -65,5 +65,8 @@ func TestDoctorMigrateStage(t *testing.T) {
 	}
 	if out := ok(run("doctor", "migrate-stage", "--json")); strings.TrimSpace(out) != "[]" {
 		t.Errorf("again: %s", out)
+	} // the bash's one-time rewrites are retired, through the old name too
+	if code, _, errw := run("migrate-stage", "--to-3", "--apply"); code == 0 || !strings.Contains(errw, "retired") {
+		t.Errorf("--to-3 = %d %s", code, errw)
 	}
 }
