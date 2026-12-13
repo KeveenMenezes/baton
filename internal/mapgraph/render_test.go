@@ -90,6 +90,9 @@ func TestClean(t *testing.T) {
 		{"  many   spaces ", 0, "many spaces"},
 		{"exactly-ten", 11, "exactly-ten"},
 		{"Database with a very long label", 22, "Database with a very …"},
+		// map.py's \s and strip() are Unicode (f3): checked with python3 -c 'import re; …'
+		{"\u00a0Kafka\u2028topic\vlag\u3000\x1f", 0, "Kafka topic lag"},
+		{"a\u200bb", 0, "a\u200bb"}, // zero-width space is not whitespace in Python
 	}
 	for _, c := range cases {
 		if got := Clean(c.in, c.n); got != c.want {

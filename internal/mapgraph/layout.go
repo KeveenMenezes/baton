@@ -30,20 +30,29 @@ type item struct {
 func (it *item) dummy() bool { return it.text == "" }
 func (it *item) center() int { return it.pos + it.ext/2 }
 
-var (
-	unsafeRx = regexp.MustCompile(`[;{}\[\]|\\#]`)
-	spaceRx  = regexp.MustCompile(`\s+`)
-)
+var unsafeRx = regexp.MustCompile(`[;{}\[\]|\\#]`)
 
 // Clean is a label as map.py's clean: Graph::Easy's special characters to spaces, spaces squeezed, cut at n
 // characters with "…" (n <= 0: no cut).
 func Clean(s string, n int) string {
-	s = strings.TrimSpace(unsafeRx.ReplaceAllString(s, " "))
-	s = spaceRx.ReplaceAllString(s, " ")
+	s = strings.Join(strings.FieldsFunc(unsafeRx.ReplaceAllString(s, " "), isPySpace), " ")
 	if r := []rune(s); n > 0 && len(r) > n {
 		s = string(r[:n-1]) + "…"
 	}
 	return s
+}
+
+// isPySpace is str.isspace() for one character, what Python's strip() and re's \s use (RE2's \s is ASCII only and
+// misses \v). The same as stats' isPySpace: the pure packages don't import each other.
+func isPySpace(r rune) bool {
+	switch {
+	case r == '\t' || r == '\n' || r == '\v' || r == '\f' || r == '\r' || r == ' ':
+		return true
+	case r >= 0x1c && r <= 0x1f, r == 0x85, r == 0xa0, r == 0x1680, r >= 0x2000 && r <= 0x200a,
+		r == 0x2028, r == 0x2029, r == 0x202f, r == 0x205f, r == 0x3000:
+		return true
+	}
+	return false
 }
 
 func width(s string) int { return utf8.RuneCountInString(s) }
