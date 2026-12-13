@@ -219,6 +219,7 @@ func TestNoteForVault(t *testing.T) {
 		"---\nepic: \"e1\"\n---\n":         "---\nepic: \"[[e1]]\"\n---\n",
 		"---\nepic: \"[[e1]]\"\n---\n":     "---\nepic: \"[[e1]]\"\n---\n",
 		"---\nepic: \n---\n":               "---\nepic: \n---\n",
+		"---\nepic: -\n---\n":              "---\nepic: -\n---\n", // no epic: no wikilink to a note "-"
 		"# no front matter\nepic: e1\n":    "# no front matter\nepic: e1\n",
 	} {
 		if got := NoteForVault(in, "/v/tasks/t/t.md"); got != want {

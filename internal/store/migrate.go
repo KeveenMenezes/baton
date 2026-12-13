@@ -296,7 +296,12 @@ var (
 // graph's edge in Obsidian) and its Log pointer naming the new log file.
 func NoteForVault(text, path string) string {
 	if fm, _, ok := strings.Cut(text, "\n---"); ok && strings.HasPrefix(text, "---\n") {
-		fm2 := epicLine.ReplaceAllString(fm, `epic: "[[$1]]"`)
+		fm2 := epicLine.ReplaceAllStringFunc(fm, func(l string) string {
+			if id := epicLine.FindStringSubmatch(l)[1]; id != "-" { // "-": no epic, no link to a note named -
+				return `epic: "[[` + id + `]]"`
+			}
+			return l
+		})
 		text = fm2 + text[len(fm):]
 	}
 	return pointerLine.ReplaceAllString(text, "Older entries: "+memory.LogRef(path)+" $1")
