@@ -1,0 +1,27 @@
+#!/bin/bash
+# A fake gh for the adapter's tests: logs its arguments and GH_TOKEN to $FAKE_GH_LOG; FAKE_GH_MODE picks the answer.
+printf '%s|token=%s\n' "$*" "${GH_TOKEN:-}" >>"${FAKE_GH_LOG:-/dev/null}"
+case "$*" in
+"pr view"*)
+    case ${FAKE_GH_MODE:-} in
+    nopr) echo 'no pull requests found for branch "x"' >&2; exit 1 ;;
+    ipblock) echo 'GraphQL: Although you appear to have the correct authorization credentials, the `acme` organization has an IP allow list enabled (repository)' >&2; exit 1 ;;
+    failed) printf 'direnv: loading .envrc\n\n\033[31mHTTP 502: Bad gateway (https://api.github.com/graphql) and a long tail that goes on past the cut of one hundred and ten characters\033[0m\nsecond\n' >&2; exit 1 ;;
+    noise) echo 'direnv: export +GH_TOKEN'; echo '{"number":3,"state":"OPEN","isDraft":true,"reviewDecision":"","statusCheckRollup":[{"conclusion":"","status":"IN_PROGRESS"},{"conclusion":"SUCCESS"}]}' ;;
+    *) echo '{"number":7,"state":"OPEN","isDraft":false,"reviewDecision":"APPROVED","statusCheckRollup":[{"conclusion":"SUCCESS"}]}' ;;
+    esac ;;
+"api graphql"*mutation*) [[ ${FAKE_GH_MODE:-} == mutfail ]] && exit 1; echo '{"data":{}}' ;;
+"api graphql"*viewer*)
+    case ${FAKE_GH_MODE:-} in
+    readfail) exit 1 ;;
+    noissue) echo '{"data":{"viewer":{"login":"me","id":"U_me"},"repository":{"id":"R_1","issue":null}}}' ;;
+    *) jq -nc --arg a "${FAKE_GH_ASSIGNEES:-}" --arg b "${FAKE_GH_LINKED:-}" '{data: {viewer: {login: "me", id: "U_me"},
+        repository: {id: "R_1", issue: {id: "I_1", state: "OPEN", assignees: {nodes: ($a | split(",") | map(select(. != "") | {login: .}))},
+        linkedBranches: {nodes: ($b | split(",") | map(select(. != "") | {ref: {name: .}}))}}}}}' ;;
+    esac ;;
+"api repos/me/tool/issues/5") echo '{"title":"Fix it","state":"open","html_url":"https://github.com/me/tool/issues/5"}' ;;
+"api repos/"*"--silent") [[ -n ${GH_TOKEN:-} || ${FAKE_GH_SEES:-} == 1 ]] || exit 1 ;;
+"auth status"*) echo other ;;
+"auth token --user other") echo tok-other ;;
+*) exit 1 ;;
+esac

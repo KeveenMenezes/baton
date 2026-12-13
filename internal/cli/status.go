@@ -195,9 +195,3 @@ func runStatus(args []string, out, errw io.Writer) error {
 	}
 	return nil
 }
-
-// statusPR is status --pr: the PR lines come from the tracker (step 3 of Fase 2b; until then the bash task
-// keeps --pr).
-func (e *env) statusPR(_ []board.StatusRow, _ bool) error {
-	return fmt.Errorf("status --pr: not in baton yet")
-}

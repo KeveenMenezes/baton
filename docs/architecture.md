@@ -31,7 +31,7 @@ flowchart LR
 | `internal/board` | the rows of `status` and `list` (JSON and text) from tasks + a mux snapshot | `model`, `mux` (types) | none |
 | `internal/config` | config file | – | reads config |
 | `internal/store` | notes + state | `model`, `cycle`, `memory`, `config` | notes folder |
-| `internal/tracker[/…]` | GitHub, Azure Boards | `model`, `config` | network via adapters |
+| `internal/tracker[/…]` | the port (`Item`, `Start`, `PRLine`); `github/` (gh with the folder's account: PR line, issue, start = assign + linked branch), `azure/` (Boards REST with a token from az, sent in a header, never on a command line), `prcache/` (the PR line cache, the bash's files), `fake/` | `model`, `config` | network via adapters, cache files |
 | `internal/mux[/…]` | herdr (read-only `Snapshot` for now), tmux, none | `model`, `config` | processes via adapters |
 | `internal/agent[/…]` | Claude Code | `model`, `config` | builds command lines |
 
@@ -48,6 +48,7 @@ The table is enforced by `internal/archtest`.
 <root>/<id>/.task/review.json      review findings
 <root>/<id>/.task/map.json         the change map
 <root>/_epics/<id>/EPIC.md         the epic: goal, shared decisions (+ its LOG.md)
+${XDG_CACHE_HOME:-~/.cache}/task/pr/<worktree, / → _>  the last PR line of a worktree (TASK_PR_CACHE_TTL)
 ```
 A task is named by its id, `.` (the current folder) or a folder. While the bash still writes these files the store
 takes the bash's locks and formats and keeps unknown keys (ADR 0004).

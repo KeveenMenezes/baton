@@ -117,6 +117,24 @@ func (s *Store) Next(note, block string) error {
 	return nil
 }
 
+// SetField sets a front-matter field of the note under its lock; an unchanged note is not written (keeps the mtime).
+// Ported from fm_set (dotfiles bin/task).
+func (s *Store) SetField(note, key, value string) error {
+	unlock, err := s.lockNote(note)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	old, err := ReadNote(note)
+	if err != nil {
+		return err
+	}
+	if txt := memory.SetFrontMatter(old, key, value); txt != old {
+		return writeInPlace(note, txt)
+	}
+	return nil
+}
+
 // writeInPlace rewrites a note through its open inode (the lock lives on it): write, then truncate.
 func writeInPlace(path, text string) error {
 	f, err := os.OpenFile(path, os.O_RDWR, 0)

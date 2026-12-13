@@ -1,0 +1,4 @@
+#!/bin/bash
+# A fake curl for the adapter's tests: the config on stdin goes to $FAKE_CURL_LOG with the arguments; answers 200.
+{ printf 'stdin=%s\n' "$(cat)"; printf 'arg=%s\n' "$@"; } >>"$FAKE_CURL_LOG"
+printf '{"fields":{"System.State":"Active"}}\n200'

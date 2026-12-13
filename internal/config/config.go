@@ -59,6 +59,7 @@ type Env struct {
 	ClaudeDirs []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), default ~/.claude ~/.claude-wiipo
 	Herdr      string   // the herdr binary: HERDR_BIN_PATH, default herdr
 	Mux        string   // BATON_MUX: herdr (default while the bash task calls) | none
+	Tracker    Tracker
 }
 
 // FromEnv reads Env with getenv (os.Getenv in main; a map in tests).
@@ -112,7 +113,53 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	}
 	e.Herdr = first(getenv("HERDR_BIN_PATH"), "herdr")
 	e.Mux = first(getenv("BATON_MUX"), "herdr")
+	e.Tracker = trackerEnv(getenv)
 	return e
+}
+
+// Tracker is what the tracker adapters and the PR cache take from the environment (the bash task's names).
+type Tracker struct {
+	GH          string   // TASK_GH, default gh
+	Direnv      bool     // gh runs with the folder's account through direnv: TASK_DIRENV, default 1
+	WorkGHOrgs  []string // TASK_WORK_GH_ORGS (space-separated): the owners on the work account
+	PersonalDir string   // the personal account's folder: TASK_PERSONAL_REPOS_DIR, default HOME
+	Az, Curl    string   // TASK_AZ (default az), TASK_CURL ("" = Go's HTTP client)
+	AdoOrg      string   // TASK_ADO_ORG
+	AdoProject  string   // TASK_ADO_PROJECT
+	AzureConfig string   // AZURE_CONFIG_DIR, default ~/.azure
+	PRCacheDir  string   // ${XDG_CACHE_HOME:-~/.cache}/task/pr
+	PRCacheTTL  int      // TASK_PR_CACHE_TTL seconds; -1 when unset (no cache)
+	PRCacheOnly bool     // TASK_PR_CACHE_ONLY set
+	PRJobs      int      // TASK_PR_JOBS, default 8
+	Home        string
+}
+
+func trackerEnv(getenv func(string) string) Tracker {
+	home := getenv("HOME")
+	cache := getenv("XDG_CACHE_HOME")
+	if cache == "" {
+		cache = filepath.Join(home, ".cache")
+	}
+	t := Tracker{
+		GH: first(getenv("TASK_GH"), "gh"), Direnv: first(getenv("TASK_DIRENV"), "1") == "1",
+		WorkGHOrgs: strings.Fields(getenv("TASK_WORK_GH_ORGS")), PersonalDir: first(getenv("TASK_PERSONAL_REPOS_DIR"), home),
+		Az: first(getenv("TASK_AZ"), "az"), Curl: getenv("TASK_CURL"),
+		AdoOrg: getenv("TASK_ADO_ORG"), AdoProject: getenv("TASK_ADO_PROJECT"),
+		AzureConfig: first(getenv("AZURE_CONFIG_DIR"), filepath.Join(home, ".azure")),
+		PRCacheDir:  filepath.Join(cache, "task", "pr"), PRCacheTTL: -1,
+		PRCacheOnly: getenv("TASK_PR_CACHE_ONLY") != "", PRJobs: 8,
+		Home: home,
+	}
+	if v := getenv("TASK_PR_CACHE_TTL"); v != "" {
+		t.PRCacheTTL = 0
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			t.PRCacheTTL = n
+		}
+	}
+	if n, err := strconv.Atoi(getenv("TASK_PR_JOBS")); err == nil && n > 0 {
+		t.PRJobs = n
+	}
+	return t
 }
 
 func first(v ...string) string {

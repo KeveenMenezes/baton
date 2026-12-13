@@ -1,0 +1,5 @@
+#!/bin/bash
+# A fake az for the adapter's tests: prints a token unless FAKE_AZ_FAIL is set.
+[[ -n ${FAKE_AZ_FAIL:-} ]] && exit 1
+[[ "$*" == "account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv" ]] || exit 2
+echo tok-123

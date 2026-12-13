@@ -44,12 +44,13 @@ func fixture(t *testing.T, env map[string]string) (string, func(args ...string) 
 	t.Cleanup(func() { host = saved })
 	clock := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
 	host = Host{
-		Getenv: func(k string) string { return vars[k] },
-		Getwd:  func() (string, error) { return dir, nil },
-		Now:    func() time.Time { clock = clock.Add(time.Minute); return clock },
-		Stdin:  strings.NewReader(""),
-		Ask:    func(string, io.Writer) bool { return vars["ANSWER"] == "y" },
-		Cols:   func() int { return 0 },
+		Getenv:  func(k string) string { return vars[k] },
+		Getwd:   func() (string, error) { return dir, nil },
+		Now:     func() time.Time { clock = clock.Add(time.Minute); return clock },
+		Stdin:   strings.NewReader(""),
+		Ask:     func(string, io.Writer) bool { return vars["ANSWER"] == "y" },
+		Cols:    func() int { return 0 },
+		Environ: os.Environ,
 	}
 	return dir, func(args ...string) (int, string, string) {
 		var out, errw bytes.Buffer

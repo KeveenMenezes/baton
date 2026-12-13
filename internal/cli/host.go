@@ -24,9 +24,11 @@ type Host struct {
 	Ask func(question string, errw io.Writer) bool
 	// Cols is the width of the terminal on stdout (0 when stdout is not one).
 	Cols func() int
+	// Environ is the environment the adapters' tools run with (gh, az).
+	Environ func() []string
 }
 
-var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols}
+var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols, Environ: os.Environ}
 
 func ttyCols() int {
 	w, _, err := term.GetSize(int(os.Stdout.Fd()))
