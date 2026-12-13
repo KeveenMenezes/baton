@@ -116,8 +116,9 @@ func EnsureList(dir, name string) error {
 	return nil
 }
 
-// AppendEffects appends a transition's effects to path, one JSON array a line (the task id, the kind, its arguments),
-// for the bash `task` to run (ADR 0004). Nothing happens when path is empty.
+// AppendEffects appends a transition's effects to path, one JSON array a line (the task id, the kind, its arguments):
+// what the tests record (BATON_EFFECTS); the bash task ran them until it was retired (ADR 0004, 0012). Nothing
+// happens when path is empty.
 func AppendEffects(path, id string, effs []cycle.Effect) error {
 	if path == "" || len(effs) == 0 {
 		return nil

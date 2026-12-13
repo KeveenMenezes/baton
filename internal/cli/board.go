@@ -113,6 +113,8 @@ func runBoard(args []string, out, errw io.Writer) error {
 			once = true
 		case "--defer-autopark":
 			deferAuto = true
+		case "--restart": // the bash's board_restart: the hub pane replaced the epic's board pane
+			return fmt.Errorf("board --restart is retired: the epic's board pane became the hub pane (%s epic open <epic> brings it up)", e.Prog)
 		case "--interval":
 			if i+1 >= len(args) {
 				return e.usage(usage)

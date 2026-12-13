@@ -2,8 +2,9 @@
 // the multiplexer, the agent runtime and its roles, the notes' limits and the watch daemon. Anything specific to one
 // company (organizations, projects, paths) is config, never code.
 //
-// The environment still wins over the file (env > config.toml > default, per setting): the bash `task` calls baton
-// with its own values, so the file changes nothing for it (ADR 0006).
+// The environment wins over the file (env > config.toml > default, per setting): a test or a one-off run sets a
+// value without touching the file (ADR 0006). The TASK_* names are the bash task's, kept since `task` became a link
+// to baton (ADR 0012).
 package config
 
 import (

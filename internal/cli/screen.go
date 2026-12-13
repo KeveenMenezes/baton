@@ -15,7 +15,7 @@ import (
 
 func init() {
 	register(Command{Name: "__briefing", Usage: "__briefing <task> <stage|plan-approved|test>",
-		Summary: "the message a role gets when its part starts (hidden: compared with the bash)",
+		Summary: "the message a role gets when its part starts (hidden: the goldens compare it)",
 		Run: func(args []string, out, errw io.Writer) error {
 			if len(args) != 2 {
 				return fmt.Errorf("usage: baton __briefing <task> <stage|plan-approved|test>")

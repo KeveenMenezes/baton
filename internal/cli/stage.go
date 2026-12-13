@@ -9,7 +9,7 @@ import (
 )
 
 // The cycle's moves: the user's (stage, approve) and the agents' (ready). Each writes the state under its lock, then
-// the Log and the block under Next step; what only the multiplexer side can do goes to $BATON_EFFECTS (ADR 0004).
+// the Log and the block under Next step, then runs the effects on screen (ADR 0005).
 // Ported from cmd_stage, cmd_ready, cmd_approve (dotfiles task/cycle.sh).
 
 func init() {

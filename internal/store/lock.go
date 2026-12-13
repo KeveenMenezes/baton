@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// The locks are the bash task's, so both writers serialize while the bash still writes (ADR 0004): a cycle file
+// The locks are the bash task's (both writers serialized while the bash still wrote, ADR 0004): a cycle file
 // (state, acceptance, review, map) is locked through "<file>.lock" (with_lock in dotfiles task/cycle.sh), a note
 // (TASK.md, EPIC.md) through itself, opened read-only (memory.py's Lock and fm_write's flock).
 

@@ -8,8 +8,8 @@ import (
 	"github.com/KeveenMenezes/baton/internal/model"
 )
 
-// Effect is something the multiplexer side does after a transition, for the bash `task` to run until baton has
-// its own adapters (ADR 0004): the kind first, then its arguments.
+// Effect is something the multiplexer side does after a transition (internal/screen runs it, ADR 0005): the kind
+// first, then its arguments.
 //
 //	relabel                     the task's workspace reports its stage (visual_report)
 //	roles <prev> <next>         the new stage's role gets its briefing, the previous one is parked (cycle_roles)

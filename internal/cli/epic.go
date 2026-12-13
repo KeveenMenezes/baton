@@ -58,6 +58,8 @@ func runEpic(args []string, out, errw io.Writer) error {
 		return e.usage("epic relayout <epic> [--apply]")
 	case "close":
 		return e.epicClose(ctx, rest)
+	case "pick": // the bash's fzf picker (epic_pick)
+		return fmt.Errorf("epic pick is retired: %s pick (the hub) lists the epics too, enter opens one", e.Prog)
 	case "__dir", "__note":
 		if len(rest) != 1 {
 			return e.usage("epic %s <epic>", sub)

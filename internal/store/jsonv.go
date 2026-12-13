@@ -10,7 +10,7 @@ import (
 )
 
 // jv is a JSON value that keeps the order of an object's keys, so a file baton rewrites keeps the keys it does not
-// know (written by the bash task, or by a newer baton) where they were. Scalars keep their literal (canonical for
+// know (written by the retired bash task, or by a newer baton) where they were. Scalars keep their literal (canonical for
 // strings: what jq and Python write).
 type jv struct {
 	kind  byte // 'o' object, 'a' array, 's' scalar

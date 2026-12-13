@@ -82,11 +82,11 @@ func helpGroup(name string) string {
 }
 
 // help lists the commands in three blocks (you / agents / maintenance). Every command line starts with two spaces
-// and its name: the bash task's baton_has reads them so.
+// and its name (scripts grep it so).
 func help(out io.Writer) {
 	names := make([]string, 0, len(commands))
 	for n := range commands {
-		if !strings.HasPrefix(n, "__") { // hidden: for the bash task and the tests
+		if !strings.HasPrefix(n, "__") { // hidden: for the screens, the hooks and the tests
 			names = append(names, n)
 		}
 	}

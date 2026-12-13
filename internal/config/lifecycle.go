@@ -6,7 +6,7 @@ import (
 )
 
 // Life is what the life-cycle commands (new, add-repo, close, capture, epic new) take per space: each list is by
-// position, as Roots. With BATON_ROOTS (the bash task) the lists come from the environment too (BATON_REPOS,
+// position, as Roots. With BATON_ROOTS (the tests, a one-off run) the lists come from the environment too (BATON_REPOS,
 // BATON_BRANCH_PREFIXES, BATON_INBOXES, colon-separated, by position); else from the config's spaces.
 type Life struct {
 	Repos    []string // the main clones of each space (task new --repo <name> uses <repos>/<name>)

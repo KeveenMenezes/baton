@@ -90,4 +90,9 @@ func TestLegacyNames(t *testing.T) {
 	if code, _, errw := run("migrate"); code != 2 || !strings.Contains(errw, "retired") {
 		t.Errorf("migrate: %d %q", code, errw)
 	}
+	for _, args := range [][]string{{"epic", "pick"}, {"board", "e1", "--restart"}} {
+		if code, _, errw := run(args...); code == 0 || !strings.Contains(errw, "retired") {
+			t.Errorf("%v: %d %q", args, code, errw)
+		}
+	}
 }

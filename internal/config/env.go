@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// Env is the settings baton runs with: each one from the environment (the bash task's names), else the config file,
-// else its default (ADR 0006).
+// Env is the settings baton runs with: each one from the environment (BATON_*, or the TASK_* names of the retired
+// bash task), else the config file, else its default (ADR 0006).
 type Env struct {
 	Roots []string // BATON_ROOTS (colon-separated); else every space's root
 	// Notes is each root's notes vault, in the order of Roots ("" for a root that keeps its notes): BATON_NOTES
@@ -18,12 +18,12 @@ type Env struct {
 	LogKeep  int    // newest Log entries a note keeps: BATON_LOG_KEEP / TASK_LOG_KEEP, limits.log_keep, default 8
 	TaskKB   int    // TASK.md size limit: TASK_MD_MAX_KB, limits.task_kb, default 12
 	EpicKB   int    // EPIC.md size limit: EPIC_MD_MAX_KB, limits.epic_kb, default 10
-	Prog     string // the name errors carry: BATON_PROG (the bash task sets "task"), default "baton"
+	Prog     string // the name errors carry: BATON_PROG (main sets "task" when run as the task link), default "baton"
 	Effects  string // BATON_EFFECTS: file the transitions' effects are appended to (one JSON array a line: id, kind, arguments)
 	StageBy  string // who moves a stage: TASK_STAGE_BY, default "user"
 	CycleOff bool   // TASK_CYCLE_ROLES=0: no role effects (tests)
 	// Spaces names the roots, in their order: BATON_SPACES (colon-separated); else the config's spaces, or with
-	// BATON_ROOTS "work" and "personal" (the order the bash task passes them), then the root's folder name.
+	// BATON_ROOTS "work" and "personal" (the order the bash task passed them), then the root's folder name.
 	Spaces      []string
 	ClaudeDirs  []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), claude_dirs, default ~/.claude and $CLAUDE_CONFIG_DIR
 	Herdr       string   // the herdr binary: HERDR_BIN_PATH, default herdr
@@ -215,7 +215,7 @@ func (s sources) flag(key, env string, file *bool, def bool) bool {
 func FromEnv(getenv func(string) string, c Config) Env {
 	s := sources{getenv: getenv, m: map[string]string{}, goos: runtime.GOOS}
 	e := Env{Prog: "baton", StageBy: "user", File: c.File, Sources: s.m}
-	// The spaces are all or nothing: with BATON_ROOTS (the bash task) the file's spaces, and what comes from them
+	// The spaces are all or nothing: with BATON_ROOTS (the tests, a one-off run) the file's spaces, and what comes from them
 	// (gh_orgs, repos, azure), are left out, so roots from one place never mix with accounts from another.
 	var spaces []Space
 	if r := getenv("BATON_ROOTS"); r != "" {

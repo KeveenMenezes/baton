@@ -1,8 +1,8 @@
 // Package screen runs the cycle's effects on the multiplexer: what a stage change, a proposal or an approval does
 // on screen (the workspace's stage tokens, the ready notification, the role agents parked, started and briefed).
 // It joins the cycle (what to do), the mux port (where) and the agent runtime (how a role starts). An effect that
-// would need the task opened on screen (the bash task_up: a workspace, its panels, the WIP check), closed or parked
-// is handed back, with every effect after it, for the bash to run as before (ADR 0005).
+// needs the task opened on screen, closed or parked goes through the Desk (the life-cycle commands); without one
+// (tests) it is handed back, with every effect after it, to the caller (ADR 0005).
 package screen
 
 import (
@@ -54,7 +54,7 @@ type Service struct {
 	// Preflight is what only the user can fix before the tester starts, one line each (nil: nothing to check).
 	Preflight func(ctx context.Context, t Task) []string
 	// Desk is the store and the commands the life cycle needs (open, park, the panels); nil: the effects that
-	// would open, park or close a task go back to the bash.
+	// would open, park or close a task go back to the caller.
 	Desk Desk
 	Info func(string)     // an info line the bash way (nil: dropped)
 	Now  func() time.Time // the clock of the parked mark (nil: time.Now)
