@@ -178,3 +178,37 @@ func within(path, dir string) bool {
 	dir = filepath.Clean(dir)
 	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 }
+
+// ArchiveEpic moves epic id of space i out of the epic lists: its folder to <root>/_epics/_archive/<id> and, in
+// the vault, its note's folder to <vault>/epics/_archive/<id>. It returns the archived folder.
+// Ported from epic_close (dotfiles task/epic.sh).
+func (s *Store) ArchiveEpic(i int, id string) (string, error) {
+	dir, note := s.NewEpic(i, id)
+	dst := filepath.Join(s.Roots[i], "_epics", "_archive", id)
+	if err := rename(dir, dst); err != nil {
+		return "", err
+	}
+	if v := s.Vault(i); v != "" && note == VaultEpic(v, id) {
+		if err := rename(filepath.Dir(note), filepath.Join(v, "epics", "_archive", id)); err != nil {
+			return dst, err
+		}
+	}
+	return dst, nil
+}
+
+// Rename moves a folder or file (its parent made when missing; across file systems, a copy); a missing src is
+// nothing to do and an existing dst an error.
+func Rename(src, dst string) error { return rename(src, dst) }
+
+func rename(src, dst string) error {
+	if !exists(src) && !IsLink(src) {
+		return nil
+	}
+	if exists(dst) || IsLink(dst) {
+		return fmt.Errorf("move %s: %s already exists", src, dst)
+	}
+	if err := move(src, dst); err != nil {
+		return fmt.Errorf("move %s: %w", src, err)
+	}
+	return nil
+}

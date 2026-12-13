@@ -25,11 +25,12 @@ type Repo struct {
 }
 
 // VCS answers from Repos (main path → repo) and Dirty (worktree → changed files); Mkdir, when set, is called with
-// each new worktree's path (the test makes the folder and its .git file).
+// each new worktree's path (the test makes the folder and its .git file); Rmdir, when set, with each removed one.
 type VCS struct {
 	Repos map[string]*Repo
 	Dirt  map[string]int
 	Mkdir func(path string)
+	Rmdir func(path string)
 	mu    sync.Mutex
 	Calls []string
 }
@@ -156,6 +157,9 @@ func (f *VCS) RemoveWorktree(main, path string) error {
 		return fmt.Errorf("git worktree remove %s: failed", path)
 	}
 	delete(r.Trees, filepath.Clean(path))
+	if f.Rmdir != nil {
+		f.Rmdir(path)
+	}
 	return nil
 }
 
