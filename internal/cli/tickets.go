@@ -15,6 +15,7 @@ func init() {
 	register(Command{Name: "tickets", Usage: "tickets",
 		Summary: "the tickets of the active tasks, one per line (owner/repo#n, AB#id): gh-dash marks the rows that have a task",
 		Run:     runTickets})
+	portedHere("tickets")
 }
 
 var workIDRx = regexp.MustCompile(`^([0-9]+)-`)

@@ -25,6 +25,9 @@ func init() {
 	register(Command{Name: "epic", Usage: epicUsage,
 		Summary: "the epics: list, open, sync the tasks with their epics upstream, new, relayout, close (archive)",
 		Run:     runEpic})
+	portedHere("epic")
+	refreshEpic = func(e *env, epic string) { e.refreshEpicBlock(epic) }
+	epicSync = func(ctx context.Context, e *env) error { e.epicSync(ctx, e.st.Tasks(), false); return nil }
 }
 
 // runEpic: ported from cmd_epic (dotfiles task/epic.sh).
@@ -187,14 +190,14 @@ func (e *env) epicSyncCmd(ctx context.Context, args []string) error {
 			refs = append(refs, r)
 		}
 	}
-	e.epicSync(ctx, refs)
+	e.epicSync(ctx, refs, host.Getenv("TASK_NO_AUTOPARK") != "1")
 	return nil
 }
 
 // epicSync links tasks to their epics (Azure: the epic above the work item; none: the loose epic), rewrites their
 // CLAUDE.md, then brings each epic's GitHub sub-issues' state into its tasks and refreshes its Tasks block.
 // Ported from epic_sync (dotfiles task/epic.sh).
-func (e *env) epicSync(ctx context.Context, refs []store.Ref) {
+func (e *env) epicSync(ctx context.Context, refs []store.Ref, autopark bool) {
 	seen := map[string]bool{}
 	var epics []string
 	for _, r := range refs {
@@ -240,7 +243,7 @@ func (e *env) epicSync(ctx context.Context, refs []store.Ref) {
 			e.ghSyncEpic(ctx, ep, memory.FrontMatter(t, "ref"))
 		}
 		e.refreshEpicBlock(ep)
-		if host.Getenv("TASK_NO_AUTOPARK") != "1" {
+		if autopark {
 			e.autoparkEpicOnScreen(ep)
 		}
 	}

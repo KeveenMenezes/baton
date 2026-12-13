@@ -40,6 +40,7 @@ func init() {
 		}})
 	register(Command{Name: "__review", Usage: "review <owner/repo> <pr> [--review]",
 		Run: func(args []string, out, errw io.Writer) error { return runRefPair(args, out, errw, "review", "/pull/") }})
+	portedHere("new")
 }
 
 // runRefPair runs an old two-argument form (owner/repo n) as new with one reference.
@@ -426,7 +427,7 @@ func (e *env) review(ctx context.Context, rf ref, o newOpts) error {
 		if r, err = e.writeTaskFiles(i, id, ticket, pr.Title, ""); err != nil {
 			return err
 		}
-		e.epicSync(ctx, []store.Ref{r})
+		e.epicSync(ctx, []store.Ref{r}, host.Getenv("TASK_NO_AUTOPARK") != "1")
 		e.info("new task: " + r.ID)
 	}
 	v, have := lifeVCS(e), ""

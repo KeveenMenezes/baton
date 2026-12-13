@@ -7,6 +7,7 @@ import (
 
 func init() {
 	register(Command{Name: "path", Usage: "path <id>", Summary: "the task's code folder", Run: runPath})
+	portedHere("path")
 }
 
 // runPath: ported from cmd_path (dotfiles bin/task).

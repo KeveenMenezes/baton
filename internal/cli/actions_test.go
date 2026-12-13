@@ -26,7 +26,7 @@ func TestGoActions(t *testing.T) {
 	t.Cleanup(func() { host = saved })
 	host.Getenv = func(k string) string { return vars[k] }
 	ctx := context.Background()
-	for args, want := range map[string]string{"park t1": "baton park t1", "autopark --dry-run": "baton autopark --dry-run", "relink a b": "task relink a b"} {
+	for args, want := range map[string]string{"park t1": "baton park t1", "autopark --dry-run": "baton autopark --dry-run", "relink a b": "baton relink a b", "issue-new x": "task issue-new x"} {
 		if out, err := a.Run(ctx, strings.Fields(args)...); err != nil || strings.TrimSpace(out) != want {
 			t.Errorf("%s = %q %v", args, out, err)
 		}

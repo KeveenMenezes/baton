@@ -16,6 +16,7 @@ func init() {
 	register(Command{Name: "add-repo", Usage: addRepoUsage,
 		Summary: "add a repository to a task: a worktree on the task's branch (or a link to where it is checked out)",
 		Run:     runAddRepo})
+	portedHere("add-repo")
 }
 
 // runAddRepo: ported from cmd_add_repo (dotfiles bin/task).

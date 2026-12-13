@@ -17,6 +17,7 @@ func init() {
 	register(Command{Name: "move", Usage: moveUsage,
 		Summary: "move a task to another epic (notes, lists, screen group); --relink also moves its GitHub sub-issue",
 		Run:     runMove})
+	portedHere("move")
 }
 
 // runMove: the upstream link changes only with --relink and a yes. Ported from cmd_move (dotfiles task/epic.sh).

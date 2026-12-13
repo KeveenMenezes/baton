@@ -18,6 +18,8 @@ func init() {
 	register(Command{Name: "close", Usage: closeUsage,
 		Summary: "close a task: its worktrees go (only clean ones; the branches stay), the stage becomes done, its screen closes",
 		Run:     runClose})
+	portedHere("close")
+	closeTask = func(e *env, r store.Ref, yes bool) error { return e.closeRef(r, yes, false) }
 }
 
 // closeRow is one line of close's table: a repository of the task, its branch, its changes and its PR.
@@ -110,6 +112,12 @@ func runClose(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
+	return e.closeRef(r, yes, keep)
+}
+
+// closeRef closes the task r: the checks, the confirmation (unless yes), the worktrees, the stage, the screen last
+// (unless keep). The cycle's exit effect calls it too (closeTask).
+func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 	ctx := context.Background()
 	rows, err := e.closeRows(ctx, r)
 	if err != nil {
@@ -123,10 +131,7 @@ func runClose(args []string, out, errw io.Writer) error {
 		e.warn(fmt.Sprintf("%d branch(es) without a merged PR; the code stays in the branches, only the worktrees go away", unmerged))
 	}
 	// the pane running this (an agent of the task closing its own task, through the user's "!") never blocks
-	self := host.Getenv("HERDR_PANE_ID") // selfPane() once merged with the screen step
-	if self == "" {
-		self = host.Getenv("TMUX_PANE")
-	}
+	self := selfPane()
 	if busy := e.busyOnScreen(r, true, self); len(busy) > 0 {
 		for k, b := range busy {
 			busy[k] = strings.TrimPrefix(b, "agent: ")

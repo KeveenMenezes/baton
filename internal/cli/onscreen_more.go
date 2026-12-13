@@ -1,17 +1,29 @@
 package cli
 
 import (
+	"context"
+
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
 // More of the seam to internal/screen (onscreen.go), for the commands of workstream B (new --review, epic, move).
-// Stubs: the screen step fills them in when the two branches meet.
+// roleOnScreen, relayoutOnScreen and autoparkEpicOnScreen run on internal/screen; the rest are stubs the screen
+// step fills in.
 
 // roleOnScreen starts (or finds) the task's role agent in its tab, focused, and sends it prompt.
 // Ported from role_up + herdr agent prompt in cmd_review (dotfiles bin/task).
 func (e *env) roleOnScreen(r store.Ref, role, prompt string) error {
-	_, _, _ = r, role, prompt
-	return errNotOnScreen
+	ro, err := roleOf(role)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	s := e.screenOf()
+	name, err := s.Agent(ctx, e.screenTask(r), ro, true)
+	if err != nil || prompt == "" {
+		return err
+	}
+	return s.Mux.Prompt(ctx, name, prompt)
 }
 
 // openEpicOnScreen focuses the epic's control tab (its workspace made when missing), starts the controller with
@@ -23,8 +35,7 @@ func (e *env) openEpicOnScreen(epic string, agent, focus, board bool) error {
 
 // relayoutOnScreen moves the epic's tasks on screen to the current layout. Ported from epic_relayout.
 func (e *env) relayoutOnScreen(epic string) error {
-	_ = epic
-	return errNotOnScreen
+	return e.relayout(e.out, epic, true)
 }
 
 // epicOnScreen says whether the epic has its workspace on screen ("" when not) and its agents' status there.
@@ -44,7 +55,10 @@ func (e *env) closeEpicOnScreen(epic string) (busy []string, err error) {
 // autoparkEpicOnScreen parks the epic's idle tasks past the limit (task epic sync runs it after the sync).
 // Ported from autopark_epic (dotfiles task/layout.sh).
 func (e *env) autoparkEpicOnScreen(epic string) {
-	_ = epic
+	lines, _ := e.screenOf().Autopark(context.Background(), e.epicOf(epic), false)
+	for _, l := range lines {
+		e.info(l)
+	}
 }
 
 // moveOnScreen puts a moved task's workspace in its new epic's group (and refreshes both WIP tokens); it says
