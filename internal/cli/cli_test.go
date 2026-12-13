@@ -44,6 +44,10 @@ func TestUnknownCommand(t *testing.T) {
 	if code, _, errw := run("nope"); code != 2 || !strings.Contains(errw, "unknown command") {
 		t.Fatalf("unknown: %d %q", code, errw)
 	}
+	_, run := fixture(t, map[string]string{"BATON_PROG": "task"}) // run as the task link, it says task
+	if _, _, errw := run("nope"); !strings.HasPrefix(errw, "task: unknown command \"nope\" (task help)") {
+		t.Errorf("as task: %q", errw)
+	}
 }
 
 func TestStep(t *testing.T) {

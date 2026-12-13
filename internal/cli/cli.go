@@ -40,7 +40,7 @@ func Run(args []string, out, errw io.Writer) int {
 		return 2
 	}
 	if !ok {
-		fmt.Fprintf(errw, "baton: unknown command %q (baton help)\n", args[0])
+		fmt.Fprintf(errw, "%[1]s: unknown command %[2]q (%[1]s help)\n", prog(), args[0])
 		return 2
 	}
 	if err := c.Run(args[1:], out, errw); err != nil {
