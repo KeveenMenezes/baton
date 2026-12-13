@@ -14,12 +14,22 @@ type Tracker struct {
 	Items  map[string]tracker.Item
 	Starts map[string]tracker.Started
 	Lines  map[string]string // worktree → PR line
-	mu     sync.Mutex
-	Calls  []string // "item REF", "start REF", "pr WT", in order
+	// Issues: the issues (Issue), the PRs by "owner/repo#n" (PR), the PR states by worktree (PRState), the
+	// sub-issues by epic ref (SubIssues); CreateIssue numbers from Next (default 100).
+	Issues  map[string]tracker.Issue
+	PRs     map[string]tracker.PR
+	States  map[string]string
+	Subs    map[string][]tracker.Sub
+	Next    int
+	Created []string // "repo title"
+	Linked  []string // "parent child"
+	mu      sync.Mutex
+	Calls   []string // "item REF", "start REF", "pr WT", in order
 }
 
 var _ tracker.Tracker = (*Tracker)(nil)
 var _ tracker.PRs = (*Tracker)(nil)
+var _ tracker.Issues = (*Tracker)(nil)
 
 func (f *Tracker) call(s string) {
 	f.mu.Lock()
@@ -49,4 +59,59 @@ func (f *Tracker) Start(_ context.Context, ref string, _ []string) (tracker.Star
 func (f *Tracker) PRLine(_ context.Context, wt string) string {
 	f.call("pr " + wt)
 	return f.Lines[wt]
+}
+
+// Issue implements tracker.Issues.
+func (f *Tracker) Issue(_ context.Context, ref string) (tracker.Issue, error) {
+	f.call("issue " + ref)
+	if it, ok := f.Issues[ref]; ok {
+		it.Ref = ref
+		return it, nil
+	}
+	return tracker.Issue{}, fmt.Errorf("issue not found: %s", ref)
+}
+
+// CreateIssue implements tracker.Issues.
+func (f *Tracker) CreateIssue(_ context.Context, repo, title, _ string) (int, error) {
+	f.call("create " + repo + " " + title)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Next == 0 {
+		f.Next = 100
+	}
+	n := f.Next
+	f.Next++
+	f.Created = append(f.Created, repo+" "+title)
+	return n, nil
+}
+
+// AddSubIssue implements tracker.Issues.
+func (f *Tracker) AddSubIssue(_ context.Context, parent, child string) error {
+	f.call("sub " + parent + " " + child)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Linked = append(f.Linked, parent+" "+child)
+	return nil
+}
+
+// SubIssues implements tracker.Issues.
+func (f *Tracker) SubIssues(_ context.Context, ref string) ([]tracker.Sub, error) {
+	f.call("subs " + ref)
+	return f.Subs[ref], nil
+}
+
+// PR implements tracker.Issues.
+func (f *Tracker) PR(_ context.Context, repo string, n int) (tracker.PR, error) {
+	ref := fmt.Sprintf("%s#%d", repo, n)
+	f.call("pr-view " + ref)
+	if p, ok := f.PRs[ref]; ok {
+		return p, nil
+	}
+	return tracker.PR{}, fmt.Errorf("could not read PR %s", ref)
+}
+
+// PRState implements tracker.Issues.
+func (f *Tracker) PRState(_ context.Context, wt string) string {
+	f.call("pr-state " + wt)
+	return f.States[wt]
 }

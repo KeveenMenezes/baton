@@ -1,0 +1,38 @@
+package tracker
+
+import "context"
+
+// Issue is a GitHub issue as task new reads it: its title and the issue it is a sub-issue of.
+type Issue struct {
+	Ref    string // owner/repo#n
+	Title  string
+	Parent string // owner/repo#n of the parent issue ("" when none)
+}
+
+// PR is a pull request as task review reads it.
+type PR struct {
+	Head  string // the head branch
+	Title string
+}
+
+// Sub is a sub-issue of an epic issue, as task epic sync copies it into its task.
+type Sub struct {
+	Ref       string // owner/repo#n
+	State     string // open, closed
+	Labels    string // comma-separated
+	Assignees string // comma-separated logins
+}
+
+// Issues is what the life-cycle commands ask of GitHub besides Tracker: the issue behind a new task, the epic's
+// issues and sub-issues, a PR's branch and the state of a branch's PR.
+type Issues interface {
+	Issue(ctx context.Context, ref string) (Issue, error)
+	// CreateIssue opens an issue in repo and returns its number.
+	CreateIssue(ctx context.Context, repo, title, body string) (int, error)
+	// AddSubIssue links child (owner/repo#n) as a sub-issue of parent (owner/repo#n).
+	AddSubIssue(ctx context.Context, parent, child string) error
+	SubIssues(ctx context.Context, ref string) ([]Sub, error)
+	PR(ctx context.Context, repo string, n int) (PR, error)
+	// PRState is the state of the PR of the branch checked out in worktree (MERGED, OPEN, CLOSED; "" when none).
+	PRState(ctx context.Context, worktree string) string
+}
