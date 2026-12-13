@@ -49,7 +49,10 @@ homebrew_casks:
     repository:
       owner: KeveenMenezes
       name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+      # pushed over SSH with a deploy key that can write to the tap only (secret HOMEBREW_TAP_DEPLOY_KEY)
+      git:
+        url: git@github.com:KeveenMenezes/homebrew-tap.git
+        private_key: "{{ .Env.HOMEBREW_TAP_DEPLOY_KEY }}"
     directory: Casks
     homepage: https://github.com/KeveenMenezes/baton
     description: "Epic → task → role agents (implementer, reviewer, tester) on herdr, tmux or none"
