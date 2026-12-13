@@ -349,9 +349,19 @@ func TestOpenHeadless(t *testing.T) {
 	var warns, infos []string
 	s := lifeService(none.Mux{W: &strings.Builder{}}, &desk{}, &warns, &infos)
 	n := newNotes(model.State{})
+	n.fields["parked"] = "2026-12-12 10:00"
 	name, err := s.Open(context.Background(), task(n), true, true)
 	if err != nil || name == "" || n.fields["session_implementer"] == "" {
 		t.Errorf("Open none = %q %v %v", name, err, n.fields)
+	}
+	// open takes a parked task back up with mux none too, its agent or not (--no-agent)
+	if n.fields["parked"] != "" || !reflect.DeepEqual(n.logs, []string{"brought back up (unparked)"}) {
+		t.Errorf("unpark: %v %v", n.fields, n.logs)
+	}
+	n = newNotes(model.State{})
+	n.fields["parked"] = "2026-12-12 10:00"
+	if name, err := s.Open(context.Background(), task(n), false, false); err != nil || name != "" || n.fields["parked"] != "" {
+		t.Errorf("Open none --no-agent = %q %v %v", name, err, n.fields)
 	}
 }
 

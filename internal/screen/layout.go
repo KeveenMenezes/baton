@@ -530,9 +530,11 @@ func (s *Service) WIP(ctx context.Context, e Epic) {
 
 // Open brings the task up and, with agent, its implementer (the same session: resumed when the runtime has its
 // transcript); focus brings it to the front. With a multiplexer that shows nothing, the implementer's command is
-// printed. It returns the implementer's name ("" without agent). Ported from cmd_open (dotfiles bin/task).
+// printed, and the task is unparked all the same (Up does it on a screen). It returns the implementer's name (""
+// without agent). Ported from cmd_open (dotfiles bin/task).
 func (s *Service) Open(ctx context.Context, t Task, agent, focus bool) (string, error) {
 	if mux.IsHeadless(s.Mux) {
+		s.unpark(t)
 		if !agent {
 			return "", nil
 		}
