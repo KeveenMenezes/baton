@@ -44,7 +44,7 @@ func (e *env) muxOf(w io.Writer) mux.Mux {
 		return m
 	}
 	m := herdr.New(e.Herdr)
-	m.Grouped = e.HerdrGroups
+	m.Grouped, m.Socket = e.HerdrGroups, e.HerdrSocket
 	return m
 }
 

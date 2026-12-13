@@ -99,7 +99,22 @@ func (e *env) openOnScreen(r store.Ref, o openOpts) error {
 	if name != "" {
 		e.info("implementer: " + name)
 	}
+	if o.Focus {
+		e.closePopup()
+	}
 	return nil
+}
+
+// closePopup: herdr's prefix+ctrl+p runs gh-dash with TASK_IN_POPUP=1; once a task is on screen the popup goes
+// (herdr kills what runs in it, this command included, so it is the last step). Ported from popup_close
+// (dotfiles bin/task).
+func (e *env) closePopup() {
+	if !e.InPopup {
+		return
+	}
+	if p, ok := e.muxOf(e.errw).(mux.Popups); ok {
+		_ = p.ClosePopup(context.Background()) // a popup already gone is what was asked
+	}
 }
 
 // busyOnScreen lists the reasons not to close or park the task: "agent: …" (a working or blocked agent, never

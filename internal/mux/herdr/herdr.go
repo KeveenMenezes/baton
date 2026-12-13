@@ -20,6 +20,8 @@ type Mux struct {
 	Bin string
 	// Grouped answers Groups without asking herdr: "1" yes, "0" no, "" ask (HERDR_GROUPS, as the bash).
 	Grouped string
+	// Socket is herdr's API socket, for what its CLI does not offer (ClosePopup); "" means none.
+	Socket string
 	// run runs one herdr command: its stdout, and its stderr only when it fails (tests swap it).
 	run func(ctx context.Context, args []string) (out, errOut []byte, err error)
 }

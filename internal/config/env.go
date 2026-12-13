@@ -28,6 +28,8 @@ type Env struct {
 	ClaudeDirs  []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), claude_dirs, default ~/.claude and $CLAUDE_CONFIG_DIR
 	Herdr       string   // the herdr binary: HERDR_BIN_PATH, default herdr
 	HerdrGroups string   // HERDR_GROUPS: 1 or 0 says whether herdr has workspace groups without asking it
+	HerdrSocket string   // herdr's API socket: HERDR_SOCKET_PATH, default ~/.config/herdr/herdr.sock
+	InPopup     bool     // TASK_IN_POPUP=1: the command runs in herdr's popup (gh-dash), which open --focus closes
 	Mux         string   // BATON_MUX, mux: herdr (default) | tmux | none
 	TmuxSocket  string   // BATON_TMUX_SOCKET, tmux_socket: the tmux server's socket name (tmux -L); "" the default
 	Preflight   Preflight
@@ -260,6 +262,11 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.ClaudeDirs = strings.Fields(s.str("claude_dirs", []string{"TASK_CLAUDE_DIRS"}, strings.Join(c.ClaudeDirs, " "), strings.Join(defDirs, " ")))
 	e.Herdr = first(getenv("HERDR_BIN_PATH"), "herdr")
 	e.HerdrGroups = getenv("HERDR_GROUPS")
+	e.HerdrSocket = getenv("HERDR_SOCKET_PATH")
+	if home := getenv("HOME"); e.HerdrSocket == "" && home != "" {
+		e.HerdrSocket = filepath.Join(home, ".config", "herdr", "herdr.sock")
+	}
+	e.InPopup = getenv("TASK_IN_POPUP") == "1"
 	e.Mux = s.str("mux", []string{"BATON_MUX"}, c.Mux, "herdr")
 	e.TmuxSocket = s.str("tmux_socket", []string{"BATON_TMUX_SOCKET"}, c.TmuxSocket, "")
 	e.Preflight = Preflight{Checks: c.Preflight, Off: getenv("TASK_PREFLIGHT") == "off", Fail: getenv("TASK_PREFLIGHT_FAIL")}

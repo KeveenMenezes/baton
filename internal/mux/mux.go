@@ -89,6 +89,12 @@ type Start struct {
 // role agents run wherever the user starts them; the agent registry (Claude Code's hooks) says how they are.
 type Headless interface{ Headless() }
 
+// Popups is a multiplexer whose popup a command may run in (herdr's): ClosePopup closes the open one, killing what
+// runs in it, so a command calls it as its last step.
+type Popups interface {
+	ClosePopup(ctx context.Context) error
+}
+
 // IsHeadless says whether m shows nothing.
 func IsHeadless(m Mux) bool { _, ok := m.(Headless); return ok }
 

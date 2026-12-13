@@ -173,3 +173,31 @@ func TestOpenWithAGoneEpicGoesLoose(t *testing.T) {
 		t.Errorf("gone epic: not moved to the loose one\n%s\n%q", got, m.Calls)
 	}
 }
+
+// popupMux is a fake multiplexer with herdr's popup.
+type popupMux struct {
+	*fake.Mux
+	closed int
+}
+
+func (p *popupMux) ClosePopup(context.Context) error { p.closed++; return nil }
+
+// open from herdr's popup (TASK_IN_POPUP=1) closes it once the task is on screen; --no-focus, or outside a popup,
+// leaves it. Ported from popup_close (dotfiles bin/task).
+func TestOpenClosesThePopup(t *testing.T) {
+	for _, c := range []struct {
+		popup string
+		args  []string
+		want  int
+	}{{"1", []string{"open", "t1", "--no-agent"}, 1}, {"1", []string{"open", "t1", "--no-agent", "--no-focus"}, 0},
+		{"", []string{"open", "t1", "--no-agent"}, 0}} {
+		_, run := fixture(t, map[string]string{"TASK_IN_POPUP": c.popup})
+		m := &popupMux{Mux: &fake.Mux{}}
+		host.Mux = m
+		t.Cleanup(func() { host.Mux = nil })
+		must(t)(run(c.args...))
+		if m.closed != c.want {
+			t.Errorf("%v with TASK_IN_POPUP=%q: closed %d, want %d", c.args, c.popup, m.closed, c.want)
+		}
+	}
+}
