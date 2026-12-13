@@ -184,7 +184,14 @@ func cycleOf(o Options, now float64, tokensByTask map[string]int64) (int, obj, [
 					blocking++
 				}
 			}
-			row := taskRow{task: tid, stage: norm(st["stage"]), rounds: val(r), gates: approvals + shipByUser,
+			stage := st["stage"]
+			if s, ok := frontMatter(t.md)["stage"]; ok { // the note's (ADR 0008)
+				stage = s
+				if s == "" {
+					stage = nil
+				}
+			}
+			row := taskRow{task: tid, stage: norm(stage), rounds: val(r), gates: approvals + shipByUser,
 				interventions: user + approvals, tokens: tokensByTask[tid], findings: len(findings), blocking: blocking,
 				skipped: skipped}
 			fb, okb := fnum(firstBuild)
@@ -254,7 +261,7 @@ func Collect(o Options) Report {
 	for i, root := range o.Roots {
 		for _, t := range tasksIn(root, o.vaultOf(i)) {
 			md := t.md
-			if !fmStatus[frontMatter(md)["status"]] {
+			if !fmStatus[taskStatus(frontMatter(md))] {
 				continue
 			}
 			text, _ := readText(md)

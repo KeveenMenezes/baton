@@ -213,8 +213,7 @@ func active(note string) bool {
 	if err != nil {
 		return false
 	}
-	s := memory.FrontMatter(txt, "status")
-	return s == "active" || s == "ativa"
+	return memory.OpenTask(txt)
 }
 
 // Loop ticks every interval until ctx ends (once: a single tick). Ported from cmd_watch (dotfiles task/watch.sh).

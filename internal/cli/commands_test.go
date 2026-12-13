@@ -9,9 +9,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/KeveenMenezes/baton/internal/memory"
+	"github.com/KeveenMenezes/baton/internal/store"
 )
 
-const taskMD = `# t1
+const taskMD = `---
+title: "t1"
+status: active
+tags: [task]
+---
+# t1
 
 ## Context
 A task.
@@ -70,6 +78,20 @@ func state(t *testing.T, dir string) map[string]any {
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
+	}
+	if _, ok := m["stage"]; ok {
+		t.Errorf("state.json keeps a stage (the note's front matter has it, ADR 0008): %v", m["stage"])
+	}
+	// the stage is the note's: the tests read it where it is
+	if n := store.NoteIn(dir); n != "" {
+		txt := readFile(filepath.Dir(n), filepath.Base(n))
+		if memory.HasFrontMatter(txt, "stage") {
+			if v := memory.FrontMatter(txt, "stage"); v != "" {
+				m["stage"] = v
+			} else {
+				m["stage"] = nil
+			}
+		}
 	}
 	return m
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/model"
 )
 
@@ -109,10 +110,13 @@ func stateOf(path string, v *jv) (model.State, error) {
 	return st, nil
 }
 
-// stateValue builds state.json in the key order of the bash filters (cmd_stage, cycle_set_ready, approve).
-func stateValue(st model.State) *jv {
-	o := object()
-	o.set("stage", jstrOrNull(string(st.Stage)))
+// stateValue builds state.json in the key order of the bash filters (cmd_stage, cycle_set_ready, approve). Without
+// stage the "stage" key is dropped: the note's front matter keeps it (ADR 0008).
+func stateValue(st model.State, stage bool) *jv {
+	o := object("stage")
+	if stage {
+		o.set("stage", jstrOrNull(string(st.Stage)))
+	}
 	log := &jv{kind: 'a'}
 	for _, t := range st.StageLog {
 		e := object().set("stage", jstrOrNull(string(t.Stage))).set("from", jstrOrNull(string(t.From)))
@@ -147,15 +151,35 @@ func stateValue(st model.State) *jv {
 // StageKeys are the keys a stage move writes even when zero (the bash cmd_stage filter sets them all).
 var StageKeys = []string{"rounds", "plan_approved", "check_phase", "env_blocked"}
 
-// State reads a task's state (the fresh state when it has none). The values are as stored: cycle.NormalizeState
-// turns the older names into the stages of today.
+// State reads a task's state (the fresh state when it has none), with the stage of its note (ADR 0008: the front
+// matter's "stage:", else, for an older note, state.json's, done when its status says done or closed). The values are
+// as stored: cycle.NormalizeState turns the older names into the stages of today.
 func (s *Store) State(dir string) (model.State, error) {
 	p := Path(dir, StateFile)
 	v, err := read(p, freshState)
 	if err != nil {
 		return model.State{}, err
 	}
-	return stateOf(p, v)
+	st, err := stateOf(p, v)
+	if err != nil {
+		return st, err
+	}
+	if n := NoteIn(dir); n != "" {
+		if txt, err := ReadNote(n); err == nil {
+			st.Stage = model.Stage(memory.TaskStage(txt, string(st.Stage)))
+		}
+	}
+	return st, nil
+}
+
+// NoteIn is the task note in its note folder dir: TASK.md (old layout) or <dir>/<name>.md (a vault); "" when none.
+func NoteIn(dir string) string {
+	for _, n := range []string{"TASK.md", filepath.Base(dir) + ".md"} {
+		if p := filepath.Join(dir, n); isFile(p) {
+			return p
+		}
+	}
+	return ""
 }
 
 // HasState says whether the task has a non-empty state.json (the bash [[ -s … ]]).
@@ -180,6 +204,18 @@ func (s *Store) UpdateState(dir string, fn func(model.State) (model.State, []str
 	if err != nil {
 		return model.State{}, err
 	}
+	note := NoteIn(dir) // the stage's home: a note with a front matter (else state.json keeps it, as before)
+	if note != "" {
+		txt, err := ReadNote(note)
+		if err != nil {
+			return st, err
+		}
+		if memory.HasFrontMatterBlock(txt) {
+			st.Stage = model.Stage(memory.TaskStage(txt, string(st.Stage)))
+		} else {
+			note = ""
+		}
+	}
 	nst, force, err := fn(st)
 	if err != nil {
 		return st, err
@@ -188,7 +224,14 @@ func (s *Store) UpdateState(dir string, fn func(model.State) (model.State, []str
 	for _, k := range force {
 		fk[k] = true
 	}
-	return nst, writeAtomic(p, merge(old, stateValue(nst), fk).indent(), ".state.")
+	if note != "" {
+		// the note first: it is the stage's only home; state.json then drops its copy
+		stage := string(cycle.Normalize(string(nst.Stage)))
+		if err := s.editField(note, func(t string) string { return memory.SetTaskStage(t, stage) }); err != nil {
+			return st, err
+		}
+	}
+	return nst, writeAtomic(p, merge(old, stateValue(nst, note == ""), fk).indent(), ".state.")
 }
 
 // ---- acceptance.json and review.json

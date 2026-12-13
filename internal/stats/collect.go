@@ -336,6 +336,22 @@ var (
 	fmStatus  = map[string]bool{"active": true, "ativa": true}
 )
 
+// taskStatus is a task's status from its front matter: with a "stage:" (ADR 0008) closed when it has a "closed:"
+// date, done on an exit stage, active otherwise; an older note's own "status:". The same rule as memory.TaskStatus
+// (stats imports nothing of ours).
+func taskStatus(fm map[string]string) string {
+	st, ok := fm["stage"]
+	switch {
+	case !ok:
+		return fm["status"]
+	case fm["closed"] != "":
+		return "closed"
+	case st == "done" || st == "discarded":
+		return "done"
+	}
+	return "active"
+}
+
 // nextStepOwn is the agent's own lines of Next step (the block between the auto markers is written by task).
 func nextStepOwn(text string) string {
 	const h = "## Next step\n"

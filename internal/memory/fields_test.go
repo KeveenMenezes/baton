@@ -59,3 +59,55 @@ func TestDelFrontMatter(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskStatusAndStage(t *testing.T) {
+	fm := func(lines string) string { return "---\ntitle: \"x\"\n" + lines + "---\n# x\n" }
+	cases := []struct {
+		name, text, state, status, stage string
+		open                             bool
+	}{
+		{"old active", fm("status: active\n"), "check", "active", "check", true},
+		{"old ativa", fm("status: ativa\n"), "", "ativa", "", true},
+		{"old done", fm("status: done\n"), "ship", "done", "done", false},
+		{"old closed discarded", fm("status: closed\nclosed: 2026-12-01\n"), "discarded", "closed", "discarded", false},
+		{"old encerrada", fm("status: encerrada\n"), "", "encerrada", "done", false},
+		{"new build", fm("stage: build\n"), "ship", "active", "build", true},
+		{"new none", fm("stage: \"\"\n"), "build", "active", "", true},
+		{"new bare key", fm("stage:\n"), "build", "active", "", true},
+		{"new paused parked", fm("stage: paused\nparked: 2026-12-13 10:00\n"), "", "active", "paused", true},
+		{"new done", fm("stage: done\n"), "", "done", "done", false},
+		{"new discarded", fm("stage: discarded\n"), "", "done", "discarded", false},
+		{"new closed", fm("stage: done\nclosed: 2026-12-13\n"), "", "closed", "done", false},
+		{"no front matter", "# x\nstage: build\n", "check", "", "check", false},
+	}
+	for _, c := range cases {
+		if got := TaskStatus(c.text); got != c.status {
+			t.Errorf("%s: TaskStatus %q, want %q", c.name, got, c.status)
+		}
+		if got := TaskStage(c.text, c.state); got != c.stage {
+			t.Errorf("%s: TaskStage %q, want %q", c.name, got, c.stage)
+		}
+		if got := OpenTask(c.text); got != c.open {
+			t.Errorf("%s: OpenTask %v, want %v", c.name, got, c.open)
+		}
+	}
+}
+
+func TestSetTaskStage(t *testing.T) {
+	cases := []struct{ name, in, stage, want string }{
+		{"status line becomes the stage, in place", "---\nticket: 1\nstatus: active\nepic: e\n---\n# x\n", "build",
+			"---\nticket: 1\nstage: build\nepic: e\n---\n# x\n"},
+		{"an empty stage is quoted", "---\nstatus: active\n---\n", "", "---\nstage: \"\"\n---\n"},
+		{"stage replaced, a leftover status dropped", "---\nstage: build\nstatus: active\n---\n", "check", "---\nstage: check\n---\n"},
+		{"added before the end", "---\ntitle: x\n---\n", "ship", "---\ntitle: x\nstage: ship\n---\n"},
+		{"no front matter: unchanged", "# x\n", "build", "# x\n"},
+	}
+	for _, c := range cases {
+		if got := SetTaskStage(c.in, c.stage); got != c.want {
+			t.Errorf("%s:\n%q\nwant\n%q", c.name, got, c.want)
+		}
+	}
+	if HasFrontMatterBlock("---\ntitle: x\n") || !HasFrontMatterBlock("---\n---\n") {
+		t.Error("HasFrontMatterBlock wants the closing line")
+	}
+}

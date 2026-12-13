@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/memory"
 )
 
 // jq is jq -c's output: one line, no spaces.
@@ -52,6 +53,18 @@ func (s *Store) StateJSON(dir, id string) (string, error) {
 	}
 	if v.kind != 'o' {
 		return "", fmt.Errorf("%s: not an object", Path(dir, StateFile))
+	}
+	if n := NoteIn(dir); n != "" { // the stage is the note's (ADR 0008), first as the bash state_read puts it
+		if txt, err := ReadNote(n); err == nil {
+			var raw string
+			if x := v.get("stage"); x != nil && x.kind == 's' {
+				_ = json.Unmarshal([]byte(x.raw), &raw)
+			}
+			if v.get("stage") == nil {
+				v.keys, v.vals = append([]string{"stage"}, v.keys...), append([]*jv{jnull}, v.vals...)
+			}
+			v.set("stage", jstrOrNull(memory.TaskStage(txt, raw)))
+		}
 	}
 	en(v, "stage")
 	sl := v.get("stage_log")

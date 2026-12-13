@@ -509,3 +509,60 @@ func TestVaultLayout(t *testing.T) {
 		t.Error("a vault task without the vault")
 	}
 }
+
+// ADR 0008: the stage lives in the note's front matter; state.json drops its copy; an older note still reads.
+func TestStageInFrontMatter(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	note := filepath.Join(dir, "TASK.md")
+	_ = os.WriteFile(note, []byte("---\ntitle: \"t1\"\nstatus: done\nparked: 2026-12-10 09:00\n---\n# t1\n"), 0o644)
+	p := Path(dir, StateFile)
+	_ = os.MkdirAll(filepath.Dir(p), 0o755)
+	_ = os.WriteFile(p, []byte(`{"stage": "ship", "stage_log": [], "ready": null, "rounds": 2, "x": 1}`+"\n"), 0o644)
+	st, err := s.State(dir)
+	if err != nil || st.Stage != model.StageDone || st.Rounds != 2 {
+		t.Fatalf("an older note whose status says done reads done: %+v %v", st, err)
+	}
+	if j, _ := s.StateJSON(dir, "t1"); !strings.HasPrefix(j, `{"id":"t1","stage":"done",`) {
+		t.Errorf("--json: %s", j)
+	}
+	// a stage move writes the note (status gone, parked kept) and state.json without stage
+	if _, err := s.UpdateState(dir, func(st model.State) (model.State, []string, error) {
+		st.Stage = model.StageBuild
+		return st, nil, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	n := mustRead(t, note)
+	if !strings.Contains(n, "\nstage: build\n") || strings.Contains(n, "status:") || !strings.Contains(n, "parked: ") {
+		t.Errorf("note:\n%s", n)
+	}
+	if j := mustRead(t, p); strings.Contains(j, `"stage":`) || !strings.Contains(j, `"x": 1`) {
+		t.Errorf("state.json:\n%s", j)
+	}
+	if st, _ := s.State(dir); st.Stage != model.StageBuild {
+		t.Errorf("read back: %q", st.Stage)
+	}
+	if j, _ := s.StateJSON(dir, "t1"); !strings.HasPrefix(j, `{"id":"t1","stage":"build",`) {
+		t.Errorf("--json: %s", j)
+	}
+	// no stage yet: an empty value, quoted
+	_, _ = s.UpdateState(dir, func(st model.State) (model.State, []string, error) { st.Stage = ""; return st, nil, nil })
+	if n := mustRead(t, note); !strings.Contains(n, "\nstage: \"\"\n") {
+		t.Errorf("empty stage:\n%s", n)
+	}
+	if j, _ := s.StateJSON(dir, "t1"); !strings.HasPrefix(j, `{"id":"t1","stage":null,`) {
+		t.Errorf("--json: %s", j)
+	}
+}
+
+// A note without a front matter (none of the real ones) keeps the stage in state.json, as before.
+func TestStageWithoutFrontMatter(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	_, _ = s.UpdateState(dir, func(st model.State) (model.State, []string, error) { st.Stage = model.StageCheck; return st, nil, nil })
+	if j := mustRead(t, Path(dir, StateFile)); !strings.Contains(j, `"stage": "check"`) {
+		t.Errorf("state.json:\n%s", j)
+	}
+	if st, _ := s.State(dir); st.Stage != model.StageCheck {
+		t.Errorf("read back: %q", st.Stage)
+	}
+}

@@ -78,3 +78,94 @@ func writeFrontMatter(text, key, value string, del bool) string {
 	}
 	return b.String()
 }
+
+// HasFrontMatterBlock says whether the note starts with a front matter ("---" … "---").
+func HasFrontMatterBlock(text string) bool {
+	lines := strings.Split(text, "\n")
+	if len(lines) == 0 || lines[0] != "---" {
+		return false
+	}
+	for _, l := range lines[1:] {
+		if l == "---" {
+			return true
+		}
+	}
+	return false
+}
+
+// HasFrontMatter says whether the note's front matter has key, even with an empty value ("stage: \"\"").
+func HasFrontMatter(text, key string) bool {
+	lines := strings.Split(text, "\n")
+	if len(lines) == 0 || lines[0] != "---" {
+		return false
+	}
+	for _, l := range lines[1:] {
+		if l == "---" {
+			return false
+		}
+		if strings.HasPrefix(l, key+": ") || l == key+":" {
+			return true
+		}
+	}
+	return false
+}
+
+// Exits are the stages a task's status reads as done (ADR 0008).
+func exitStage(s string) bool { return s == "done" || s == "discarded" }
+
+// TaskStatus is a task's status as the readers knew it (active, done, closed): a note with "stage:" in its front
+// matter (ADR 0008) is closed when it has a "closed:" date, done on an exit stage (done, discarded) and active
+// otherwise; an older note keeps its "status:" as it is (active, ativa, done, closed, encerrada).
+// Ported from task_status (dotfiles bin/task).
+func TaskStatus(text string) string {
+	if !HasFrontMatter(text, "stage") {
+		return FrontMatter(text, "status")
+	}
+	switch {
+	case FrontMatter(text, "closed") != "":
+		return "closed"
+	case exitStage(FrontMatter(text, "stage")):
+		return "done"
+	}
+	return "active"
+}
+
+// OpenTask says whether a task counts as open (status active, or the older ativa).
+func OpenTask(text string) bool {
+	s := TaskStatus(text)
+	return s == "active" || s == "ativa"
+}
+
+// TaskStage is a task's stage: the front matter's "stage:" when it has one; else (an older note) its state.json
+// stage, done for a task whose status says done or closed (discarded when the state already says so).
+func TaskStage(text, stateStage string) string {
+	if HasFrontMatter(text, "stage") {
+		return FrontMatter(text, "stage")
+	}
+	switch FrontMatter(text, "status") {
+	case "done", "closed", "encerrada":
+		if stateStage == "discarded" || stateStage == "descartada" {
+			return "discarded"
+		}
+		return "done"
+	}
+	return stateStage
+}
+
+// StageValue is how a stage is written in the front matter: the name, or "" quoted for a task without a stage yet.
+func StageValue(s string) string {
+	if s == "" {
+		return `""`
+	}
+	return s
+}
+
+// SetTaskStage writes the stage in a task's front matter and drops the older "status:" (ADR 0008).
+// An older note's "status:" line becomes the "stage:" line, in its place.
+func SetTaskStage(text, stage string) string {
+	if !HasFrontMatter(text, "stage") && HasFrontMatter(text, "status") {
+		text = SetFrontMatter(text, "status", "\x00")
+		text = strings.Replace(text, "\nstatus: \x00\n", "\nstage: \x00\n", 1)
+	}
+	return DelFrontMatter(SetFrontMatter(text, "stage", StageValue(stage)), "status")
+}

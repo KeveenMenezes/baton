@@ -50,7 +50,12 @@ func (e *env) space(i int) string {
 func (e *env) boardTask(i int, r store.Ref, text string, prs bool) board.Task {
 	t := board.Task{
 		ID: r.ID, Space: e.space(i), Dir: r.Dir,
-		FM:    func(k string) string { return memory.FrontMatter(text, k) },
+		FM: func(k string) string {
+			if k == "status" { // derived from the stage (ADR 0008); an older note's own status as it is
+				return memory.TaskStatus(text)
+			}
+			return memory.FrontMatter(text, k)
+		},
 		Next:  memory.SectionFirstLine(text, "Next step"),
 		Repos: store.Repos(r.Dir), Accept: e.st.AcceptCount(r.NoteDir),
 	}
@@ -113,8 +118,7 @@ func runList(args []string, out, errw io.Writer) error {
 	}
 	snap := e.snapshotMux()
 	tasks := e.tasksOf(-1, func(text string) bool {
-		s := memory.FrontMatter(text, "status")
-		return all || s == "active" || s == "ativa"
+		return all || memory.OpenTask(text)
 	}, false)
 	rows := board.List(tasks, snap)
 	if json {
@@ -159,7 +163,7 @@ func runStatus(args []string, out, errw io.Writer) error {
 	}
 	snap := e.snapshotMux()
 	tasks := e.tasksOf(only, func(text string) bool {
-		switch board.Active(memory.FrontMatter(text, "status")) {
+		switch board.Active(memory.TaskStatus(text)) {
 		case "active":
 		case "done":
 			if !all {
