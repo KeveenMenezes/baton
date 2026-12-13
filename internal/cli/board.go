@@ -96,7 +96,7 @@ func atoiOr(s string, def int) int {
 }
 
 // runBoard is `board`. Ported from cmd_board (dotfiles task/board.sh); --restart stays in the bash (it drives a
-// herdr pane) until Phase 5a.
+// herdr pane) until Phase 5c.
 func runBoard(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {

@@ -1,5 +1,5 @@
 // Package bashtask is the tui.Actions adapter that runs the bash task (TASK_BIN), as watch/bash does for the
-// daemon: every action keeps its one implementation and its effects until Phase 5a ports it.
+// daemon: what baton does not run yet keeps its one implementation and its effects there (ADR 0011).
 package bashtask
 
 import (

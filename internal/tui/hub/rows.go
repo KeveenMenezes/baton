@@ -1,7 +1,7 @@
 // Package hub is the task hub (ctrl+a T t = `task pick`): every task and epic in one list, grouped by epic (or by
 // Azure/GitHub column), "needs you" first, the project and zoxide folders last; a preview of the selected row and
 // a key for every action. `hub --pane <epic>` is the always-open hub of an epic's control tab. Ported from
-// task/hub.sh (dotfiles); the actions run through tui.Actions (the bash task until Phase 5a).
+// task/hub.sh (dotfiles); the actions run through tui.Actions (baton, or the bash task for what it still owns).
 package hub
 
 import (

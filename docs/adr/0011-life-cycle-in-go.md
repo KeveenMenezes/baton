@@ -33,8 +33,10 @@ multiplexer, not only herdr.
   the ship tick) instead of `task` subprocesses. The bash delegates each with `baton_on`
   (`TASK_BATON=0` keeps its own), as in every phase before.
 - **The screens' actions run this binary for a ported command** (`goActions`, the `tui.Actions` adapter): each
-  ported command registers its name (`portedHere`); the rest still go to the bash `task`, and `TASK_BATON=0` sends
-  all of them there. The binary is `host.Self` (the tests leave it nil, so an action never re-runs the test binary).
+  ported command registers its name (`portedHere`), and the cycle's own (stage, ready, approve, accept,
+  review-finding) go here too, their effects on screen, unless `TASK_BATON_EFFECTS=bash` (only the bash's
+  `baton_cmd` reads effects back). The rest (`cycle --key/--tick`, `edit`) still go to the bash `task`, and
+  `TASK_BATON=0` sends all of them there; this replaces ADR 0010's "through the bash task until Phase 5a". The binary is `host.Self` (the tests leave it nil, so an action never re-runs the test binary).
 - **Roles and templates are embedded** (`internal/assets`, `embed`), generic; a machine's own go in
   `~/.config/baton/{roles,templates}/`: `<name>.md` replaces, `<name>.local.md` is appended. Claude reads a role from
   a file, so the composed roles are written to `$XDG_STATE_HOME/baton/roles/` (atomic, only when one changed).

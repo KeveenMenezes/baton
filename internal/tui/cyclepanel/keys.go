@@ -18,7 +18,7 @@ const Help = "y approve plan / confirm · k check yes/no · g go to a stage · p
 
 // Keys are the panel's keys. y approves the plan, confirms a proposal or exits a merged PR to done; g then a letter
 // jumps to a stage (b build, c check, s ship, d done, x discarded, p paused); an unusual step needs the key twice
-// within a minute. The actions run the bash task (Act), as the user (TASK_STAGE_BY=user is in its environment).
+// within a minute. The actions run through Act (baton, or the bash task for --key), as the user (TASK_STAGE_BY=user is in its environment).
 // Ported from cycle_key (dotfiles task/cycle.sh).
 type Keys struct {
 	ID   string

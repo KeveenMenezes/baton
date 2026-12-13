@@ -26,9 +26,17 @@ type goActions struct {
 	self string // this binary ("": the bash task for everything)
 }
 
+// cycleCmds are the cycle's commands baton runs since Phase 2: a screen's key runs them here too, and their effects
+// on screen, unless TASK_BATON_EFFECTS=bash hands the effects to the bash (only its baton_cmd reads them back).
+// cycle stays with the bash: its --key and --tick are the bash's.
+var cycleCmds = map[string]bool{"stage": true, "ready": true, "approve": true, "accept": true, "review-finding": true}
+
 func (a goActions) to(args []string) bashtask.Task {
 	t := a.bash
-	if a.self != "" && len(args) > 0 && ported[args[0]] && host.Getenv("TASK_BATON") != "0" {
+	if a.self == "" || len(args) == 0 || host.Getenv("TASK_BATON") == "0" {
+		return t
+	}
+	if ported[args[0]] || cycleCmds[args[0]] && host.Getenv("TASK_BATON_EFFECTS") != "bash" {
 		t.Bin = a.self
 	}
 	return t

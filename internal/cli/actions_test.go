@@ -26,10 +26,14 @@ func TestGoActions(t *testing.T) {
 	t.Cleanup(func() { host = saved })
 	host.Getenv = func(k string) string { return vars[k] }
 	ctx := context.Background()
-	for args, want := range map[string]string{"park t1": "baton park t1", "autopark --dry-run": "baton autopark --dry-run", "relink a b": "baton relink a b", "issue-new --azure": "baton issue-new --azure", "not-ported x": "task not-ported x"} {
+	for args, want := range map[string]string{"park t1": "baton park t1", "autopark --dry-run": "baton autopark --dry-run", "relink a b": "baton relink a b", "issue-new --azure": "baton issue-new --azure", "approve t1": "baton approve t1", "stage t1 ship --yes": "baton stage t1 ship --yes", "cycle t1 --key s": "task cycle t1 --key s", "not-ported x": "task not-ported x"} {
 		if out, err := a.Run(ctx, strings.Fields(args)...); err != nil || strings.TrimSpace(out) != want {
 			t.Errorf("%s = %q %v", args, out, err)
 		}
+	}
+	vars["TASK_BATON_EFFECTS"] = "bash" // the cycle's effects back to the bash: only its baton_cmd reads them
+	if out, _ := a.Run(ctx, "approve", "t1"); strings.TrimSpace(out) != "task approve t1" {
+		t.Errorf("TASK_BATON_EFFECTS=bash: %q", out)
 	}
 	vars["TASK_BATON"] = "0"
 	if out, _ := a.Run(ctx, "park", "t1"); strings.TrimSpace(out) != "task park t1" {

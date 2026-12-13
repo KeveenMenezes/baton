@@ -209,7 +209,7 @@ func (e *env) hubPreview(kind, key string, cols int) string {
 }
 
 // runHub is `hub` / `pick`. Ported from cmd_hub (task/hub.sh); --act and --toggle stay in the bash task (the
-// actions run there until Phase 5a).
+// bash entry points, until Phase 5c).
 func runHub(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {

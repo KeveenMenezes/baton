@@ -38,8 +38,9 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
    - 5b, done: the screens in Bubble Tea (`internal/tui`, ADR 0010): `baton board` (`--once`/`--json` byte for byte
      the bash's), the cycle panel `baton cycle <id> --watch` and `--history [--json]` (loop.py), `baton map <id>
      render --watch`, `baton hub|pick` (the popup and the epic's hub pane) and `baton visual trail` (the herdr tab
-     bar). Their actions (open, park, close, stage, agent, new, epic, move, relink…) still run the bash `task`
-     through `TASK_BIN` until 5a ports each one; the bash hands each screen to baton (`TASK_BATON=0` keeps its own).
+     bar). Their actions (open, park, close, stage, agent, new, epic, move, relink…) run baton itself since 5a
+     (ADR 0011; the few left, `cycle --key/--tick`, go to the bash `task` through `TASK_BIN`); the bash hands each
+     screen to baton (`TASK_BATON=0` keeps its own, and every action in the bash).
      Left for 5c: `visual sync` (it renames workspaces and moves them between groups: the mux port needs both),
      `board --restart` and the hub's `--lines/--act/--preview` entry points the bash still serves.
    - 5a, done: the life cycle in Go (ADR 0011). The mux port gains workspaces, groups, renames, closes and pane
