@@ -197,9 +197,21 @@ func (e *env) newTask(ctx context.Context, o newOpts) (store.Ref, error) {
 			return store.Ref{}, fmt.Errorf("no epic with ref %s (%s epic list)", o.Epic[3:], e.Prog)
 		}
 	case o.Epic != "":
+		// the epic of the space asked for (--personal/--work), else of the folder's space, else of any: two spaces
+		// may share an epic's id (each has its 0-loose)
+		if o.Space != "" {
+			if i = e.spaceIndex(o.Space); i < 0 {
+				return store.Ref{}, fmt.Errorf("no %s space (config.toml [[space]])", o.Space)
+			}
+		}
 		var ok bool
-		if i, epic, ok = e.st.Epic(o.Epic); !ok {
-			return store.Ref{}, fmt.Errorf("epic not found: %s (%s epic list)", o.Epic, e.Prog)
+		if epic, ok = e.st.EpicIn(i, o.Epic); !ok && o.Space != "" {
+			return store.Ref{}, fmt.Errorf("epic %s is not in the %s space (%s epic list)", o.Epic, o.Space, e.Prog)
+		}
+		if !ok {
+			if i, epic, ok = e.st.Epic(o.Epic); !ok {
+				return store.Ref{}, fmt.Errorf("epic not found: %s (%s epic list)", o.Epic, e.Prog)
+			}
 		}
 	case o.Space != "":
 		if i = e.spaceIndex(o.Space); i < 0 {

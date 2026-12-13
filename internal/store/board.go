@@ -116,6 +116,15 @@ func (s *Store) AcceptCount(dir string) string {
 	return strconv.Itoa(n) + "/" + strconv.Itoa(len(acc))
 }
 
+// EpicIn is Epic within the space i alone: two spaces may share an epic's id (each has its 0-loose).
+func (s *Store) EpicIn(i int, want string) (string, bool) {
+	if i < 0 || i >= len(s.Roots) {
+		return "", false
+	}
+	_, id, ok := (&Store{Roots: s.Roots[i : i+1], Vaults: []string{s.Vault(i)}}).Epic(want)
+	return id, ok
+}
+
 // Epic finds an epic by its id or its upstream ref (the epic note's front matter ref): the root index and the id.
 // Ported from require_epic (dotfiles task/epic.sh).
 func (s *Store) Epic(want string) (int, string, bool) {

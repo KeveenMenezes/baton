@@ -485,3 +485,48 @@ func TestNewUsesEmbeddedTemplates(t *testing.T) {
 		t.Errorf("doctor hooks after new: %d %s %s", code, out, errw)
 	}
 }
+
+// Two spaces share the 0-loose epic: --personal --epic 0-loose makes the task in the personal space (it took the
+// work one's, the first space with that id), and an epic outside the space asked for is refused.
+func TestNewEpicOfTheSpaceAsked(t *testing.T) {
+	w := newLifeWorld(t, map[string]string{"TASK_TRACKER": "0", "BATON_SPACES": "work:personal"})
+	root2 := t.TempDir()
+	get := host.Getenv
+	host.Getenv = func(k string) string {
+		switch k {
+		case "BATON_ROOTS":
+			return w.root + ":" + root2
+		case "BATON_REPOS":
+			return w.repos + ":" + w.repos
+		}
+		return get(k)
+	}
+	ok := must(t)
+	for _, r := range []string{w.root, root2} {
+		if err := os.MkdirAll(filepath.Join(r, "_epics", "0-loose"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(r, "_epics", "0-loose", "EPIC.md"), []byte("# 0-loose\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ok(w.run("new", "-", "mine", "--repo", "api", "--personal", "--epic", "0-loose", "--no-open"))
+	if !store.Exists(filepath.Join(root2, "mine", "TASK.md")) || store.Exists(filepath.Join(w.root, "mine")) {
+		t.Errorf("the task is not in the personal space: %v", store.Repos(filepath.Join(w.root, "mine")))
+	}
+	// with no space asked, the folder's space (the fixture's cwd is in the work root)
+	ok(w.run("new", "-", "here", "--repo", "api", "--epic", "0-loose", "--no-open"))
+	if !store.Exists(filepath.Join(w.root, "here", "TASK.md")) {
+		t.Error("the task is not in the folder's space")
+	}
+	if err := os.MkdirAll(filepath.Join(root2, "_epics", "solo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root2, "_epics", "solo", "EPIC.md"), []byte("# solo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errw := w.run("new", "-", "nope", "--repo", "api", "--work", "--epic", "solo", "--no-open"); code == 0 ||
+		!strings.Contains(errw, "epic solo is not in the work space") {
+		t.Errorf("--work with a personal epic: %d %s", code, errw)
+	}
+}
