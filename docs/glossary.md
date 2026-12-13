@@ -13,3 +13,6 @@
 - **Finding** — a review result, *blocking* or *minor*; an open blocking finding sends the task back to build.
 - **Change map** — a graph of the systems a change touches, for changes across three or more.
 - **Space** — a set of roots, tracker and accounts (e.g. work, personal).
+- **Effect** — what a cycle move asks of the multiplexer (relabel, open or park a role, brief, notify, close);
+  `cycle` returns it, the bash `task` runs it (ADR 0004).
+- **Strangler** — the bash `task` hands one command at a time to baton; `TASK_BATON=0` takes it back.

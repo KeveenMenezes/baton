@@ -6,7 +6,9 @@ and you decide at two gates only (the plan and the ship). The mechanical work (l
 follow-ups, "an agent is waiting on you" notifications) is baton's, so agents spend their calls on judgment.
 
 > Status: early. The design comes from a bash tool used daily; it is being ported here command by command
-> ([roadmap](docs/roadmap.md)). Only `baton step` and `baton version` exist today.
+> ([roadmap](docs/roadmap.md)). Today baton holds the task data and the cycle (`log`, `lint`, `rotate`, `next`,
+> `summary`, `accept`, `finding`, `stage`, `ready`, `approve`, `map`) on the bash tool's folder layout, and the
+> bash tool calls it for those commands.
 
 ## Ideas
 - **Notes are the memory.** Each task is a Markdown note (an Obsidian vault works) that survives context
@@ -14,10 +16,13 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
 - **Gates, not babysitting.** You approve the plan and the ship; everything between runs on its own.
 - **Any terminal.** herdr, tmux, or none (baton prints the command). Claude Code first; other runtimes are adapters.
 
-## Build
+## Install
 ```sh
-make build && ./bin/baton help
+go install github.com/KeveenMenezes/baton/cmd/baton@latest   # or: make build && ./bin/baton help
 ```
+baton finds the notes through `BATON_ROOTS` (colon-separated folders holding `<id>/TASK.md` and
+`_epics/<id>/EPIC.md`); the bash `task` sets it. The other variables are in
+[docs/architecture.md](docs/architecture.md#the-seam-with-the-bash-task-fase-2).
 
 ## Contributing (people and agents)
 Start with [AGENTS.md](AGENTS.md), then [docs/architecture.md](docs/architecture.md). `make check` must be green.

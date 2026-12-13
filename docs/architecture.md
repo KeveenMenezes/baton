@@ -32,7 +32,21 @@ flowchart LR
 The table is enforced by `internal/archtest`.
 
 ## Data on disk
-Notes and code live apart (ADR 0002):
+**Today** (Fase 2) baton reads and writes the layout of the bash `task`, under the roots in `BATON_ROOTS`
+(colon-separated; else every space's root):
+```
+<root>/<id>/TASK.md                the task's note: Context, Plan, Decisions, Next step, Log
+<root>/<id>/LOG.md                 older Log entries (memory.Rotate moves them)
+<root>/<id>/.task/state.json       stage, rounds, stage_log, ready proposal, plan approval, check decision
+<root>/<id>/.task/acceptance.json  acceptance criteria (only the tester flips them)
+<root>/<id>/.task/review.json      review findings
+<root>/<id>/.task/map.json         the change map
+<root>/_epics/<id>/EPIC.md         the epic: goal, shared decisions (+ its LOG.md)
+```
+A task is named by its id, `.` (the current folder) or a folder. While the bash still writes these files the store
+takes the bash's locks and formats and keeps unknown keys (ADR 0004).
+
+**Next** (Fase 3) notes and code live apart (ADR 0002):
 ```
 <notes>/tasks/<id>/<id>.md         the task's note: front matter (stage, epic: "[[<epic>]]", ticket, repos…) + memory
 <notes>/tasks/<id>/<id>.log.md     older Log entries
@@ -49,3 +63,19 @@ post-tool) call back into baton to inject context and record milestones, so agen
 ## Background work
 `baton watch` (a launchd/systemd user service) syncs epics, parks idle tasks, refreshes PRs and notifies when an
 agent is blocked; nothing depends on a panel being open.
+
+## The seam with the bash `task` (Fase 2)
+The bash `task` calls baton for its data and cycle commands (`task/baton.sh` in the dotfiles; `TASK_BATON=0`
+turns it off). A cycle move returns effects that need the multiplexer (relabel a workspace, open or park a role
+agent, brief, notify, close); baton appends them to the `BATON_EFFECTS` file, `["<id>","<kind>",args…]` a line, and
+the bash runs them after baton exits (ADR 0004). `internal/cli/host.go` holds what a command takes from the process
+(environment, working folder, clock, the yes/no prompt), so the commands are tested without one.
+
+| Variable | Meaning |
+|---|---|
+| `BATON_ROOTS` | notes roots, colon-separated |
+| `BATON_EFFECTS` | file the effects are appended to (none: dropped) |
+| `BATON_PROG` | the program name in messages (`task` when the bash calls) |
+| `BATON_LOG_KEEP` / `TASK_LOG_KEEP` | Log entries a note keeps (default 8) |
+| `TASK_MD_MAX_KB` / `EPIC_MD_MAX_KB` | note size limits for `lint` (12 / 10) |
+| `TASK_STAGE_BY` | who a stage move is recorded as (default `user`) |
