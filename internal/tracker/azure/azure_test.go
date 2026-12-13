@@ -38,6 +38,9 @@ func (b *board) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = io.WriteString(w, `{"id":120,"fields":{"System.State":"New"}}`)
+	case strings.HasSuffix(p, "/_apis/wit/workitems/122"):
+		_, _ = io.WriteString(w, `{"id":122,"fields":{"System.WorkItemType":"User Story","System.Title":"Fix it","System.State":"Active"},`+
+			`"relations":[{"rel":"ArtifactLink","url":"vstfs:///x"},{"rel":"System.LinkTypes.Hierarchy-Reverse","url":"https://x/_apis/wit/workItems/90"}]}`)
 	case strings.HasSuffix(p, "/_apis/wit/workitems/121"):
 		_, _ = io.WriteString(w, `{"id":121,"fields":{"System.State":"Active","System.AssignedTo":{"uniqueName":"bob@example.com"}}}`)
 	case strings.HasSuffix(p, "/_apis/wit/workitems/404"):

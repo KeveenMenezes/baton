@@ -36,3 +36,17 @@ type Issues interface {
 	// PRState is the state of the PR of the branch checked out in worktree (MERGED, OPEN, CLOSED; "" when none).
 	PRState(ctx context.Context, worktree string) string
 }
+
+// WorkItem is an Azure Boards work item as task new and epic sync walk it up to its epic.
+type WorkItem struct {
+	ID     string
+	Type   string // Epic, Feature, User Story…
+	Title  string
+	State  string
+	Parent string // the parent's id ("" when none)
+}
+
+// Boards reads a work item with its parent (Azure Boards).
+type Boards interface {
+	WorkItem(ctx context.Context, id string) (WorkItem, error)
+}

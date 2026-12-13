@@ -21,8 +21,9 @@ type Tracker struct {
 	States  map[string]string
 	Subs    map[string][]tracker.Sub
 	Next    int
-	Created []string // "repo title"
-	Linked  []string // "parent child"
+	Work    map[string]tracker.WorkItem // Azure work items by id (WorkItem)
+	Created []string                    // "repo title"
+	Linked  []string                    // "parent child"
 	mu      sync.Mutex
 	Calls   []string // "item REF", "start REF", "pr WT", in order
 }
@@ -30,6 +31,17 @@ type Tracker struct {
 var _ tracker.Tracker = (*Tracker)(nil)
 var _ tracker.PRs = (*Tracker)(nil)
 var _ tracker.Issues = (*Tracker)(nil)
+var _ tracker.Boards = (*Tracker)(nil)
+
+// WorkItem implements tracker.Boards.
+func (f *Tracker) WorkItem(_ context.Context, id string) (tracker.WorkItem, error) {
+	f.call("work-item " + id)
+	if w, ok := f.Work[id]; ok {
+		w.ID = id
+		return w, nil
+	}
+	return tracker.WorkItem{}, fmt.Errorf("work item %s not readable in Azure", id)
+}
 
 func (f *Tracker) call(s string) {
 	f.mu.Lock()
