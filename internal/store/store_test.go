@@ -228,7 +228,8 @@ func TestResolve(t *testing.T) {
 	if _, err := s.Task("nope", root); err == nil || err.Error() != "task not found: nope (task list --all)" {
 		t.Errorf("unknown: %v", err)
 	}
-	for where, want := range map[string]string{"8880-x": dir + "/TASK.md", "e1": epic + "/EPIC.md", "repo/sub": dir + "/TASK.md"} {
+	for where, want := range map[string]string{"8880-x": dir + "/TASK.md", "e1": epic + "/EPIC.md", "repo/sub": dir + "/TASK.md",
+		dir + "/TASK.md": dir + "/TASK.md"} {
 		if got, err := s.Note(where, dir); err != nil || got != want {
 			t.Errorf("Note(%s) = %s %v", where, got, err)
 		}
@@ -336,5 +337,40 @@ func TestHeadSHA(t *testing.T) {
 	}
 	if got := HeadSHA(wt); got != want {
 		t.Errorf("linked worktree: %s", got)
+	}
+}
+
+func TestOutputs(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	if got, err := s.StateJSON(dir, "t1"); err != nil || got != `{"id":"t1","stage":null,"stage_log":[],"ready":null,"rounds":0}` {
+		t.Errorf("fresh state: %s %v", got, err)
+	}
+	_ = os.MkdirAll(filepath.Join(dir, ".task"), 0o755)
+	old := `{"stage": "review", "x": [1, {"a": "b c"}], "stage_log": [{"stage": "dev", "from": null}], "ready": {"next": "pr", "from": "test"}}`
+	_ = os.WriteFile(Path(dir, StateFile), []byte(old), 0o644)
+	want := `{"id":"t1","stage":"check","x":[1,{"a":"b c"}],"stage_log":[{"stage":"build","from":null}],"ready":{"next":"ship","from":"check"}}`
+	if got, err := s.StateJSON(dir, "t1"); err != nil || got != want {
+		t.Errorf("older names, unknown keys and nulls:\n got %s\nwant %s (%v)", got, want, err)
+	}
+
+	if b, err := Raw(dir, ReviewFile, "[]"); err != nil || string(b) != "[]\n" {
+		t.Errorf("Raw without the file: %q %v", b, err)
+	}
+	if err := EnsureList(dir, ReviewFile); err != nil || mustRead(t, Path(dir, ReviewFile)) != "[]\n" {
+		t.Errorf("EnsureList: %v", err)
+	}
+	_ = os.WriteFile(Path(dir, ReviewFile), []byte(`[{"id": "f1"}]`), 0o644)
+	if err := EnsureList(dir, ReviewFile); err != nil || mustRead(t, Path(dir, ReviewFile)) != `[{"id": "f1"}]` {
+		t.Errorf("EnsureList leaves a list alone: %v", err)
+	}
+
+	effs := filepath.Join(dir, "effects")
+	if err := AppendEffects("", []cycle.Effect{{"relabel"}}); err != nil {
+		t.Errorf("no effects file: nothing to do: %v", err)
+	}
+	_ = AppendEffects(effs, []cycle.Effect{{"relabel"}, {"say-implementer", "it's \"done\""}})
+	_ = AppendEffects(effs, []cycle.Effect{{"exit", "done", "0"}})
+	if got := mustRead(t, effs); got != "[\"relabel\"]\n[\"say-implementer\",\"it's \\\"done\\\"\"]\n[\"exit\",\"done\",\"0\"]\n" {
+		t.Errorf("effects, one jq -c line each:\n%s", got)
 	}
 }

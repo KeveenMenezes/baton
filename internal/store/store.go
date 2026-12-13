@@ -55,6 +55,9 @@ func (s *Store) Note(where, cwd string) (string, error) {
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(cwd, p)
 	}
+	if n := filepath.Base(p); (n == "TASK.md" || n == "EPIC.md") && isFile(p) {
+		return p, nil // a note named directly (the hooks pass one)
+	}
 	if fi, err := os.Stat(p); err == nil && fi.IsDir() {
 		for d := abs(p); d != "/" && d != "."; d = filepath.Dir(d) {
 			for _, n := range []string{"TASK.md", "EPIC.md"} {
