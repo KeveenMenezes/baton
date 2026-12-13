@@ -45,14 +45,13 @@ func TestEmbedded(t *testing.T) {
 	}
 }
 
-// The settings template works with and without baton (until the bash task is retired): every hook line runs
-// baton's hook when baton is in PATH, else the bash one; the deny rules for task close and baton close stay.
+// The settings template: every hook line runs baton's hook; the deny rules for task close and baton close stay.
 func TestSettingsTemplate(t *testing.T) {
 	txt, _, err := Set{}.Template("settings.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := Render(txt, map[string]string{"HOOK": "/d/s.sh", "STOP_HOOK": "/d/stop.sh", "POST_HOOK": "/d/post.sh", "STATE_HOOK": "/d/st.sh"})
+	out := Render(txt, nil)
 	var v struct {
 		Permissions struct{ Deny []string }
 		Hooks       map[string][]struct {
@@ -66,7 +65,7 @@ func TestSettingsTemplate(t *testing.T) {
 	// only the user closes a task (the ! of its agent, which no rule sees): an agent's close is denied however it
 	// names the binary — task or baton, an absolute path, env/bash -c or variables in front (review f1)
 	for _, c := range []string{"task close .", "baton close .", "task close 120-x --yes", "/Users/me/.local/bin/baton close .",
-		"~/dotfiles/bin/task close .", "TASK_BATON=0 task close .", "env TASK_BATON_BIN=/x/baton baton close .",
+		"~/dotfiles/bin/task close .", "TASK_BATON=0 task close .", "env BATON_BIN=/x/baton baton close .",
 		"bash -c 'baton close .'", "cd /x && baton close ."} {
 		if !denied(v.Permissions.Deny, c) {
 			t.Errorf("not denied: %q (deny %v)", c, v.Permissions.Deny)
@@ -77,15 +76,12 @@ func TestSettingsTemplate(t *testing.T) {
 			t.Errorf("denied: %q", c)
 		}
 	}
-	line := func(hook, script string) string {
-		return "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook " +
-			hook + " || exec bash \"$0\"' '" + script + "'"
-	}
+	line := func(hook string) string { return `"${BATON_BIN:-baton}" hook ` + hook }
 	want := map[string]string{
-		"session-start": line("session-start", "/d/s.sh"),
-		"stop":          line("stop", "/d/stop.sh"),
-		"post-tool":     line("post-tool", "/d/post.sh"),
-		"agent-state":   line("agent-state", "/d/st.sh"),
+		"session-start": line("session-start"),
+		"stop":          line("stop"),
+		"post-tool":     line("post-tool"),
+		"agent-state":   line("agent-state"),
 	}
 	seen := map[string]bool{}
 	for ev, groups := range v.Hooks {
@@ -128,9 +124,9 @@ func denied(rules []string, cmd string) bool {
 	return false
 }
 
-// The hook lines run baton's hook, or the bash script when baton is missing, TASK_BATON=0 or TASK_BATON_BIN names
-// another binary (review f6): as the bash hooks, which honoured both.
-func TestSettingsHookFallback(t *testing.T) {
+// The hook lines run baton's hook, or the binary BATON_BIN names (the tests, a build of one's own): the bash
+// hooks they fell back to are gone since Phase 5c.
+func TestSettingsHookBinary(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("no sh")
@@ -140,7 +136,6 @@ func TestSettingsHookFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := t.TempDir()
-	write(t, filepath.Join(d, "s.sh"), "echo bash-hook\n")
 	bin := filepath.Join(d, "bin")
 	for _, n := range []string{"baton", "other"} {
 		write(t, filepath.Join(bin, n), "#!/bin/sh\necho "+n+" \"$@\"\n")
@@ -148,28 +143,21 @@ func TestSettingsHookFallback(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out := Render(txt, map[string]string{"HOOK": filepath.Join(d, "s.sh")})
 	var v struct {
 		Hooks map[string][]struct{ Hooks []struct{ Command string } }
 	}
-	if err := json.Unmarshal([]byte(out), &v); err != nil {
+	if err := json.Unmarshal([]byte(Render(txt, nil)), &v); err != nil {
 		t.Fatal(err)
 	}
 	cmd := v.Hooks["SessionStart"][0].Hooks[0].Command
-	for _, c := range []struct{ path, baton, bin, want string }{
-		{bin, "", "", "baton hook session-start"},
-		{bin, "0", "", "bash-hook"},
-		{bin, "", filepath.Join(bin, "other"), "other hook session-start"},
-		{bin, "", "/no/such/baton", "bash-hook"},
-		{"/usr/bin:/bin", "", "", "bash-hook"},
+	for _, c := range []struct{ bin, want string }{
+		{"", "baton hook session-start"},
+		{filepath.Join(bin, "other"), "other hook session-start"},
 	} {
 		x := exec.Command(sh, "-c", cmd)
-		x.Env = []string{"PATH=" + c.path + ":/usr/bin:/bin", "TASK_BATON=" + c.baton}
-		if c.path != bin {
-			x.Env[0] = "PATH=" + c.path
-		}
+		x.Env = []string{"PATH=" + bin + ":/usr/bin:/bin"}
 		if c.bin != "" {
-			x.Env = append(x.Env, "TASK_BATON_BIN="+c.bin)
+			x.Env = append(x.Env, "BATON_BIN="+c.bin)
 		}
 		got, err := x.Output()
 		if err != nil || strings.TrimSpace(string(got)) != c.want {
