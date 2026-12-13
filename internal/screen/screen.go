@@ -222,24 +222,35 @@ func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) err
 	}
 	if nr == model.RoleReviewer && prev != model.StageCheck {
 		if old := t.Notes.Field("session_reviewer"); old != "" {
-			if !s.freshReviewer(ctx, t, place, old) {
+			closed, ok := s.freshReviewer(ctx, t, place, old)
+			if !ok {
 				t.Notes.Log(fmt.Sprintf("check: the previous reviewer is still busy; the fresh review waits (task stage %s check again when it is idle)", t.ID))
 				return nil
 			}
-			prevs := t.Notes.Field("previous_reviewer")
-			if prevs != "" {
-				prevs = "," + prevs
-			}
-			_ = t.Notes.SetField("previous_reviewer", old+prevs)
+			_ = t.Notes.SetField("previous_reviewer", previousReviewers(t.Notes.Field("previous_reviewer"), old, closed))
 			_ = t.Notes.DelField("session_reviewer")
 		}
 	}
 	return s.briefAt(ctx, t, place, nr, string(next))
 }
 
+// previousReviewers puts the sessions that made way in front of previous_reviewer: old (session_reviewer), then the
+// cleared reviewer's own session when it differs (task stats attributes both to the reviewer).
+func previousReviewers(prevs, old, closed string) string {
+	v := old
+	if closed != "" && closed != old {
+		v += "," + closed
+	}
+	if prevs != "" {
+		v += "," + prevs
+	}
+	return v
+}
+
 // freshReviewer makes way for a fresh reviewer in the review tab: a new pane opens under the old one, then the old
-// one closes; a working or blocked reviewer is left alone (false). Ported from cycle_fresh_reviewer (task/cycle.sh).
-func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, old string) bool {
+// one closes; a working or blocked reviewer is left alone (false). It returns the session of the agent that made way
+// ("" when none ran): after a /clear it is not old. Ported from cycle_fresh_reviewer (task/cycle.sh).
+func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, old string) (string, bool) {
 	a, ok := s.agentOf(ctx, old)
 	if !ok { // after a /clear the old reviewer runs a new session under the same name: it makes way too
 		if b, found, err := s.Mux.Agent(ctx, s.name(t, model.RoleReviewer)); err == nil && found {
@@ -247,16 +258,16 @@ func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, ol
 		}
 	}
 	if !ok {
-		return true
+		return "", true
 	}
 	if st := s.paneStatus(ctx, a.PaneID); mux.Busy(st) {
 		s.Warn(fmt.Sprintf("the reviewer of %s is %s: the fresh review waits", t.ID, st))
-		return false
+		return "", false
 	}
 	rt, err := s.roleTab(ctx, t, place, model.RoleReviewer)
 	if err != nil {
 		_ = s.Mux.ClosePane(ctx, a.PaneID)
-		return true
+		return a.Session, true
 	}
 	p, _ := s.Mux.Pane(ctx, a.PaneID)
 	if p.TabID == rt {
@@ -265,10 +276,10 @@ func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, ol
 		if err == nil {
 			_ = s.Mux.RenamePane(ctx, np, string(model.RoleReviewer))
 		}
-		return true
+		return a.Session, true
 	}
 	_ = s.Mux.ClosePane(ctx, a.PaneID) // an older split elsewhere: the review tab takes over
-	return true
+	return a.Session, true
 }
 
 // brief starts (or finds) the role and sends it its briefing. Ported from cycle_brief_role (dotfiles task/cycle.sh).

@@ -290,7 +290,8 @@ func TestRolesFreshReviewerAfterClear(t *testing.T) {
 		!strings.HasSuffix(m.Calls[3], "--session-id uuid-1") {
 		t.Errorf("the cleared reviewer makes way for a fresh one\n%s", strings.Join(m.Calls, "\n"))
 	}
-	if n.fields["previous_reviewer"] != "rev-1" || n.fields["session_reviewer"] != "uuid-1" {
+	// both sessions made way: the one the notes knew and the cleared reviewer's own (task stats attributes it)
+	if n.fields["previous_reviewer"] != "rev-1,rev-cleared" || n.fields["session_reviewer"] != "uuid-1" {
 		t.Errorf("fields %v", n.fields)
 	}
 	// busy after a /clear: it waits, as with its own session
@@ -353,5 +354,19 @@ func TestFocusWhenTheUserMoved(t *testing.T) {
 	s.Run(context.Background(), Task{ID: id, Notes: n}, []cycle.Effect{eff("roles", "build", "check")})
 	if !m.Has("focus w2 ") {
 		t.Errorf("no focus: %v", m.Calls)
+	}
+}
+
+func TestPreviousReviewers(t *testing.T) {
+	for _, c := range []struct{ prevs, old, closed, want string }{
+		{"", "rev-1", "", "rev-1"},      // no agent ran
+		{"", "rev-1", "rev-1", "rev-1"}, // its own session made way
+		{"rev-0", "rev-1", "rev-1", "rev-1,rev-0"},
+		{"", "rev-1", "rev-cleared", "rev-1,rev-cleared"}, // after a /clear
+		{"rev-0", "rev-1", "rev-cleared", "rev-1,rev-cleared,rev-0"},
+	} {
+		if got := previousReviewers(c.prevs, c.old, c.closed); got != c.want {
+			t.Errorf("previousReviewers(%q, %q, %q) = %q, want %q", c.prevs, c.old, c.closed, got, c.want)
+		}
 	}
 }

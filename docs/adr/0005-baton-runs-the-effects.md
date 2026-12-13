@@ -12,8 +12,8 @@ workspace, panes, WIP), closing and parking it, the preflight and the map pane a
 
 ## Decision
 - **`internal/screen` runs the effects** that find the task already on screen: `relabel`, `notify-ready`,
-  `say-implementer`, `park-role`, `brief` and `roles` (the previous role parked, a fresh reviewer every check,
-  sessions resumed from `session_<role>`, the briefing text of `cycle_briefing`). Only the task's own workspace
+  `say-implementer`, `park-role`, `brief` and `roles` (the previous role parked, a fresh reviewer every check — every
+  session that made way, a reviewer's cleared with /clear too, goes to `previous_reviewer` — sessions resumed from `session_<role>`, the briefing text of `cycle_briefing`). Only the task's own workspace
   counts.
 - **What it does not run goes back, in order.** `exit` (done, discarded, paused), `start-tester`, `map-pane`, an
   unknown kind, and `brief`/`roles` when the task is not on screen are written to `BATON_EFFECTS` as before; once one
