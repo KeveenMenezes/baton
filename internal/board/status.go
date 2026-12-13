@@ -249,7 +249,7 @@ func (r StatusRow) Lines() []string {
 	if r.Next != "" {
 		out = append(out, "     next: "+cut(r.Next, 140))
 	} else {
-		out = append(out, "     "+cY+"next: (empty — TASK.md has no Next step)"+cR)
+		out = append(out, "     "+cY+"next: (empty — the note has no Next step)"+cR)
 	}
 	for _, p := range r.PRs {
 		out = append(out, "     pr: "+p)

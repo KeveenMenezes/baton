@@ -260,7 +260,7 @@ func TestAutopark(t *testing.T) {
 	if n != 0 || !reflect.DeepEqual(lines, []string{"would park 1-a (idle 9h)", "would park 2-b (done upstream)"}) {
 		t.Errorf("dry run = %q %d", lines, n)
 	}
-	if !reflect.DeepEqual(warns, []string{"3-c: idle 9h but TASK.md has no Next step; not parked"}) {
+	if !reflect.DeepEqual(warns, []string{"3-c: idle 9h but its note has no Next step; not parked"}) {
 		t.Errorf("warns %q", warns)
 	}
 	if !strings.HasPrefix(infos[0], "4-d kept (idle 30h): pane w4:p1") {

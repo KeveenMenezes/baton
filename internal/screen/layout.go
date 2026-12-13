@@ -580,7 +580,7 @@ func (s *Service) Park(ctx context.Context, t Task, reason string, force bool) e
 		return Refused{fmt.Sprintf("%s not parked: %s (%s park --force closes them)", t.ID, strings.Join(procs, ";"), s.prog())}
 	}
 	if s.Desk != nil && s.Desk.Card(t).Next == "" {
-		s.Warn(t.ID + " has no Next step in TASK.md; write one so the next session knows where to start")
+		s.Warn(t.ID + " has no Next step in its note; write one so the next session knows where to start")
 	}
 	closed := false
 	for _, p := range places(snap, t) {
@@ -632,7 +632,7 @@ func (s *Service) Autopark(ctx context.Context, e Epic, dry bool) ([]string, int
 				continue
 			}
 			if c.Next == "" {
-				s.Warn(fmt.Sprintf("%s: idle %s but TASK.md has no Next step; not parked", c.ID, Dur(c.Idle)))
+				s.Warn(fmt.Sprintf("%s: idle %s but its note has no Next step; not parked", c.ID, Dur(c.Idle)))
 				continue
 			}
 			reason = "idle " + Dur(c.Idle)

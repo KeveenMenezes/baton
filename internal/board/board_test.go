@@ -187,7 +187,7 @@ func TestStatusRows(t *testing.T) {
 	if l[2] != "     next: fix it" {
 		t.Errorf("line 2 %q", l[2])
 	}
-	if e := c.Lines(); e[0] != "  "+cC+"●"+cR+" task-v2-core  "+cD+"cycle not set"+cR+" "+cD+"impl:idle"+cR || e[2] != "     "+cY+"next: (empty — TASK.md has no Next step)"+cR {
+	if e := c.Lines(); e[0] != "  "+cC+"●"+cR+" task-v2-core  "+cD+"cycle not set"+cR+" "+cD+"impl:idle"+cR || e[2] != "     "+cY+"next: (empty — the note has no Next step)"+cR {
 		t.Errorf("core lines %q", e)
 	}
 }
