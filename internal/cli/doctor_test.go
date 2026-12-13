@@ -102,3 +102,34 @@ func TestDoctorMigrate(t *testing.T) {
 		t.Errorf("summary from the code folder: %q", out)
 	}
 }
+
+// doctor vault writes bases/tasks.base (a dry run first, then nothing to do); doctor migrate --apply writes it too.
+func TestDoctorVault(t *testing.T) {
+	_, vault, _, run := vaultFixture(t)
+	ok := must(t)
+	base := filepath.Join(vault, "bases", "tasks.base")
+	if out := ok(run("doctor", "vault")); !strings.Contains(out, "vault: write ") {
+		t.Errorf("dry run:\n%s", out)
+	}
+	if _, err := os.Stat(base); err == nil {
+		t.Fatal("the dry run wrote")
+	}
+	ok(run("doctor", "vault", "--apply"))
+	if b, err := os.ReadFile(base); err != nil || !strings.Contains(string(b), "name: Open by stage") {
+		t.Fatalf("tasks.base: %v\n%s", err, b)
+	}
+	if out := ok(run("doctor", "vault", "--apply")); !strings.Contains(out, "is up to date") {
+		t.Errorf("again:\n%s", out)
+	}
+	if code, _, _ := run("doctor", "vault", "--all"); code == 0 {
+		t.Error("vault takes only --apply")
+	}
+	_ = os.Remove(base)
+	ok(run("doctor", "migrate", "--all", "--apply"))
+	if _, err := os.Stat(base); err != nil {
+		t.Error("migrate --apply writes the vault's base")
+	}
+	if out := ok(run("help")); !strings.Contains(out, "doctor vault") {
+		t.Errorf("help:\n%s", out)
+	}
+}

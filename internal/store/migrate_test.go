@@ -63,7 +63,7 @@ func TestMigrateTask(t *testing.T) {
 	for _, mv := range m.Moves {
 		whats = append(whats, mv.What)
 	}
-	if strings.Join(whats, " ") != "log state analises note claude" {
+	if strings.Join(whats, " ") != "log state analises note claude fields" {
 		t.Errorf("steps: %v", whats)
 	}
 	if !exists(filepath.Join(dir, "TASK.md")) || exists(filepath.Join(vault, "tasks")) {
@@ -89,7 +89,8 @@ func TestMigrateTask(t *testing.T) {
 		}
 	}
 	n, _ := ReadNote(filepath.Join(nd, "t1.md"))
-	if !strings.Contains(n, "epic: \"[[e1]]\"\n") || !strings.Contains(n, "Older entries: [[t1.log]] (") {
+	if !strings.Contains(n, "epic: \"[[e1]]\"\n") || !strings.Contains(n, "Older entries: [[t1.log]] (") ||
+		!strings.Contains(n, "stage: \"\"\nrepos: [repo]\n---\n") {
 		t.Errorf("note:\n%s", n)
 	}
 	c, _ := ReadNote(filepath.Join(dir, "CLAUDE.md"))
@@ -108,8 +109,70 @@ func TestMigrateTask(t *testing.T) {
 	if m, err := s.PlanTask("t1"); err != nil || !m.Done || len(m.Moves) != 0 {
 		t.Errorf("idempotent: %+v %v", m, err)
 	}
-	if tasks, _ := s.Pending(); len(tasks) != 0 {
-		t.Errorf("pending: %v", tasks)
+	if tasks, _ := s.Pending(); len(tasks) != 1 || tasks[0] != "t1" {
+		t.Errorf("pending: %v (the vault's own task, done)", tasks)
+	}
+}
+
+// A note already in the vault, in the older format (ADR 0008): status: becomes stage: (from state.json, which
+// drops its copy), repos: is written, an epic's Tasks block becomes the Bases view; then nothing is left to do.
+func TestMigrateConvert(t *testing.T) {
+	root, vault := t.TempDir(), t.TempDir()
+	s := New([]string{root}, vault)
+	put(t, filepath.Join(root, "t1", "api", ".git"), "gitdir: x\n")
+	put(t, VaultTask(vault, "t1"), "---\ntitle: \"t\"\nstatus: active\nepic: \"[[e1]]\"\n---\n# t1\n")
+	nd := filepath.Join(vault, "tasks", "t1")
+	put(t, Path(nd, StateFile), `{"stage": "check", "stage_log": [], "ready": null, "rounds": 2, "x": [1]}`+"\n")
+	put(t, VaultTask(vault, "t2"), "---\nstatus: closed\nclosed: 2026-12-01\n---\n# t2\n")
+	put(t, Path(filepath.Join(vault, "tasks", "t2"), StateFile), `{"stage": "discarded"}`+"\n")
+	put(t, VaultEpic(vault, "e1"), "---\nstatus: active\n---\n# e1\n\n## Tasks\n<!-- tasks:start -->\n- `t1` active\n<!-- tasks:end -->\n\n## Shared decisions\n")
+
+	tasks, epics := s.Pending()
+	if strings.Join(tasks, " ") != "t1 t2" || strings.Join(epics, " ") != "e1" {
+		t.Fatalf("pending: %v %v", tasks, epics)
+	}
+	for _, c := range []struct{ kind, id, steps string }{
+		{"task", "t1", "fields stage"}, {"task", "t2", "fields stage"}, {"epic", "e1", "view"},
+	} {
+		plan := s.PlanTask
+		if c.kind == "epic" {
+			plan = s.PlanEpic
+		}
+		m, err := plan(c.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var whats []string
+		for _, mv := range m.Moves {
+			whats = append(whats, mv.What)
+		}
+		if strings.Join(whats, " ") != c.steps {
+			t.Errorf("%s steps: %v", c.id, whats)
+		}
+		if err := s.Migrate(m); err != nil {
+			t.Fatal(err)
+		}
+		if m, _ := plan(c.id); !m.Done {
+			t.Errorf("%s again: %+v", c.id, m.Moves)
+		}
+	}
+	n, _ := ReadNote(VaultTask(vault, "t1"))
+	if n != "---\ntitle: \"t\"\nstage: check\nepic: \"[[e1]]\"\nrepos: [api]\n---\n# t1\n" {
+		t.Errorf("t1:\n%s", n)
+	}
+	if j, _ := ReadNote(Path(nd, StateFile)); strings.Contains(j, `"stage":`) || !strings.Contains(j, `"rounds": 2`) || !strings.Contains(j, `"x": [`) {
+		t.Errorf("state.json:\n%s", j)
+	}
+	if st, _ := s.State(nd); st.Stage != "check" || st.Rounds != 2 {
+		t.Errorf("state: %+v", st)
+	}
+	if n, _ := ReadNote(VaultTask(vault, "t2")); n != "---\nstage: discarded\nclosed: 2026-12-01\n---\n# t2\n" {
+		t.Errorf("t2:\n%s", n)
+	}
+	e, _ := ReadNote(VaultEpic(vault, "e1"))
+	if strings.Contains(e, "tasks:start") || !strings.Contains(e, "## Tasks\n```base\n") || !strings.Contains(e, "    - epic == this\n") ||
+		!strings.HasSuffix(e, "```\n\n## Shared decisions\n") {
+		t.Errorf("epic:\n%s", e)
 	}
 }
 
@@ -200,7 +263,7 @@ func TestMigrateStaleWriter(t *testing.T) {
 		switch mv.What {
 		case "note":
 			err = moveNote(mv.From, mv.To)
-		case "claude":
+		case "claude", "fields", "view", "stage": // rewrites in place (ADR 0008), not moves
 		default:
 			err = move(mv.From, mv.To)
 		}

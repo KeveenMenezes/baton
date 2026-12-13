@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -11,20 +12,30 @@ import (
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
-// doctor: repairs and migrations of the folders on disk. Today one: migrate, the notes out of the code folders into
-// the vault (ADR 0007).
+// doctor: repairs and migrations of the folders on disk. migrate: the notes out of the code folders into the vault
+// (ADR 0007) and into the front matter of ADR 0008; vault: the vault's generated Bases views (ADR 0008).
 
-const doctorUsage = "doctor migrate [<id>…|--all] [--apply] [--include-idle]"
+const doctorUsage = "doctor migrate [<id>…|--all] [--apply] [--include-idle] | doctor vault [--apply]"
 
 func init() {
 	register(Command{Name: "doctor", Usage: doctorUsage,
-		Summary: "migrate: move task and epic notes into the vault (a dry run unless --apply; ADR 0007)", Run: runDoctor})
+		Summary: "migrate: notes into the vault and its front matter (ADR 0007, 0008); vault: its Bases views (dry runs unless --apply)",
+		Run:     runDoctor})
 }
 
 func runDoctor(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
 		return err
+	}
+	if len(args) > 0 && args[0] == "vault" {
+		switch {
+		case len(args) == 1:
+			return doctorVault(e, out, false)
+		case len(args) == 2 && args[1] == "--apply":
+			return doctorVault(e, out, true)
+		}
+		return e.usage(doctorUsage)
 	}
 	if len(args) == 0 || args[0] != "migrate" {
 		return e.usage(doctorUsage)
@@ -86,8 +97,10 @@ func runDoctor(args []string, out, errw io.Writer) error {
 	for _, m := range plans {
 		label := m.Kind + " " + m.ID
 		switch {
+		case m.Done && all:
+			continue // --all: only what has something to do
 		case m.Done:
-			fmt.Fprintf(out, "%s: already in the vault\n", label)
+			fmt.Fprintf(out, "%s: already in the vault, in the current format\n", label)
 			continue
 		case m.Conflict != "":
 			fmt.Fprintf(out, "%s: left as it is: %s\n", label, m.Conflict)
@@ -139,6 +152,9 @@ func runDoctor(args []string, out, errw io.Writer) error {
 	if len(restart) > 0 {
 		fmt.Fprintf(out, "restart these sessions now (they still hold the old note): %s\n", strings.Join(restart, ", "))
 	}
+	if err := doctorVault(e, out, apply); err != nil && !errors.Is(err, errNoVaults) {
+		return err
+	}
 	if !apply {
 		fmt.Fprintln(out, "dry run: nothing changed (--apply to migrate)")
 	}
@@ -146,6 +162,30 @@ func runDoctor(args []string, out, errw io.Writer) error {
 		fmt.Fprintf(out, "left as they are: %s\n", strings.Join(left, " "))
 		if apply {
 			return exitCode(1)
+		}
+	}
+	return nil
+}
+
+var errNoVaults = errors.New("no notes vault for these spaces (config.toml notes, or BATON_NOTES)")
+
+// doctorVault shows (and with apply writes) the files baton keeps in each vault: bases/tasks.base.
+func doctorVault(e *env, out io.Writer, apply bool) error {
+	files := e.st.VaultFiles()
+	if len(files) == 0 {
+		return errNoVaults
+	}
+	for _, g := range files {
+		switch {
+		case g.Fresh:
+			fmt.Fprintf(out, "vault: %s is up to date\n", e.shown(g.Path))
+		case !apply:
+			fmt.Fprintf(out, "vault: write %s\n", e.shown(g.Path))
+		default:
+			if err := g.Write(); err != nil {
+				return err
+			}
+			e.info("vault: wrote " + e.shown(g.Path))
 		}
 	}
 	return nil
