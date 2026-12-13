@@ -77,10 +77,9 @@ func doctorHooks(e *env, out io.Writer, apply bool) error {
 		if !isDir(dir) {
 			continue
 		}
-		if f.Vault { // a vault epic's code folder (epic new / doctor migrate wrote its settings)
-			if err := settings(dir); err != nil {
-				return err
-			}
+		// every epic folder (vault or not): an older-layout epic's settings still ran the retired bash hooks
+		if err := settings(dir); err != nil {
+			return err
 		}
 		text, _ := store.ReadNote(f.Note)
 		md, err := e.epicClaude(f.Note, memory.FrontMatter(text, "short")+" · "+memory.FrontMatter(text, "title"))
