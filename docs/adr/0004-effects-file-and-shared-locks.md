@@ -16,7 +16,8 @@ the bash stops writing, two programs also write the same `state.json` and `TASK.
   appends them to the file named by `BATON_EFFECTS`, one JSON array a line, as `jq -c` prints it:
   `["<task id>","<kind>",args…]` (kinds: `relabel`, `roles`, `exit`, `notify-ready`, `say-implementer`, `brief`,
   `park-role`, `start-tester`, `map-pane`). Without the variable they are dropped. The bash wrapper
-  (`task/baton.sh` in the dotfiles) runs each line through the same functions it used before, after baton exits.
+  (`task/baton.sh` in the dotfiles) runs each line through the same functions it used before, after baton exits,
+  in the task's space (the line's id picks the root, as the bash `cycle_id` does).
   stdout and the exit code stay what the bash printed, so callers (hooks, agents, panels) see no change.
 - **One set of locks, the bash's.** Every write is atomic (temp file + rename) under `flock(2)` on the lock the
   bash takes: `<file>.lock` for a `.task/*.json` file, the note itself for `TASK.md` / `EPIC.md` / `LOG.md`. The
