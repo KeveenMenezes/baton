@@ -26,7 +26,9 @@ type Env struct {
 	Spaces     []string
 	ClaudeDirs []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), claude_dirs, default ~/.claude ~/.claude-wiipo
 	Herdr      string   // the herdr binary: HERDR_BIN_PATH, default herdr
-	Mux        string   // BATON_MUX, mux: herdr (default while the bash task calls) | none
+	Mux        string   // BATON_MUX, mux: herdr (default while the bash task calls) | tmux | none
+	TmuxSocket string   // BATON_TMUX_SOCKET, tmux_socket: the tmux server's socket name (tmux -L); "" the default
+	Preflight  Preflight
 	Tracker    Tracker
 	Screen     Screen
 	Watch      Watch
@@ -34,6 +36,14 @@ type Env struct {
 	// (`baton config show`): "env <NAME>", "file" or "default".
 	File    string
 	Sources map[string]string
+}
+
+// Preflight is what runs before the tester starts: the file's checks, which the environment can turn off or fake
+// (the bash task's tests).
+type Preflight struct {
+	Checks []Check
+	Off    bool   // TASK_PREFLIGHT=off: no check runs
+	Fail   string // TASK_PREFLIGHT_FAIL: a problem reported as is (tests), instead of the checks
 }
 
 // Watch is what `baton watch` takes from the environment (the bash task watch's names) and [watch].
@@ -60,6 +70,9 @@ type Screen struct {
 	RolesDir    string // TASK_ROLES_DIR, default ${TASK_DOTFILES:-~/dotfiles}/task/roles: <role>.md and settings-200k.json
 	AgentKind   string // TASK_AGENT_KIND, runtime, default claude
 	BriefSuffix string // TASK_BRIEF_SUFFIX: appended to every briefing (tests: "reply only OK")
+	// Brief is each role's extra instructions, appended to its part of the briefing: TASK_BRIEF_<role>, else
+	// [roles.<role>] brief (company tools: what only one place has never goes into the code).
+	Brief map[string]string
 	// Per role (implementer, reviewer, tester, controller): TASK_MODEL_<role>, TASK_EFFORT_<role>, TASK_1M_<role>=1,
 	// else [roles.<role>].
 	Model, Effort map[string]string
@@ -185,6 +198,8 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.ClaudeDirs = strings.Fields(s.str("claude_dirs", []string{"TASK_CLAUDE_DIRS"}, strings.Join(c.ClaudeDirs, " "), strings.Join(defDirs, " ")))
 	e.Herdr = first(getenv("HERDR_BIN_PATH"), "herdr")
 	e.Mux = s.str("mux", []string{"BATON_MUX"}, c.Mux, "herdr")
+	e.TmuxSocket = s.str("tmux_socket", []string{"BATON_TMUX_SOCKET"}, c.TmuxSocket, "")
+	e.Preflight = Preflight{Checks: c.Preflight, Off: getenv("TASK_PREFLIGHT") == "off", Fail: getenv("TASK_PREFLIGHT_FAIL")}
 	e.Tracker = trackerEnv(s, c, spaces)
 	e.Screen = screenEnv(s, c)
 	e.Watch = watchEnv(s, c)
@@ -218,6 +233,7 @@ func (e Env) Settings() []Setting {
 	add("spaces", strings.Join(sp, " "))
 	out = append(out, Setting{"notes", strings.Join(nt, " "), src("spaces")})
 	add("mux", e.Mux)
+	add("tmux_socket", e.TmuxSocket)
 	add("runtime", e.Screen.AgentKind)
 	add("claude_dirs", strings.Join(e.ClaudeDirs, " "))
 	add("notify", e.Screen.Notify)
@@ -229,7 +245,17 @@ func (e Env) Settings() []Setting {
 		add("roles."+r+".model", e.Screen.Model[r])
 		add("roles."+r+".effort", e.Screen.Effort[r])
 		add("roles."+r+".window_1m", e.Screen.Window1M[r])
+		add("roles."+r+".brief", e.Screen.Brief[r])
 	}
+	names := make([]string, len(e.Preflight.Checks))
+	for i, c := range e.Preflight.Checks {
+		names[i] = first(c.Name, c.Message)
+	}
+	from := "default"
+	if len(names) > 0 {
+		from = "file"
+	}
+	out = append(out, Setting{"preflight", strings.Join(names, ", "), from})
 	add("watch.interval", e.Watch.Interval)
 	add("watch.sync_every", e.Watch.SyncEvery)
 	add("watch.autopark_every", e.Watch.AutoparkEvery)
@@ -276,6 +302,7 @@ func screenEnv(s sources, c Config) Screen {
 		Model:       map[string]string{},
 		Effort:      map[string]string{},
 		Window1M:    map[string]bool{},
+		Brief:       map[string]string{},
 	}
 	if sc.RolesDir == "" {
 		dot := getenv("TASK_DOTFILES")
@@ -295,6 +322,9 @@ func screenEnv(s sources, c Config) Screen {
 		var w *bool
 		if _, ok := c.Roles[r]; ok {
 			w = &role.Window1M
+		}
+		if v := s.str("roles."+r+".brief", []string{"TASK_BRIEF_" + r}, role.Brief, ""); v != "" {
+			sc.Brief[r] = v
 		}
 		sc.Window1M[r] = s.flag("roles."+r+".window_1m", "TASK_1M_"+r, w, false)
 	}

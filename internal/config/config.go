@@ -44,6 +44,17 @@ type Role struct {
 	Model    string `toml:"model"`
 	Effort   string `toml:"effort"`
 	Window1M bool   `toml:"window_1m"` // keep the 1M context window (role agents run with 200k)
+	Brief    string `toml:"brief"`     // appended to the role's part of its briefing (company tools, house rules)
+}
+
+// Check is one preflight check: a shell command run before the tester starts; when it fails (non-zero exit, or it
+// runs past its timeout) Message is a problem only the user can fix, and the tester waits (blocked: env).
+type Check struct {
+	Name    string   `toml:"name"`    // what it checks ("VPN"); the message's default
+	Command string   `toml:"command"` // run with sh -c in the task's folder
+	Message string   `toml:"message"` // the line the user sees when it fails; default: "<name> failed"
+	Spaces  []string `toml:"spaces"`  // the spaces it runs in (by name); empty: every space
+	Timeout int      `toml:"timeout"` // seconds; 0: 10
 }
 
 // Limits are the notes' sizes; 0: the default.
@@ -64,9 +75,10 @@ type WatchConfig struct {
 // Config is the whole configuration file. A zero value is a setting the file leaves out: the environment or the
 // default decides it.
 type Config struct {
-	File       string          `toml:"-"`       // the file it was read from; "" without one
-	Mux        string          `toml:"mux"`     // herdr | tmux | none
-	Runtime    string          `toml:"runtime"` // claude
+	File       string          `toml:"-"`           // the file it was read from; "" without one
+	Mux        string          `toml:"mux"`         // herdr | tmux | none
+	TmuxSocket string          `toml:"tmux_socket"` // mux = "tmux": the server's socket name (tmux -L); "" the default server
+	Runtime    string          `toml:"runtime"`     // claude
 	ClaudeDirs []string        `toml:"claude_dirs"`
 	Notify     *bool           `toml:"notify"`
 	Visual     *bool           `toml:"visual"`
@@ -74,6 +86,7 @@ type Config struct {
 	Roles      map[string]Role `toml:"roles"`
 	Watch      WatchConfig     `toml:"watch"`
 	Spaces     []Space         `toml:"spaces"`
+	Preflight  []Check         `toml:"preflight"`
 }
 
 // Roles are the role agents a [roles.<name>] table may name.
@@ -211,10 +224,7 @@ func (c Config) validate() error {
 		}
 		return fmt.Errorf("%s = %q: want one of %s", what, v, strings.Join(ok, ", "))
 	}
-	if c.Mux == "tmux" {
-		return errors.New(`mux = "tmux": not supported yet (herdr or none)`)
-	}
-	if err := oneOf("mux", c.Mux, "herdr", "none"); err != nil {
+	if err := oneOf("mux", c.Mux, "herdr", "tmux", "none"); err != nil {
 		return err
 	}
 	if err := oneOf("runtime", c.Runtime, "claude"); err != nil {
@@ -235,6 +245,26 @@ func (c Config) validate() error {
 		"watch.autopark_every": c.Watch.AutoparkEvery, "watch.pr_cache_ttl": c.Watch.PRCacheTTL} {
 		if v < 0 {
 			return fmt.Errorf("%s = %d: must not be negative", k, v)
+		}
+	}
+	for i, p := range c.Preflight {
+		at := fmt.Sprintf("preflight[%d]", i)
+		if p.Name != "" {
+			at += " (" + p.Name + ")"
+		}
+		if strings.TrimSpace(p.Command) == "" {
+			return fmt.Errorf("%s: command is required", at)
+		}
+		if p.Name == "" && p.Message == "" {
+			return fmt.Errorf("%s: name or message is required (the line the user sees when it fails)", at)
+		}
+		for _, sp := range p.Spaces {
+			if !c.hasSpace(sp) {
+				return fmt.Errorf("%s: spaces: %q is not a space of this file", at, sp)
+			}
+		}
+		if p.Timeout < 0 {
+			return fmt.Errorf("%s: timeout = %d: must not be negative", at, p.Timeout)
 		}
 	}
 	seen, roots, azure := map[string]bool{}, map[string]bool{}, ""
@@ -285,6 +315,20 @@ func (c Config) validate() error {
 func within(p, dir string) bool {
 	rel, err := filepath.Rel(dir, p)
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, "../")
+}
+
+// hasSpace says whether a preflight check may name the space: one of the file's spaces, or, when the file has none
+// (the roots come from BATON_ROOTS or the default), any name.
+func (c Config) hasSpace(name string) bool {
+	if len(c.Spaces) == 0 {
+		return true
+	}
+	for _, s := range c.Spaces {
+		if s.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // positional is a space's name when the file or BATON_SPACES gives none: the order the bash task passes the roots.

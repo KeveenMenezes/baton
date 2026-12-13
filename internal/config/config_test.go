@@ -115,7 +115,11 @@ func TestParseInvalid(t *testing.T) {
 		{"unknown key", "mux = \"none\"\ncolour = 1", "unknown key colour"},
 		{"unknown space key", "[[spaces]]\nroot = \"/w\"\nrot = 1", "unknown key spaces.rot"},
 		{"mux", `mux = "screen"`, `mux = "screen"`},
-		{"tmux not yet", `mux = "tmux"`, "not supported yet"},
+		{"mux", `mux = "screen"`, `mux = "screen"`},
+		{"preflight without command", "[[preflight]]\nname = \"VPN\"", "preflight[0] (VPN): command is required"},
+		{"preflight without name or message", "[[preflight]]\ncommand = \"true\"", "name or message is required"},
+		{"preflight negative timeout", "[[preflight]]\nname = \"x\"\ncommand = \"true\"\ntimeout = -1", "timeout = -1"},
+		{"preflight unknown space", "[[spaces]]\nname = \"w\"\nroot = \"/a\"\n[[preflight]]\nname = \"x\"\ncommand = \"true\"\nspaces = [\"work\"]", `"work" is not a space`},
 		{"relative root", "[[spaces]]\nroot = \"notes\"", `spaces[0].root = "notes": not an absolute path`},
 		{"dot root", "[[spaces]]\nroot = \"./notes\"", "not an absolute path"},
 		{"unset var root", "[[spaces]]\nroot = \"$UNSET/tasks\"", `spaces[0].root = "$UNSET/tasks": $UNSET not set`},
@@ -138,6 +142,31 @@ func TestParseInvalid(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), "c.toml") {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}
+	}
+}
+
+func TestParsePreflightAndTmux(t *testing.T) {
+	b := []byte("mux = \"tmux\"\ntmux_socket = \"baton\"\n[[spaces]]\nname = \"work\"\nroot = \"/a\"\n" +
+		"[[preflight]]\nname = \"VPN\"\ncommand = \"true\"\nspaces = [\"work\"]\n" +
+		"[[preflight]]\ncommand = \"nc -z 127.0.0.1 1\"\nmessage = \"tunnel down\"\ntimeout = 3\n" +
+		"[roles.tester]\nbrief = \"use the db tool\"\n")
+	c, err := Parse(b, "c.toml", vars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Mux != "tmux" || c.TmuxSocket != "baton" || len(c.Preflight) != 2 || c.Preflight[1].Timeout != 3 {
+		t.Errorf("%+v", c)
+	}
+	e := FromEnv(env(map[string]string{"HOME": "/h", "TASK_BRIEF_reviewer": "from env"}), c)
+	if e.Mux != "tmux" || e.TmuxSocket != "baton" || len(e.Preflight.Checks) != 2 || e.Preflight.Off {
+		t.Errorf("env: %+v", e)
+	}
+	if e.Screen.Brief["tester"] != "use the db tool" || e.Screen.Brief["reviewer"] != "from env" {
+		t.Errorf("brief: %v", e.Screen.Brief)
+	}
+	off := FromEnv(env(map[string]string{"HOME": "/h", "TASK_PREFLIGHT": "off", "TASK_PREFLIGHT_FAIL": "VPN off"}), c)
+	if !off.Preflight.Off || off.Preflight.Fail != "VPN off" {
+		t.Errorf("off: %+v", off.Preflight)
 	}
 }
 
@@ -274,7 +303,7 @@ func TestSettings(t *testing.T) {
 	if s := got["mux"]; s.Value != "herdr" || s.Source != "default" {
 		t.Errorf("mux: %+v", s)
 	}
-	if len(got) != 10+3*len(Roles)+4+4 {
+	if len(got) != 12+4*len(Roles)+4+4 {
 		t.Errorf("%d settings", len(got))
 	}
 }
