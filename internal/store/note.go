@@ -120,6 +120,15 @@ func (s *Store) Next(note, block string) error {
 // SetField sets a front-matter field of the note under its lock; an unchanged note is not written (keeps the mtime).
 // Ported from fm_set (dotfiles bin/task).
 func (s *Store) SetField(note, key, value string) error {
+	return s.editField(note, func(t string) string { return memory.SetFrontMatter(t, key, value) })
+}
+
+// DelField drops a front-matter field of the note under its lock. Ported from fm_del (dotfiles bin/task).
+func (s *Store) DelField(note, key string) error {
+	return s.editField(note, func(t string) string { return memory.DelFrontMatter(t, key) })
+}
+
+func (s *Store) editField(note string, edit func(string) string) error {
 	unlock, err := s.lockNote(note)
 	if err != nil {
 		return err
@@ -129,7 +138,7 @@ func (s *Store) SetField(note, key, value string) error {
 	if err != nil {
 		return err
 	}
-	if txt := memory.SetFrontMatter(old, key, value); txt != old {
+	if txt := edit(old); txt != old {
 		return writeInPlace(note, txt)
 	}
 	return nil

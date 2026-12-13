@@ -42,3 +42,17 @@ func TestSetFrontMatter(t *testing.T) {
 		}
 	}
 }
+
+func TestDelFrontMatter(t *testing.T) {
+	for _, c := range []struct{ name, in, want string }{
+		{"drop", "---\na: 1\nk: old\n---\nk: body\n", "---\na: 1\n---\nk: body\n"},
+		{"twice", "---\nk: 1\nk: 2\n---\n", "---\n---\n"},
+		{"missing", "---\na: 1\n---\n", "---\na: 1\n---\n"},
+		{"prefix only", "---\nkk: 1\n---\n", "---\nkk: 1\n---\n"},
+		{"no front matter", "# x\nk: 1\n", "# x\nk: 1\n"},
+	} {
+		if got := DelFrontMatter(c.in, "k"); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}

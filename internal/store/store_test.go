@@ -374,3 +374,20 @@ func TestOutputs(t *testing.T) {
 		t.Errorf("effects, one jq -c line each:\n%s", got)
 	}
 }
+
+func TestSetAndDelField(t *testing.T) {
+	st, dir := newTask(t, "x")
+	note := filepath.Join(dir, "TASK.md")
+	if err := os.WriteFile(note, []byte("---\nticket: \nsession_reviewer: u1\n---\n# x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetField(note, "previous_reviewer", "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DelField(note, "session_reviewer"); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustRead(t, note); got != "---\nticket: \nprevious_reviewer: u1\n---\n# x\n" {
+		t.Errorf("note %q", got)
+	}
+}

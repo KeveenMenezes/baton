@@ -48,7 +48,12 @@ func SectionFirstLine(text, heading string) string {
 // SetFrontMatter sets key to value in the note's front matter: every "key: " line is replaced, or the key is
 // added before the closing "---"; a note without front matter (or without its closing line) is returned as it is.
 // Ported from fm_write set (dotfiles bin/task).
-func SetFrontMatter(text, key, value string) string {
+func SetFrontMatter(text, key, value string) string { return writeFrontMatter(text, key, value, false) }
+
+// DelFrontMatter drops every "key: " line of the note's front matter. Ported from fm_write del (dotfiles bin/task).
+func DelFrontMatter(text, key string) string { return writeFrontMatter(text, key, "", true) }
+
+func writeFrontMatter(text, key, value string, del bool) string {
 	lines := strings.SplitAfter(text, "\n")
 	var b strings.Builder
 	in, done, k := false, false, key+": "
@@ -58,12 +63,14 @@ func SetFrontMatter(text, key, value string) string {
 		case i == 0 && c == "---":
 			in = true
 		case in && c == "---":
-			if !done {
+			if !done && !del {
 				b.WriteString(k + value + "\n")
 			}
 			in = false
 		case in && strings.HasPrefix(c, k):
-			b.WriteString(k + value + "\n")
+			if !del {
+				b.WriteString(k + value + "\n")
+			}
 			done = true
 			continue
 		}
