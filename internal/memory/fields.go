@@ -47,6 +47,8 @@ func SectionFirstLine(text, heading string) string {
 
 // SetFrontMatter sets key to value in the note's front matter: every "key: " line is replaced, or the key is
 // added before the closing "---"; a note without front matter (or without its closing line) is returned as it is.
+// A key Obsidian rewrote as a bare "key:" (an empty value) or a block list ("key:" and indented "- item" lines) is
+// replaced whole, so the note never gets the key twice.
 // Ported from fm_write set (dotfiles bin/task).
 func SetFrontMatter(text, key, value string) string { return writeFrontMatter(text, key, value, false) }
 
@@ -56,9 +58,13 @@ func DelFrontMatter(text, key string) string { return writeFrontMatter(text, key
 func writeFrontMatter(text, key, value string, del bool) string {
 	lines := strings.SplitAfter(text, "\n")
 	var b strings.Builder
-	in, done, k := false, false, key+": "
+	in, done, skip, k := false, false, false, key+": "
 	for i, l := range lines {
 		c := strings.TrimSuffix(l, "\n")
+		if skip && in && continuation(c) {
+			continue // the old value's block list items
+		}
+		skip = false
 		switch {
 		case i == 0 && c == "---":
 			in = true
@@ -67,16 +73,24 @@ func writeFrontMatter(text, key, value string, del bool) string {
 				b.WriteString(k + value + "\n")
 			}
 			in = false
-		case in && strings.HasPrefix(c, k):
-			if !del {
+		case in && isKey(c, key):
+			if !del && !done {
 				b.WriteString(k + value + "\n")
 			}
-			done = true
+			done, skip = true, true
 			continue
 		}
 		b.WriteString(l)
 	}
 	return b.String()
+}
+
+// isKey says whether a front matter line holds key: "key: value" or a bare "key:" (empty, or a block list).
+func isKey(line, key string) bool { return strings.HasPrefix(line, key+": ") || line == key+":" }
+
+// continuation says whether a front matter line belongs to the key above it: a block list item or an indented line.
+func continuation(line string) bool {
+	return strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") || strings.HasPrefix(line, "- ") || line == "-"
 }
 
 // HasFrontMatterBlock says whether the note starts with a front matter ("---" … "---").

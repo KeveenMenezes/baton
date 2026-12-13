@@ -35,7 +35,9 @@ func TestSetFrontMatter(t *testing.T) {
 	for _, c := range []struct{ name, in, want string }{
 		{"replace", "---\na: 1\nk: old\n---\nk: body\n", "---\na: 1\nk: new\n---\nk: body\n"},
 		{"add", "---\na: 1\n---\n# x\n", "---\na: 1\nk: new\n---\n# x\n"},
-		{"twice", "---\nk: 1\nk: 2\n---\n", "---\nk: new\nk: new\n---\n"},
+		{"twice: one key left", "---\nk: 1\nk: 2\n---\n", "---\nk: new\n---\n"},
+		{"bare (Obsidian's empty value)", "---\nk:\na: 1\n---\n", "---\nk: new\na: 1\n---\n"},
+		{"block list", "---\nk:\n  - x\n- y\na: 1\n---\n", "---\nk: new\na: 1\n---\n"},
 		{"no front matter", "# x\nk: 1\n", "# x\nk: 1\n"},
 		{"not closed", "---\na: 1\n", "---\na: 1\n"},
 		{"prefix only", "---\nkk: 1\n---\n", "---\nkk: 1\nk: new\n---\n"},

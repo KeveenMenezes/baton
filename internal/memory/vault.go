@@ -143,13 +143,18 @@ func EpicWithView(text string) string {
 // FrontMatterList is the items of an inline list in the front matter ("key: [a, "b"]"), quotes dropped.
 // Ported from fm_list (dotfiles bin/task).
 func FrontMatterList(text, key string) []string {
-	v, ok := rawField(text, key)
+	v, block, ok := rawField(text, key)
 	if !ok {
 		return nil
 	}
-	v = strings.TrimSuffix(strings.TrimPrefix(v, "["), "]")
+	var items []string
+	if len(block) > 0 {
+		items = block
+	} else {
+		items = strings.Split(strings.TrimSuffix(strings.TrimPrefix(v, "["), "]"), ",")
+	}
 	var out []string
-	for _, it := range strings.Split(v, ",") {
+	for _, it := range items {
 		it = strings.Trim(it, " ")
 		it = strings.TrimSuffix(strings.TrimPrefix(it, `"`), `"`)
 		if it != "" {
@@ -186,21 +191,34 @@ func AddToList(text, key string, quote bool, items ...string) string {
 	return SetFrontMatter(text, key, "["+strings.Join(out, ", ")+"]")
 }
 
-// rawField is the value of key in the front matter as written, after "key: " and its spaces.
-func rawField(text, key string) (string, bool) {
+// rawField is the value of key in the front matter as written, after "key: " and its spaces; for a bare "key:"
+// (Obsidian writes a list that way), the items of the block list under it ("  - item"), each as written.
+func rawField(text, key string) (v string, block []string, ok bool) {
 	lines := strings.Split(text, "\n")
 	if len(lines) == 0 || lines[0] != "---" {
-		return "", false
+		return "", nil, false
 	}
-	for _, l := range lines[1:] {
+	for i, l := range lines[1:] {
 		if l == "---" {
-			return "", false
+			return "", nil, false
 		}
-		if strings.HasPrefix(l, key+": ") {
-			return strings.TrimLeft(l[len(key)+1:], " "), true
+		if !isKey(l, key) {
+			continue
 		}
+		if l != key+":" {
+			return strings.TrimLeft(l[len(key)+1:], " "), nil, true
+		}
+		for _, c := range lines[i+2:] {
+			if c == "---" || !continuation(c) {
+				break
+			}
+			if it := strings.TrimLeft(c, " \t"); strings.HasPrefix(it, "- ") {
+				block = append(block, it[2:])
+			}
+		}
+		return "", block, true
 	}
-	return "", false
+	return "", nil, false
 }
 
 // TaskForVault is a task's note in the front matter of ADR 0008: "stage:" in place of "status:" (from the

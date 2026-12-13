@@ -103,3 +103,24 @@ func TestTaskForVault(t *testing.T) {
 		}
 	}
 }
+
+// f1: a note whose properties Obsidian rewrote (a bare "stage:", block lists) gets each key once on the next CLI
+// write, and its list items are kept.
+func TestObsidianRewrittenFrontMatter(t *testing.T) {
+	note := "---\ntitle: x\nstage:\nrepos:\n  - baton\n  - dotfiles\nprs:\n- \"https://x/pull/1\"\ntags: [task]\n---\n# x\n- not front matter\n"
+	if got := FrontMatterList(note, "repos"); strings.Join(got, ",") != "baton,dotfiles" {
+		t.Errorf("repos read as %q", got)
+	}
+	if got := FrontMatterList(note, "prs"); strings.Join(got, ",") != "https://x/pull/1" {
+		t.Errorf("prs read as %q", got)
+	}
+	got := AddToList(SetTaskStage(note, "build"), "repos", false, "api")
+	got = AddToList(got, "prs", true, "https://x/pull/2")
+	want := "---\ntitle: x\nstage: build\nrepos: [baton, dotfiles, api]\nprs: [\"https://x/pull/1\", \"https://x/pull/2\"]\ntags: [task]\n---\n# x\n- not front matter\n"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if d := DelFrontMatter(note, "repos"); strings.Contains(d, "baton") || !strings.Contains(d, "prs:\n") {
+		t.Errorf("del of a block list:\n%s", d)
+	}
+}
