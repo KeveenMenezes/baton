@@ -182,11 +182,17 @@ func TestBusyAndPark(t *testing.T) {
 		{"process", nil, map[string][]string{"w2:p3": {"zsh", "npm", "node"}}, false, "pane w2:p3 (bg) runs node, npm"},
 		{"process, forced", nil, map[string][]string{"w2:p3": {"npm"}}, true, ""},
 		{"the cycle panel never counts", nil, map[string][]string{"w2:p2": {"baton"}}, false, ""},
+		// fails closed, as shell_only did (review f3)
+		{"process info fails", nil, map[string][]string{"fail": nil}, false, "pane w2:p3 (bg) runs unknown processes"},
+		{"process info fails, forced", nil, map[string][]string{"fail": nil}, true, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			m := mk()
 			m.Agents, m.Procs = c.agents, c.procs
+			if _, ok := c.procs["fail"]; ok {
+				m.Fail = map[string]error{"Foreground": errors.New("process-info: no such pane")}
+			}
 			var warns, infos []string
 			d := &desk{}
 			s := lifeService(m, d, &warns, &infos)

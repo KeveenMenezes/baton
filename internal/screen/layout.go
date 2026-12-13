@@ -258,7 +258,13 @@ func (s *Service) busy(ctx context.Context, snap mux.Snapshot, t Task, agentsOnl
 			continue
 		}
 		procs, err := s.Mux.Foreground(ctx, p.ID)
-		if err != nil || mux.ShellOnly(procs) {
+		if err != nil {
+			// fails closed, as shell_only did: a pane whose processes cannot be read may run a server, a test or
+			// an editor, so it counts (park --force still closes it)
+			out = append(out, fmt.Sprintf("proc: pane %s (%s) runs unknown processes (%v)", p.ID, first(p.Label, "no label"), err))
+			continue
+		}
+		if mux.ShellOnly(procs) {
 			continue
 		}
 		out = append(out, fmt.Sprintf("proc: pane %s (%s) runs %s", p.ID, first(p.Label, "no label"), strings.Join(uniq(procs), ", ")))
