@@ -283,13 +283,21 @@ var prWait = time.Minute
 // text goes out as each task's lines are in, the JSON at the end with the columns computed from them.
 // Ported from cmd_status --pr (dotfiles task/epic.sh).
 // withPRs looks the PR lines of the rows up (cached) and sets their PR fields, as `status --json --pr` does.
-func (e *env) withPRs(rows []board.StatusRow) {
+func (e *env) withPRs(rows []board.StatusRow) { e.withPRsFrom(rows, e.prCache(prTracker(e))) }
+
+// prTracker is the tracker the PR lines are read with.
+func prTracker(e *env) tracker.PRs {
 	_, _, prs := trackers(e)
+	return prs
+}
+
+// withPRsFrom fills the rows' PR lines from c.
+func (e *env) withPRsFrom(rows []board.StatusRow, c prcache.Cache) {
 	var wts []string
 	for _, r := range rows {
 		wts = append(wts, r.Wts...)
 	}
-	fillPRs(rows, prDispatch(context.Background(), e.prCache(prs), wts, e.Tracker.PRJobs))
+	fillPRs(rows, prDispatch(context.Background(), c, wts, e.Tracker.PRJobs))
 }
 
 func fillPRs(rows []board.StatusRow, slots map[string]*prSlot) {

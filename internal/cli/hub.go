@@ -15,6 +15,7 @@ import (
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/store"
+	"github.com/KeveenMenezes/baton/internal/tracker/prcache"
 	"github.com/KeveenMenezes/baton/internal/tui"
 	"github.com/KeveenMenezes/baton/internal/tui/bashtask"
 	"github.com/KeveenMenezes/baton/internal/tui/cyclepanel"
@@ -83,23 +84,29 @@ func (e *env) hubDirs() []hub.Row {
 
 // hubLoad reads the hub's rows; prs says how fresh the PR badges are.
 func (e *env) hubLoad(only string, column, closed bool, prs hub.PRs) ([]hub.Row, []hub.Epic) {
-	e.Tracker.PRCacheOnly = prs == hub.CacheOnly
-	switch prs {
-	case hub.Cached:
-		if e.Tracker.PRCacheTTL < 0 {
-			e.Tracker.PRCacheTTL = 300
-		}
-	case hub.Fresh:
-		e.Tracker.PRCacheTTL = 0
-	}
 	rows, _, _ := e.statusRows("", true, true)
-	e.withPRs(rows)
+	e.withPRsFrom(rows, hubCache(e.prCache(prTracker(e)), prs))
 	epics := e.hubEpics(e.snapshotMux())
 	out := hub.Rows(rows, hub.Opts{Column: column, Closed: closed, Only: only, Epics: epics})
 	if !column && only == "" {
 		out = append(out, e.hubDirs()...)
 	}
 	return out, epics
+}
+
+// hubCache is the PR cache of one hub load, a copy: the loads run in Bubble Tea's goroutines and ctrl-r's fresh
+// read must not leave the later ones uncached. Ported from hub_reload's TASK_PR_CACHE_ONLY / TASK_PR_CACHE_TTL.
+func hubCache(c prcache.Cache, prs hub.PRs) prcache.Cache {
+	c.CacheOnly = prs == hub.CacheOnly
+	switch prs {
+	case hub.Cached:
+		if c.TTL < 0 {
+			c.TTL = 300
+		}
+	case hub.Fresh:
+		c.TTL = 0
+	}
+	return c
 }
 
 // hubPreview is the preview of a row. Ported from hub_preview (task/hub.sh) and pick_preview (bin/task).
@@ -284,7 +291,16 @@ func runHub(args []string, out, errw io.Writer) error {
 		return err
 	}
 	if len(m.Become) > 0 { // enter, R, C, n, N: the command takes the terminal once the hub is gone
-		return act.Interactive(m.Become...).Run()
+		return become(act.Interactive(m.Become...), out, errw)
 	}
 	return nil
+}
+
+// become runs c on the terminal the hub ran on, as the bash hub exec'ed it: the wizards (new-wizard, epic new) read
+// their answers from it and open/agent write to it. Without this an exec.Cmd gets /dev/null for all three.
+func become(c tea.ExecCommand, out, errw io.Writer) error {
+	c.SetStdin(host.Stdin)
+	c.SetStdout(out)
+	c.SetStderr(errw)
+	return c.Run()
 }
