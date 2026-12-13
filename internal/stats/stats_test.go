@@ -122,3 +122,29 @@ func TestPython(t *testing.T) {
 		t.Errorf("dump = %q", got)
 	}
 }
+
+// decodeFile skips what json.load(open(…, encoding="utf-8")) raises on (f2): data after the value, bytes that are
+// not UTF-8; whitespace after the value is fine.
+func TestDecodeFile(t *testing.T) {
+	dir := t.TempDir()
+	for _, c := range []struct {
+		body string
+		ok   bool
+	}{
+		{`{"stage": "build"}`, true},
+		{"{\"stage\": \"build\"}\n \t\r\n", true},
+		{`{"stage": "build"}{"stage": "ship"}`, false},
+		{"{\"stage\": \"build\"}\nx", false},
+		{"{\"stage\": \"bu\xffild\"}", false},
+		{``, false},
+	} {
+		p := filepath.Join(dir, "state.json")
+		if err := os.WriteFile(p, []byte(c.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var v map[string]any
+		if err := decodeFile(p, &v); (err == nil) != c.ok {
+			t.Errorf("%q: err = %v, want ok %v", c.body, err, c.ok)
+		}
+	}
+}

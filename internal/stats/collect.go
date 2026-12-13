@@ -3,12 +3,14 @@ package stats
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Targets are the goals the text checks against (TARGETS in stats.py).
@@ -300,9 +302,19 @@ func decodeFile(path string, v any) error {
 	if err != nil {
 		return err
 	}
+	if !utf8.Valid(b) { // open(…, encoding="utf-8") raises UnicodeDecodeError, a ValueError: skipped too
+		return fmt.Errorf("%s: not UTF-8", path)
+	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
-	return d.Decode(v)
+	if err := d.Decode(v); err != nil {
+		return err
+	}
+	// json.load refuses anything but whitespace after the value ("Extra data"), and stats.py skips the file
+	if len(bytes.TrimLeft(b[d.InputOffset():], " \t\n\r")) > 0 {
+		return fmt.Errorf("%s: extra data after the JSON value", path)
+	}
+	return nil
 }
 
 // readText is open(path, encoding="utf-8").read(): universal newlines, \r\n and \r read as \n.
