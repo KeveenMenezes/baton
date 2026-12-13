@@ -62,6 +62,12 @@ func TestEffectsRunOnScreen(t *testing.T) {
 	if m2 == nil {
 		t.Fatalf("none printed\n%s", errw)
 	}
+	// no TASK_ROLES_DIR: the embedded roles, written out to the state folder
+	if role := filepath.Join(state, "roles", "implementer.md"); !strings.Contains(errw, "--append-system-prompt-file "+role) {
+		t.Errorf("role file not the embedded one written out\n%s", errw)
+	} else if b, err := os.ReadFile(role); err != nil || !strings.Contains(string(b), "Role: task implementer") {
+		t.Errorf("%s: %v\n%s", role, err, b)
+	}
 	host.Stdin = strings.NewReader(`{"hook_event_name":"UserPromptSubmit","session_id":"` + m2[1] + `","cwd":"` + dir + `"}`)
 	ok(run("hook", "agent-state"))
 	if _, out, _ := run("list", "--all", "--json"); !strings.Contains(out, `"working"`) {

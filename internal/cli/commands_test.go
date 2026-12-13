@@ -47,7 +47,8 @@ func fixture(t *testing.T, env map[string]string) (string, func(args ...string) 
 	// the effects go to the file, as the bash reads them, and nothing reaches a real herdr (screen_test runs them)
 	vars := map[string]string{"BATON_ROOTS": root, "BATON_EFFECTS": filepath.Join(root, "effects"), "BATON_PROG": "task",
 		"TASK_BATON_EFFECTS": "bash", "HERDR_BIN_PATH": filepath.Join(root, "no-herdr"),
-		"BATON_WATCH_SERVICE": "launchd"} // the same on every system (watch_test covers systemd)
+		"BATON_WATCH_SERVICE": "launchd",                    // the same on every system (watch_test covers systemd)
+		"BATON_STATE_DIR":     filepath.Join(root, "state")} // the agents' registry and the roles written out
 	for k, v := range env {
 		vars[k] = v
 	}

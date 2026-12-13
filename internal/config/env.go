@@ -70,7 +70,7 @@ type Screen struct {
 	Bash        bool   // TASK_BATON_EFFECTS=bash: every effect goes back to the bash (BATON_EFFECTS), none runs here
 	Notify      bool   // TASK_NOTIFY, notify, default 1: the ready notification
 	Visual      bool   // TASK_VISUAL, visual, default 1: the workspace's stage / needs_you tokens
-	RolesDir    string // TASK_ROLES_DIR, default ${TASK_DOTFILES:-~/dotfiles}/task/roles: <role>.md and settings-200k.json
+	RolesDir    string // TASK_ROLES_DIR (<role>.md and settings-200k.json); "": the embedded roles, which cli writes out (assets.Materialize)
 	AgentKind   string // TASK_AGENT_KIND, runtime, default claude
 	BriefSuffix string // TASK_BRIEF_SUFFIX: appended to every briefing (tests: "reply only OK")
 	// Brief is each role's extra instructions, appended to its part of the briefing: TASK_BRIEF_<role>, else
@@ -329,13 +329,6 @@ func screenEnv(s sources, c Config) Screen {
 		Effort:      map[string]string{},
 		Window1M:    map[string]bool{},
 		Brief:       map[string]string{},
-	}
-	if sc.RolesDir == "" {
-		dot := getenv("TASK_DOTFILES")
-		if dot == "" {
-			dot = filepath.Join(getenv("HOME"), "dotfiles")
-		}
-		sc.RolesDir = filepath.Join(dot, "task", "roles")
 	}
 	for _, r := range Roles {
 		role := c.Roles[r]

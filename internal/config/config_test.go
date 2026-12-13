@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -45,13 +46,13 @@ func TestClaudeDirsAndHerdr(t *testing.T) {
 
 func TestScreen(t *testing.T) {
 	s := FromEnv(env(map[string]string{"HOME": "/h"}), Config{}).Screen
-	if s.Bash || !s.Notify || !s.Visual || s.RolesDir != "/h/dotfiles/task/roles" || s.AgentKind != "claude" || s.Window1M["reviewer"] {
+	if s.Bash || !s.Notify || !s.Visual || s.RolesDir != "" || s.AgentKind != "claude" || s.Window1M["reviewer"] {
 		t.Errorf("defaults: %+v", s)
 	}
 	s = FromEnv(env(map[string]string{"HOME": "/h", "TASK_BATON_EFFECTS": "bash", "TASK_NOTIFY": "0", "TASK_VISUAL": "0",
 		"TASK_DOTFILES": "/d", "TASK_MODEL_reviewer": "opus", "TASK_EFFORT_tester": "low", "TASK_1M_implementer": "1",
 		"TASK_BRIEF_SUFFIX": " ok"}), Config{}).Screen
-	if !s.Bash || s.Notify || s.Visual || s.RolesDir != "/d/task/roles" || s.Model["reviewer"] != "opus" ||
+	if !s.Bash || s.Notify || s.Visual || s.RolesDir != "" || s.Model["reviewer"] != "opus" ||
 		s.Effort["tester"] != "low" || !s.Window1M["implementer"] || s.BriefSuffix != " ok" {
 		t.Errorf("set: %+v", s)
 	}
@@ -218,6 +219,9 @@ func TestPath(t *testing.T) {
 	for _, c := range cases {
 		if got := Path(env(c.vars)); got != c.want {
 			t.Errorf("%v: %q, want %q", c.vars, got, c.want)
+		}
+		if want := filepath.Dir(c.want); c.want != "" && Dir(env(c.vars)) != want || c.want == "" && Dir(env(c.vars)) != "" {
+			t.Errorf("Dir %v: %q, want %q", c.vars, Dir(env(c.vars)), want)
 		}
 	}
 }

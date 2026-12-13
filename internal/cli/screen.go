@@ -76,7 +76,7 @@ func (e *env) runEffects(r store.Ref, effs []cycle.Effect) []cycle.Effect {
 		return effs
 	}
 	s := &screen.Service{
-		Mux: e.muxOf(e.errw), Runtime: claude.Runtime{}, Env: e.Screen, Roles: !e.CycleOff,
+		Mux: e.muxOf(e.errw), Runtime: claude.Runtime{}, Env: e.screenEnv(), Roles: !e.CycleOff,
 		Warn: e.warn, NewID: newSession, Prog: e.Prog,
 		Preflight: func(ctx context.Context, _ screen.Task) []string { return e.preflight(ctx, r) },
 	}
