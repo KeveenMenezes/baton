@@ -207,12 +207,10 @@ func worst(a, b string) string {
 	return a
 }
 
-func label(r row) string {
-	if r[fLabel] != "" {
-		return r[fLabel]
-	}
-	return r[fSessionName]
-}
+// label is a session's workspace label: its @baton_label only. A session baton did not make has none, so a user's
+// own session named after a task (tmux-sessionizer on the task folder) is never taken for the task's workspace:
+// open would reuse it and park/close kill it.
+func label(r row) string { return r[fLabel] }
 
 func (v view) pane(r row) mux.Pane {
 	return mux.Pane{ID: r[fPane], TabID: r[fWindow], WorkspaceID: r[fSession], Label: r[fPaneLabel],

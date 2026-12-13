@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/KeveenMenezes/baton/internal/agentstate"
+	"github.com/KeveenMenezes/baton/internal/board"
 	"github.com/KeveenMenezes/baton/internal/mux"
 )
 
@@ -72,7 +73,7 @@ func TestSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := mux.Snapshot{
-		Workspaces: []mux.Workspace{{ID: "$1", Label: "WS 8880", AgentStatus: "blocked"}, {ID: "$2", Label: "s2"}},
+		Workspaces: []mux.Workspace{{ID: "$1", Label: "WS 8880", AgentStatus: "blocked"}, {ID: "$2"}},
 		Tabs: []mux.Tab{{ID: "@1", Label: "cycle", WorkspaceID: "$1"},
 			{ID: "@2", Label: "build", WorkspaceID: "$1", AgentStatus: "blocked"}, {ID: "@3", Label: "x", WorkspaceID: "$2"}},
 		Agents: []mux.Agent{
@@ -250,5 +251,27 @@ func TestOldEntries(t *testing.T) {
 	}
 	if err := m.Prompt(ctx, "t1-impl", "Task 1, check."); err != nil {
 		t.Fatalf("prompt to an agent idle for 25h: %v", err)
+	}
+}
+
+// A session without @baton_label (the user's own, even when named after the task) is no task's workspace: open does
+// not reuse it, park and close never kill it (review f4).
+func TestSessionWithoutLabelIsNoTask(t *testing.T) {
+	f := &fake{rows: []string{
+		strings.Replace(line("$1", "", "@1", "w", "%1", "", "", "zsh"), sep+"s1"+sep, sep+"my-task"+sep, 1),
+		line("$2", board.WSLabel("my-task"), "@2", "dev", "%2", "", "", "zsh"),
+	}}
+	m, _ := newMux(f)
+	snap, err := m.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, ok := board.TaskWorkspace(snap, "my-task"); !ok || w.ID != "$2" {
+		t.Errorf("task workspace = %+v %v, want $2", w, ok)
+	}
+	f.rows = f.rows[:1]
+	snap, _ = m.Snapshot(context.Background())
+	if w, ok := board.TaskWorkspace(snap, "my-task"); ok {
+		t.Errorf("the user's session taken for the task: %+v", w)
 	}
 }
