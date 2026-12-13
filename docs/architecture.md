@@ -96,8 +96,10 @@ generated Tasks block in the vault. `baton doctor migrate` converts a note in pl
 baton starts role agents through `agent.Runtime` in panes from `mux.Mux`. Agent hooks (session start, stop,
 post-tool) call back into baton to inject context and record milestones, so agents do not have to.
 
-Each task's and epic's `.claude/settings.json` comes from the `settings.json` template (`internal/assets`) and runs
-`baton hook <event>` (stdin: Claude Code's event). The hooks find the note from the session's folder alone, in either
+Each task's and epic's `.claude/settings.json` comes from the `settings.json` template (`internal/assets`, the same
+for `new`, `epic new` and `doctor hooks`), denies `task close`/`baton close` to the agents however they name it, and
+runs `baton hook <event>` (stdin: Claude Code's event; `$TASK_BATON_BIN`, and the bash hook with `TASK_BATON=0` or
+without baton). The hooks find the note from the session's folder alone, in either
 layout and with a broken config (`store.HookNote`: the vault note its CLAUDE.md names, else TASK.md / EPIC.md, up the
 tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem goes to stderr):
 

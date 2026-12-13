@@ -43,9 +43,15 @@ multiplexer, not only herdr.
   `TASK_ROLES_DIR`, when set, still wins; the bash stops passing it by default. `baton doctor roles` shows the source
   of each.
 - **The hooks are `baton hook session-start|post-tool|stop|agent-state`.** The settings template runs
-  `sh -c 'command -v baton >/dev/null 2>&1 && baton hook <event> || exec bash "$0"' '<the .sh>'`, so a machine
-  without baton, or with one older than this, keeps the bash hook until 5c. `baton doctor hooks [--apply]` rewrites
-  every task's and epic's `.claude/settings.json` (a dry run by default).
+  `sh -c 'b=${TASK_BATON_BIN:-baton}; [ "${TASK_BATON:-}" != 0 ] && command -v "$b" … && "$b" hook <event> || exec bash "$0"' '<the .sh>'`,
+  so a machine without baton, one older than this, or a session with `TASK_BATON=0` keeps the bash hook until 5c
+  (`TASK_BATON_BIN` names the binary, as for the commands). `baton doctor hooks [--apply]` rewrites every task's and
+  epic's `.claude/settings.json` (a dry run by default); `new`, `add-repo` and `epic new` render the same template,
+  so the two never differ.
+- **Only the user closes a task.** `close` is a baton command now, so the folders' settings deny it however an agent
+  names it: `Bash(task close:*)`, `Bash(baton close:*)`, `Bash(*task close*)`, `Bash(*baton close*)` (an absolute
+  path, `env`, `bash -c`, variables in front). A shell alias is not seen by the rules (an agent's shell does not load
+  the user's aliases); the user's `! task close .` does not go through permissions.
 - **Maintenance lives under `doctor`** (`hooks`, `roles`, `migrate`, `vault`, `relayout`, `compact-memory`,
   `migrate-stage`, `panels`); the bash's old names delegate to it.
 
