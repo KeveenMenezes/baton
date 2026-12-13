@@ -7,8 +7,9 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
 
 > Status: early. The design comes from a bash tool used daily; it is being ported here command by command
 > ([roadmap](docs/roadmap.md)). Today baton holds the task data and the cycle (`log`, `lint`, `rotate`, `next`,
-> `summary`, `accept`, `finding`, `stage`, `ready`, `approve`, `map`) on the bash tool's folder layout, and the
-> bash tool calls it for those commands.
+> `summary`, `accept`, `finding`, `stage`, `ready`, `approve`, `map`), the reads (`status`, `list`, `map render`,
+> `stats`) and the trackers (`tracker`: GitHub and Azure Boards) on the bash tool's folder layout, and the bash tool
+> calls it for those commands.
 
 ## Ideas
 - **Notes are the memory.** Each task is a Markdown note (an Obsidian vault works) that survives context
