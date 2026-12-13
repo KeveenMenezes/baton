@@ -30,6 +30,7 @@ internal/watch      baton watch: the daemon (adapters bash/, launchd/, systemd/)
 internal/config     ~/.config/baton/config.toml
 internal/agentstate the agents' registry, fed by Claude's hooks (mux tmux/none)
 internal/preflight  the [[preflight]] checks of config.toml
+internal/tui        the live screens in Bubble Tea (board, cycle panel, map, hub); actions through the Actions port
 ```
 Dependencies point inwards: `cli → store/tracker/mux/agent → cycle/memory → model`. A new package needs a rule in
 `internal/archtest/arch_test.go` and a line in `docs/architecture.md`, or the tests fail.

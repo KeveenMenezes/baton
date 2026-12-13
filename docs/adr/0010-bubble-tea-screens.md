@@ -1,4 +1,4 @@
-# 0009 — The live screens in Bubble Tea; their actions through the bash task until Phase 5a
+# 0010 — The live screens in Bubble Tea; their actions through the bash task until Phase 5a
 
 - Status: accepted
 - Date: 2026-12-13

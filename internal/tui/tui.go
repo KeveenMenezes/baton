@@ -1,7 +1,7 @@
 // Package tui is what the screens share: the palette of the bash task's panels, text cutting by characters (the
 // bash ${#s}), the Actions port the screens act through and the program runner. Each screen is a subpackage with a
 // pure frame function (golden-tested) and a Bubble Tea model; the data comes from loaders the cli injects, the
-// actions from Actions (the bash task until Phase 5a ports each command, ADR 0009).
+// actions from Actions (the bash task until Phase 5a ports each command, ADR 0010).
 package tui
 
 import (
