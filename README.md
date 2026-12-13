@@ -35,6 +35,7 @@ An environment variable still wins over the file: the bash `task` passes its roo
 folders holding `<id>/TASK.md` and `_epics/<id>/EPIC.md`) and its other values; the variables are in
 [docs/architecture.md](docs/architecture.md#the-seam-with-the-bash-task-fase-2), the decision in
 [ADR 0006](docs/adr/0006-config-file.md). Without a file and without `BATON_ROOTS`: `~/baton/notes`.
+Paths take `~` and `$VARS` and must come out absolute (an unset variable is an error).
 
 ## Contributing (people and agents)
 Start with [AGENTS.md](AGENTS.md), then [docs/architecture.md](docs/architecture.md). `make check` must be green.

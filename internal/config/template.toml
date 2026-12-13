@@ -3,7 +3,7 @@
 # An environment variable still wins over this file (the bash `task` passes its own values): see `baton config show`.
 # Paths take ~ and $VARS.
 
-# Multiplexer: herdr | tmux | none. Default herdr.
+# Multiplexer: herdr | none (tmux comes with its adapter). Default herdr.
 # mux = "herdr"
 
 # Agent runtime of the role agents: claude.

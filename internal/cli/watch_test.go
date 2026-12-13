@@ -99,3 +99,36 @@ func TestWatchInstallOnlyFromHome(t *testing.T) {
 		t.Error("installed from another checkout")
 	}
 }
+
+// With the spaces in config.toml the plist names the file, not its roots: BATON_ROOTS would drop the file's spaces
+// (names, accounts) in the daemon and freeze them at install time.
+func TestWatchInstallKeepsConfigSpaces(t *testing.T) {
+	home := t.TempDir()
+	dot := filepath.Join(home, "dotfiles")
+	_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
+	bin := filepath.Join(dot, "bin", "task")
+	_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
+	dir, run := fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "TASK_LAUNCHAGENTS": filepath.Join(home, "LA"),
+		"TASK_WATCH_LAUNCHCTL": "0", "PATH": "/usr/bin:/bin"})
+	cfg := filepath.Join(home, "c.toml")
+	if err := os.WriteFile(cfg, []byte("[[spaces]]\nname = \"acme\"\nroot = \""+filepath.Dir(dir)+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	saved := host.Getenv
+	host.Getenv = func(k string) string {
+		switch k {
+		case "BATON_ROOTS":
+			return ""
+		case "BATON_CONFIG":
+			return cfg
+		}
+		return saved(k)
+	}
+	launchRun = func(context.Context, string, ...string) (string, error) { return "", nil }
+	t.Cleanup(func() { launchRun = nil })
+	must(t)(run("watch", "install"))
+	b, _ := os.ReadFile(filepath.Join(home, "LA", "dev.task.watch.plist"))
+	if strings.Contains(string(b), "BATON_ROOTS") || !strings.Contains(string(b), "<key>BATON_CONFIG</key>\n    <string>"+cfg) {
+		t.Errorf("plist with the file's spaces:\n%s", b)
+	}
+}

@@ -127,8 +127,8 @@ func runWatch(args []string, out, errw io.Writer) error {
 	return nil
 }
 
-// watchInstall renders the launchd agent for this baton, with the roots, the task binary and the PATH of the
-// shell that installed it. Ported from cmd_watch install (dotfiles task/watch.sh).
+// watchInstall renders the launchd agent for this baton, with the roots (when the environment gave them; else the
+// config file's path), the task binary and the PATH of the shell that installed it. Ported from cmd_watch install (dotfiles task/watch.sh).
 func (e *env) watchInstall(ctx context.Context) error {
 	dot, home := e.checkout()
 	if !home {
@@ -139,10 +139,14 @@ func (e *env) watchInstall(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("this binary: %w", err)
 	}
-	env := map[string]string{"PATH": host.Getenv("PATH"), "HOME": e.Watch.Home, "TASK_BIN": e.taskBin(),
-		"BATON_ROOTS": strings.Join(e.st.Roots, ":"), "BATON_PROG": e.Prog}
+	env := map[string]string{"PATH": host.Getenv("PATH"), "HOME": e.Watch.Home, "TASK_BIN": e.taskBin(), "BATON_PROG": e.Prog}
+	// Roots that came from config.toml stay out: the daemon reads the same file (BATON_CONFIG / XDG_CONFIG_HOME go
+	// along), so its spaces keep their names and accounts and a later edit of the file reaches it.
+	if strings.HasPrefix(e.Sources["spaces"], "env") {
+		env["BATON_ROOTS"] = strings.Join(e.st.Roots, ":")
+	}
 	for _, k := range []string{"TASK_DOTFILES", "TASK_CONFIG", "HERDR_BIN_PATH", "XDG_CACHE_HOME", "TASK_NOTIFY", "TASK_WATCH_LABEL",
-		"TASK_WORK_GH_ORGS", "TASK_PERSONAL_REPOS_DIR"} {
+		"TASK_WORK_GH_ORGS", "TASK_PERSONAL_REPOS_DIR", "BATON_SPACES", "BATON_CONFIG", "XDG_CONFIG_HOME"} {
 		if v := host.Getenv(k); v != "" {
 			env[k] = v
 		}

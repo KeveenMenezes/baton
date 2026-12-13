@@ -115,6 +115,12 @@ func TestParseInvalid(t *testing.T) {
 		{"unknown key", "mux = \"none\"\ncolour = 1", "unknown key colour"},
 		{"unknown space key", "[[spaces]]\nroot = \"/w\"\nrot = 1", "unknown key spaces.rot"},
 		{"mux", `mux = "screen"`, `mux = "screen"`},
+		{"tmux not yet", `mux = "tmux"`, "not supported yet"},
+		{"relative root", "[[spaces]]\nroot = \"notes\"", `spaces[0].root = "notes": not an absolute path`},
+		{"dot root", "[[spaces]]\nroot = \"./notes\"", "not an absolute path"},
+		{"unset var root", "[[spaces]]\nroot = \"$UNSET/tasks\"", `spaces[0].root = "$UNSET/tasks": $UNSET not set`},
+		{"unset braced var", "[[spaces]]\nroot = \"/a\"\nrepos = \"${NOPE}/p\"", "spaces[0].repos = \"${NOPE}/p\": $NOPE not set"},
+		{"relative claude dir", `claude_dirs = ["claude"]`, `claude_dirs = "claude"`},
 		{"runtime", `runtime = "codex"`, `runtime = "codex"`},
 		{"role", "[roles.boss]\nmodel = \"x\"", "[roles.boss]"},
 		{"negative", "[limits]\nlog_keep = -1", "limits.log_keep = -1"},
@@ -132,6 +138,13 @@ func TestParseInvalid(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), "c.toml") {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}
+	}
+}
+
+func TestParseTildeWithoutHome(t *testing.T) {
+	_, err := Parse([]byte("[[spaces]]\nroot = \"~/tasks\""), "c.toml", env(map[string]string{}))
+	if err == nil || !strings.Contains(err.Error(), "HOME is not set") {
+		t.Errorf("~ without HOME: %v", err)
 	}
 }
 

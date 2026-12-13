@@ -168,16 +168,27 @@ func Parse(b []byte, file string, getenv func(string) string) (Config, error) {
 	}
 	c.File = file
 	home := getenv("HOME")
-	exp := func(p string) string { return expand(p, home, getenv) }
+	var bad error // the first path that does not expand to an absolute one: a relative root follows the cwd
+	exp := func(key, p string) string {
+		x, err := expand(p, home, getenv)
+		if err != nil && bad == nil {
+			bad = fmt.Errorf("%s = %q: %w", key, p, err)
+		}
+		return x
+	}
 	for i := range c.ClaudeDirs {
-		c.ClaudeDirs[i] = exp(c.ClaudeDirs[i])
+		c.ClaudeDirs[i] = exp("claude_dirs", c.ClaudeDirs[i])
 	}
 	for i := range c.Spaces {
 		s := &c.Spaces[i]
-		s.Root, s.Repos, s.Worktrees = exp(s.Root), exp(s.Repos), exp(s.Worktrees)
+		at := fmt.Sprintf("spaces[%d].", i)
+		s.Root, s.Repos, s.Worktrees = exp(at+"root", s.Root), exp(at+"repos", s.Repos), exp(at+"worktrees", s.Worktrees)
 		if s.Name == "" {
 			s.Name = positional(i, s.Root)
 		}
+	}
+	if bad != nil {
+		return Config{}, fmt.Errorf("%s: %w", file, bad)
 	}
 	if err := c.validate(); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", file, err)
@@ -200,7 +211,10 @@ func (c Config) validate() error {
 		}
 		return fmt.Errorf("%s = %q: want one of %s", what, v, strings.Join(ok, ", "))
 	}
-	if err := oneOf("mux", c.Mux, "herdr", "tmux", "none"); err != nil {
+	if c.Mux == "tmux" {
+		return errors.New(`mux = "tmux": not supported yet (herdr or none)`)
+	}
+	if err := oneOf("mux", c.Mux, "herdr", "none"); err != nil {
 		return err
 	}
 	if err := oneOf("runtime", c.Runtime, "claude"); err != nil {
@@ -267,10 +281,31 @@ func positional(i int, root string) string {
 	return filepath.Base(root)
 }
 
-// expand turns a leading ~ into home and $VAR / ${VAR} into their values.
-func expand(p, home string, getenv func(string) string) string {
+// expand turns a leading ~ into home and $VAR / ${VAR} into their values. An empty path stays empty (not set); any
+// other must come out absolute, and an unset or empty variable (HOME for ~ too) is an error, never a shorter path.
+func expand(p, home string, getenv func(string) string) (string, error) {
+	if p == "" {
+		return "", nil
+	}
 	if p == "~" || strings.HasPrefix(p, "~/") {
+		if home == "" {
+			return "", errors.New("HOME is not set")
+		}
 		p = home + p[1:]
 	}
-	return os.Expand(p, getenv)
+	var unset []string
+	x := os.Expand(p, func(k string) string {
+		v := getenv(k)
+		if v == "" {
+			unset = append(unset, "$"+k)
+		}
+		return v
+	})
+	if len(unset) > 0 {
+		return "", fmt.Errorf("%s not set", strings.Join(unset, ", "))
+	}
+	if !filepath.IsAbs(x) {
+		return "", errors.New("not an absolute path (start it with /, ~ or $HOME)")
+	}
+	return x, nil
 }
