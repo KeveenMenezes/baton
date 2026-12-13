@@ -148,7 +148,7 @@ func runMap(args []string, out, errw io.Writer) error {
 		}); err != nil {
 			return err
 		}
-		if err := store.AppendEffects(e.Effects, []cycle.Effect{{"map-pane"}}); err != nil {
+		if err := store.AppendEffects(e.Effects, r.ID, []cycle.Effect{{"map-pane"}}); err != nil {
 			e.warn(err.Error())
 		}
 		return nil

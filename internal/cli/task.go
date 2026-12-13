@@ -114,7 +114,7 @@ func (e *env) facts(dir string) (cycle.Facts, error) {
 // the messages on the way (the closing message is the caller's).
 func (e *env) apply(r store.Ref, o cycle.Outcome) {
 	e.logTask(r, o.Log...)
-	if err := store.AppendEffects(e.Effects, o.Effects); err != nil {
+	if err := store.AppendEffects(e.Effects, r.ID, o.Effects); err != nil {
 		e.warn(err.Error())
 	}
 	for _, w := range o.Warnings {

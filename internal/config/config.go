@@ -50,7 +50,7 @@ type Env struct {
 	TaskKB   int      // TASK.md size limit: TASK_MD_MAX_KB, default 12
 	EpicKB   int      // EPIC.md size limit: EPIC_MD_MAX_KB, default 10
 	Prog     string   // the name errors carry: BATON_PROG (the bash task sets "task"), default "baton"
-	Effects  string   // BATON_EFFECTS: file the transitions' effects are appended to (one JSON array a line)
+	Effects  string   // BATON_EFFECTS: file the transitions' effects are appended to (one JSON array a line: id, kind, arguments)
 	StageBy  string   // who moves a stage: TASK_STAGE_BY, default "user"
 	CycleOff bool     // TASK_CYCLE_ROLES=0: no role effects (tests)
 }

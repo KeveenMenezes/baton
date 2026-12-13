@@ -196,7 +196,7 @@ func TestMapCommand(t *testing.T) {
 	dir, run := fixture(t, nil)
 	ok := must(t)
 	ok(run("map", "t1", "add-node", "api", "service", "The API", "--summary=routes"))
-	if e := effects(t, dir); len(e) != 1 || e[0] != `["map-pane"]` {
+	if e := effects(t, dir); len(e) != 1 || e[0] != `["t1","map-pane"]` {
 		t.Errorf("add-node: effects %v", e)
 	}
 	ok(run("map", "t1", "add-node", "db", "data", "DB", "--status", "fazendo"))

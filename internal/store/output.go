@@ -103,15 +103,15 @@ func EnsureList(dir, name string) error {
 	return nil
 }
 
-// AppendEffects appends a transition's effects to path, one JSON array a line, for the bash `task` to run (ADR
-// 0004). Nothing happens when path is empty.
-func AppendEffects(path string, effs []cycle.Effect) error {
+// AppendEffects appends a transition's effects to path, one JSON array a line (the task id, the kind, its arguments),
+// for the bash `task` to run (ADR 0004). Nothing happens when path is empty.
+func AppendEffects(path, id string, effs []cycle.Effect) error {
 	if path == "" || len(effs) == 0 {
 		return nil
 	}
 	var b strings.Builder
 	for _, e := range effs {
-		b.WriteString(jstrs(e).jq())
+		b.WriteString(jstrs(append([]string{id}, e...)).jq())
 		b.WriteByte('\n')
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)

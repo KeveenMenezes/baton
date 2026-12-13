@@ -365,12 +365,12 @@ func TestOutputs(t *testing.T) {
 	}
 
 	effs := filepath.Join(dir, "effects")
-	if err := AppendEffects("", []cycle.Effect{{"relabel"}}); err != nil {
+	if err := AppendEffects("", "t1", []cycle.Effect{{"relabel"}}); err != nil {
 		t.Errorf("no effects file: nothing to do: %v", err)
 	}
-	_ = AppendEffects(effs, []cycle.Effect{{"relabel"}, {"say-implementer", "it's \"done\""}})
-	_ = AppendEffects(effs, []cycle.Effect{{"exit", "done", "0"}})
-	if got := mustRead(t, effs); got != "[\"relabel\"]\n[\"say-implementer\",\"it's \\\"done\\\"\"]\n[\"exit\",\"done\",\"0\"]\n" {
+	_ = AppendEffects(effs, "t1", []cycle.Effect{{"relabel"}, {"say-implementer", "it's \"done\""}})
+	_ = AppendEffects(effs, "t1", []cycle.Effect{{"exit", "done", "0"}})
+	if got := mustRead(t, effs); got != "[\"t1\",\"relabel\"]\n[\"t1\",\"say-implementer\",\"it's \\\"done\\\"\"]\n[\"t1\",\"exit\",\"done\",\"0\"]\n" {
 		t.Errorf("effects, one jq -c line each:\n%s", got)
 	}
 }
