@@ -13,6 +13,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/store"
+
+	"github.com/KeveenMenezes/baton/internal/tui/tuitest"
 )
 
 const taskMD = `---
@@ -274,8 +276,25 @@ func TestMapCommand(t *testing.T) {
 	if code, _, errw := run("map", "t1", "render", "--cols", "x"); code != 2 || !strings.Contains(errw, "argument --cols: invalid int value: 'x'") {
 		t.Errorf("render --cols x: %d %q", code, errw)
 	}
-	if code, _, errw := run("map", "t1", "render", "--watch"); code == 0 || !strings.Contains(errw, "bash task") {
-		t.Errorf("render --watch: %d %q", code, errw)
+	if code, _, errw := run("map", "t1", "render", "--watch"); code == 0 || !strings.Contains(errw, "needs a terminal") {
+		t.Errorf("render --watch without a terminal: %d %q", code, errw)
+	}
+	// the panel: the map under the task's title; it redraws when map.json changes; ? shows the legend
+	var first, second, help string
+	host.Screen = func(m tea.Model) (tea.Model, error) {
+		m = tuitest.Drive(m, m.Init())
+		first = m.View().Content
+		ok(run("map", "t1", "set", "api", "doing"))
+		m = tuitest.Send(m, tuitest.Key("r"))
+		second = m.View().Content
+		m = tuitest.Send(m, tuitest.Key("?"))
+		help = m.View().Content
+		return m, nil
+	}
+	ok(run("map", "t1", "render", "--watch"))
+	if !strings.Contains(first, "t1") || !strings.Contains(first, "The API") || first == second ||
+		!strings.Contains(help, "map: A ──> B = A depends on B · r redraw") {
+		t.Errorf("watch:\n%s\n--\n%s\n--\n%s", first, second, help)
 	}
 }
 
