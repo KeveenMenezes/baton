@@ -118,7 +118,9 @@ func runWatch(args []string, out, errw io.Writer) error {
 	}
 	w := &watch.Watcher{Env: e.Watch, Mux: e.muxOf(), Store: e.st, Steps: steps, Home: home, Self: dot,
 		Notify: e.Screen.Notify, Now: host.Now, Out: out}
-	w.Env.Dotfiles = e.shown(w.Env.Dotfiles)
+	if w.Env.Dotfiles = host.Getenv("TASK_DOTFILES"); w.Env.Dotfiles == "" { // as the bash says it
+		w.Env.Dotfiles = "~/dotfiles"
+	}
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	w.Loop(ctx, time.Duration(interval)*time.Second, once)
@@ -139,7 +141,7 @@ func (e *env) watchInstall(ctx context.Context) error {
 	}
 	env := map[string]string{"PATH": host.Getenv("PATH"), "HOME": e.Watch.Home, "TASK_BIN": e.taskBin(),
 		"BATON_ROOTS": strings.Join(e.st.Roots, ":"), "BATON_PROG": e.Prog}
-	for _, k := range []string{"TASK_DOTFILES", "HERDR_BIN_PATH", "XDG_CACHE_HOME", "TASK_NOTIFY", "TASK_WATCH_LABEL",
+	for _, k := range []string{"TASK_DOTFILES", "TASK_CONFIG", "HERDR_BIN_PATH", "XDG_CACHE_HOME", "TASK_NOTIFY", "TASK_WATCH_LABEL",
 		"TASK_WORK_GH_ORGS", "TASK_PERSONAL_REPOS_DIR"} {
 		if v := host.Getenv(k); v != "" {
 			env[k] = v
