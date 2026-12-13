@@ -6,7 +6,7 @@ tracker or agent runtime is in use.
 
 ```mermaid
 flowchart LR
-  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight & agentstate & assets
+  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight & agentstate & assets & shellcmd
   preflight[internal/preflight] --> config
   screen[internal/screen] --> cycle & mux & agent & board
   watch[internal/watch] --> store & mux
@@ -18,6 +18,7 @@ flowchart LR
   mux[internal/mux] --> model & agentstate
   agentstate[internal/agentstate]
   assets[internal/assets]
+  shellcmd[internal/shellcmd]
   agent[internal/agent] --> model
   cycle[internal/cycle] --> model
   memory[internal/memory]
@@ -43,6 +44,7 @@ flowchart LR
 | `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `tmux/` (sessions, windows and panes; labels and tokens in `@baton_*` options; the agents from the registry), `none/` (prints the command to start a role and the text to paste; the agents from the registry), `desktop/` (osascript / notify-send), `fake/` (in memory, for tests) (ADR 0009) | `model`, `config`, `agentstate` | processes via adapters |
 | `internal/agentstate` | the agent registry: the status and session of each Claude Code session, from its hooks (`baton hook agent-state`), one JSON file per session under `$XDG_STATE_HOME/baton/agents` (ADR 0009) | – | the registry folder |
 | `internal/assets` | the roles and templates baton ships, embedded (`embed`): the role prompts and `settings-200k.json`, the notes' and folders' templates (`TASK.md`, `EPIC.md`, `CLAUDE-*.md`, `.claude/settings.json`); `<name>` in `~/.config/baton/{roles,templates}/` replaces one, `<name>.local.md` is appended; `Materialize` writes the composed roles to `$XDG_STATE_HOME/baton/roles` for the agents (TASK_ROLES_DIR, when set, wins) | – | reads the override folder, writes the roles' state folder |
+| `internal/shellcmd` | what a shell command an agent ran did, as the PostToolUse hook reads it: a `git push`, a `gh pr create` and its URL, a test run and whether its output shows a failure, the folder it ran in; quoted strings and heredocs never count (ported from `post-tool.sh`) | – | pure |
 | `internal/agent[/…]` | the agent names and the runtime port; `claude/` (Claude Code's command line for a role) | `model`, `config` | builds command lines |
 
 The table is enforced by `internal/archtest`.

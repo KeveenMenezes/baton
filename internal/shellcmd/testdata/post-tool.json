@@ -1,0 +1,330 @@
+[
+  {
+    "cmd": "git push",
+    "out": "To github.com:o/r.git\n   a..b  main -> main",
+    "push": true,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "git push",
+    "out": "Everything up-to-date",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "git push --dry-run origin x",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "git push -n",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "cd baton && git push -u origin feature/x",
+    "out": "",
+    "push": true,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "git -C baton push",
+    "out": "",
+    "push": true,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "GH_TOKEN=$(gh auth token) git push",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "echo 'git push' > notes.txt",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "git commit -m \"fix; git push later\"",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "git pushx",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "(git push)",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "cat <<EOF > x.sh\ngit push\ngo test ./...\nEOF\nchmod +x x.sh",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "gh pr create --title t --body b",
+    "out": "https://github.com/o/r/pull/12",
+    "push": false,
+    "pr": "https://github.com/o/r/pull/12",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "gh pr create --fill",
+    "out": "Warning: x\nhttps://github.com/o/r/pull/3\nhttps://github.com/o/r/pull/4",
+    "push": false,
+    "pr": "https://github.com/o/r/pull/4",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "gh pr create --fill",
+    "out": "no url",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "echo gh pr create",
+    "out": "https://github.com/o/r/pull/9",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "go test ./...",
+    "out": "ok  x 0.1s",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "go test ./... "
+  },
+  {
+    "cmd": "go test ./... 2>&1 | tail -3",
+    "out": "ok  x",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "go test ./... "
+  },
+  {
+    "cmd": "go test ./...",
+    "out": "--- FAIL: TestX\nFAIL",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "cd baton && make check",
+    "out": "ok",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "make check "
+  },
+  {
+    "cmd": "make check 2>&1 | tail -20",
+    "out": "lint: 3 failures",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "CGO_ENABLED=0 GOFLAGS=-count=1 go test -race ./internal/... > /tmp/out.txt",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "CGO_ENABLED=0 GOFLAGS=-count=1 go test -race ./internal/... /tmp/out.txt "
+  },
+  {
+    "cmd": "x=$(go test ./...)",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "go test ./... "
+  },
+  {
+    "cmd": "npm run test -- --watch=false",
+    "out": "Tests: 10 passed",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "npm run test -- --watch=false "
+  },
+  {
+    "cmd": "pnpm test",
+    "out": "1 failed",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "python3 -m pytest -q tests/",
+    "out": "12 passed",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "python3 -m pytest -q tests/ "
+  },
+  {
+    "cmd": "pytest",
+    "out": "not ok 1 - x",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "bash test/e2e.sh",
+    "out": "all green",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "bash test/e2e.sh "
+  },
+  {
+    "cmd": "./test/unit.sh --fast",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "./test/unit.sh --fast "
+  },
+  {
+    "cmd": "cargo test",
+    "out": "test result: ok. Failed: 0",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "cargo test "
+  },
+  {
+    "cmd": "dotnet test",
+    "out": "Failed: 2",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "bundle exec rspec spec/x_spec.rb",
+    "out": "3 examples, 0 failures",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "bundle exec rspec spec/x_spec.rb "
+  },
+  {
+    "cmd": "npx vitest run",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "npx vitest run "
+  },
+  {
+    "cmd": "echo \"go test ./...\"",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "git commit -m 'make check (go test) green'",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "go vet ./... && go test ./... && echo done",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "go test ./... "
+  },
+  {
+    "cmd": "cd /tmp/x; go test ./pkg/... -run 'TestA|TestB'",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "go test ./pkg/... -run 'TestA|TestB' "
+  },
+  {
+    "cmd": "go test ./very/long/package/path/./very/long/package/path/./very/long/package/path/./very/long/package/path/./very/long/package/path/./very/long/package/path/",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": true,
+    "run": "go test ./very/long/package/path/./very/long/package/path/./very/long/package/path/./very/long/packa"
+  },
+  {
+    "cmd": "cat <<'EOF'\nmake check\nEOF",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "cat <<-EOF\n\tgit push\n\tEOF\ngit status",
+    "out": "",
+    "push": false,
+    "pr": "",
+    "test": false,
+    "run": ""
+  },
+  {
+    "cmd": "go test ./... ; git push origin HEAD",
+    "out": "ok",
+    "push": true,
+    "pr": "",
+    "test": true,
+    "run": "go test ./... "
+  }
+]
