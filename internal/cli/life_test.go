@@ -529,4 +529,12 @@ func TestNewEpicOfTheSpaceAsked(t *testing.T) {
 		!strings.Contains(errw, "epic solo is not in the work space") {
 		t.Errorf("--work with a personal epic: %d %s", code, errw)
 	}
+	// run from a personal task's folder, the personal 0-loose wins with no flag
+	wd := host.Getwd
+	defer func() { host.Getwd = wd }()
+	host.Getwd = func() (string, error) { return filepath.Join(root2, "mine"), nil }
+	ok(w.run("new", "-", "there", "--repo", "api", "--epic", "0-loose", "--no-open"))
+	if !store.Exists(filepath.Join(root2, "there", "TASK.md")) {
+		t.Error("the task is not in the space of the folder it was made from")
+	}
 }

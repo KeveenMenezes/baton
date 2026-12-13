@@ -128,12 +128,12 @@ func (s *Store) EpicIn(i int, want string) (string, bool) {
 // Epic finds an epic by its id or its upstream ref (the epic note's front matter ref): the root index and the id.
 // Ported from require_epic (dotfiles task/epic.sh).
 func (s *Store) Epic(want string) (int, string, bool) {
-	for i, r := range s.Roots {
-		if v := s.Vault(i); (v != "" && isFile(VaultEpic(v, want))) || isFile(OldEpic(r, want)) {
+	for _, i := range s.order() {
+		if v, r := s.Vault(i), s.Roots[i]; (v != "" && isFile(VaultEpic(v, want))) || isFile(OldEpic(r, want)) {
 			return i, want, true
 		}
 	}
-	for i := range s.Roots {
+	for _, i := range s.order() {
 		one := &Store{Roots: s.Roots[i : i+1], Vaults: []string{s.Vault(i)}}
 		for _, f := range one.Epics() {
 			if b, err := os.ReadFile(f); err == nil && memory.FrontMatter(string(b), "ref") == want {

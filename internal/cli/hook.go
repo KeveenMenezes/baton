@@ -120,7 +120,7 @@ func newHookEnv(in hookInput, errw io.Writer) *hookEnv {
 	if cwd == "" {
 		cwd, _ = host.Getwd()
 	}
-	return &hookEnv{env: &env{Env: e, st: store.New(e.Roots, e.Notes...), out: io.Discard, errw: errw, cwd: cwd},
+	return &hookEnv{env: preferHere(&env{Env: e, st: store.New(e.Roots, e.Notes...), out: io.Discard, errw: errw, cwd: cwd}),
 		in: in, configErr: err}
 }
 

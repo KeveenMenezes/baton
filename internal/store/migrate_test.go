@@ -182,6 +182,30 @@ func TestMigrateConvert(t *testing.T) {
 }
 
 // Two spaces may share an id (each has its 0-loose epic): each copy is planned and moves to its own space's vault.
+func TestPreferSameIDInTwoSpaces(t *testing.T) {
+	r1, r2 := t.TempDir(), t.TempDir()
+	for _, r := range []string{r1, r2} {
+		put(t, filepath.Join(r, "_epics", "0-loose", "EPIC.md"), "# epic\n")
+		put(t, OldTask(r, "t1"), "# t1\n")
+	}
+	for _, c := range []struct {
+		prefer int
+		root   string
+	}{{0, r1}, {1, r2}, {7, r1}} {
+		s := New([]string{r1, r2})
+		s.Prefer = c.prefer
+		if i, id, ok := s.Epic("0-loose"); !ok || id != "0-loose" || s.Roots[i] != c.root {
+			t.Errorf("prefer %d: epic in %d", c.prefer, i)
+		}
+		if n := s.EpicNote("0-loose"); n != filepath.Join(c.root, "_epics", "0-loose", "EPIC.md") {
+			t.Errorf("prefer %d: epic note %s", c.prefer, n)
+		}
+		if r, err := s.Task("t1", "/"); err != nil || r.Dir != filepath.Join(c.root, "t1") {
+			t.Errorf("prefer %d: task %+v", c.prefer, r)
+		}
+	}
+}
+
 func TestMigrateSameIDInTwoSpaces(t *testing.T) {
 	r1, v1, r2, v2 := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	put(t, filepath.Join(r1, "_epics", "0-loose", "EPIC.md"), "# work\n")

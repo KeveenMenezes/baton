@@ -20,6 +20,23 @@ type Store struct {
 	Roots  []string
 	Vaults []string      // per root, by position: the vault of that root's space ("" when none)
 	Wait   time.Duration // how long a lock is waited for (the bash with_lock: 10 s)
+	// Prefer is the root looked in first when an id is found by name (a task, an epic): two spaces may share one
+	// (each has its 0-loose), and the space the command runs in wins. The others follow in order.
+	Prefer int
+}
+
+// order is the roots' indexes, Prefer first.
+func (s *Store) order() []int {
+	out := make([]int, 0, len(s.Roots))
+	if s.Prefer > 0 && s.Prefer < len(s.Roots) {
+		out = append(out, s.Prefer)
+	}
+	for i := range s.Roots {
+		if len(out) == 0 || i != out[0] {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // New returns a Store over roots (vaults: the vault of each root by position, none when left out).
@@ -68,7 +85,8 @@ func (s *Store) lookup(id string) (Ref, bool) {
 		return Ref{}, false
 	}
 	id = s.renamed(id)
-	for i, r := range s.Roots {
+	for _, i := range s.order() {
+		r := s.Roots[i]
 		d := filepath.Join(r, id)
 		if v := s.Vault(i); v != "" {
 			if n := VaultTask(v, id); isFile(n) {
@@ -102,7 +120,8 @@ func (s *Store) EpicNote(id string) string {
 	if id == "" || strings.ContainsAny(id, "/\\") {
 		return ""
 	}
-	for i, r := range s.Roots {
+	for _, i := range s.order() {
+		r := s.Roots[i]
 		if v := s.Vault(i); v != "" && isFile(VaultEpic(v, id)) {
 			return VaultEpic(v, id)
 		}

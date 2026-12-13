@@ -30,7 +30,13 @@ func newEnv(out, errw io.Writer) (*env, error) {
 	if err != nil {
 		return nil, fmt.Errorf("working folder: %w", err)
 	}
-	return &env{Env: e, st: store.New(e.Roots, e.Notes...), out: out, errw: errw, cwd: cwd}, nil
+	return preferHere(&env{Env: e, st: store.New(e.Roots, e.Notes...), out: out, errw: errw, cwd: cwd}), nil
+}
+
+// preferHere makes the space of the working folder win an id two spaces share (each has its 0-loose).
+func preferHere(e *env) *env {
+	e.st.Prefer = e.spaceAt(e.cwd)
+	return e
 }
 
 // exitCode ends a command with a code and no message (lint over the limit).
