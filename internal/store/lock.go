@@ -57,6 +57,12 @@ func (s *Store) flock(f *os.File, name string) (func(), error) {
 // writeAtomic replaces path with data: a temp file in the same folder (mode 0600, like mktemp), then rename (call
 // it under the lock).
 func writeAtomic(path string, data []byte, prefix string) error {
+	return writeAtomicMode(path, data, prefix, 0)
+}
+
+// writeAtomicMode is writeAtomic with the file's mode set (0: CreateTemp's 0600, as the bash's mktemp leaves the
+// notes' state files).
+func writeAtomicMode(path string, data []byte, prefix string, mode os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
@@ -65,7 +71,13 @@ func writeAtomic(path string, data []byte, prefix string) error {
 	if err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
-	_, werr := tmp.Write(data)
+	var werr error
+	if mode != 0 {
+		werr = tmp.Chmod(mode)
+	}
+	if werr == nil {
+		_, werr = tmp.Write(data)
+	}
 	cerr := tmp.Close()
 	if werr == nil {
 		werr = cerr
