@@ -347,7 +347,8 @@ func (s *Service) Up(ctx context.Context, t Task) (ws, tab string, err error) {
 	if ws, tab, _, ok := live(snap, t); ok {
 		return ws, tab, nil
 	}
-	if t.Epic.ID == "" && s.Desk != nil { // as task_up: a task without an epic goes to the loose one
+	// as task_up: a task without an epic goes to the loose one (one whose epic's note is gone keeps its epic: field)
+	if t.Epic.ID == "" && t.Notes.Field("epic") == "" && s.Desk != nil {
 		if t.Epic, err = s.Desk.LooseEpic(t); err != nil {
 			return "", "", fmt.Errorf("%s has no epic: %w", t.ID, err)
 		}

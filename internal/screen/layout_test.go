@@ -140,6 +140,13 @@ func TestUpTabs(t *testing.T) {
 		!m.Has("workspace Loose · Tasks without an epic") || !m.Has("tab w101 8880 · migracao-plataforma") {
 		t.Errorf("no epic: %v, loose %v, %q", err, d.loose, m.Calls)
 	}
+	// an epic: field whose note is not found is kept: not moved to the loose epic
+	gone := newNotes(model.State{})
+	gone.fields["epic"] = "70-gone"
+	s.Mux = &fake.Mux{}
+	if _, _, err := s.Up(context.Background(), Task{ID: "9-x", Notes: gone}); err == nil || len(d.loose) != 1 || gone.fields["epic"] != "70-gone" {
+		t.Errorf("epic note gone: %v, loose %v", err, d.loose)
+	}
 }
 
 func TestWIPCheck(t *testing.T) {
