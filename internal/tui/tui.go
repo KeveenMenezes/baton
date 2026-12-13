@@ -5,12 +5,11 @@
 package tui
 
 import (
-	"time"
-
 	"context"
 	"io"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -63,14 +62,16 @@ var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
 // Strip drops the color codes (the bash sed 's/\x1b\[[0-9;]*m//g').
 func Strip(s string) string { return sgr.ReplaceAllString(s, "") }
 
-// LastLine is the last line of a command's output without colors: what the bash panels showed of an action
-// ($(task … 2>&1 | tail -1)).
+// LastLine is the last non-blank line of a command's output without colors: what the bash panels showed of an
+// action ($(task … 2>&1 | sed 's/\x1b…//g' | grep -v '^$' | tail -1)).
 func LastLine(out string) string {
-	out = strings.TrimRight(out, "\n")
-	if i := strings.LastIndexByte(out, '\n'); i >= 0 {
-		out = out[i+1:]
+	lines := strings.Split(Strip(out), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) != "" {
+			return lines[i]
+		}
 	}
-	return Strip(out)
+	return ""
 }
 
 // Actions is how a screen acts on tasks: open, park, approve, stage… Until Phase 5a ports them, every action is a

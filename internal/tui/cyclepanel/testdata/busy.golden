@@ -1,0 +1,23 @@
+[1m8880 · migracao-fees[0m[38;2;107;107;107m  cycle[0m  [38;2;255;192;102mwiipo[0m
+
+[38;2;41;184;219m✓ build[0m[38;2;107;107;107m ─ [0m[38;2;255;192;102m✓ check[0m[38;2;107;107;107m ─ [0m[1m[38;2;152;195;121m▶ ship[0m
+[38;2;107;107;107min ship since Sun 13 Dec 15:19 · round 1[0m
+
+[38;2;107;107;107macceptance: 2/2 passing[0m
+[38;2;107;107;107mfindings: 0 blocking, 1 minor open[0m
+[38;2;107;107;107mmap: 1/3 done · 1 doing · 1 failed[0m
+
+[1mwaiting on you[0m
+  [38;2;255;192;102mconfirm:[0m ship → done: merged  [38;2;107;107;107m(y)[0m
+  [38;2;255;192;102mfailed:[0m  (db)
+  [38;2;255;192;102mPR:[0m 2 new comments (c sends them to the implementer)
+  [38;2;107;107;107mPR data stale since 15:24 (gh failed: VPN?)[0m
+  [38;2;255;192;102mdrafts:[0m 1 reply (a posts them)
+  [38;2;255;192;102mnudge:[0m no answer for 24 working hours (a copies it)
+
+[1mnext step[0m
+  Shipping: PR #12 open, waiting for the review of a colleague; the fee calculation moved to the 
+  service layer.
+  - stage ship · acceptance 2/2
+
+[38;2;107;107;107m14:39 check → build  14:59 build → check  15:19 check → ship[0m
