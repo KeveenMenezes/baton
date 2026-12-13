@@ -6,6 +6,7 @@
 //
 // Layout (a small Sugiyama): layers by longest path along the edges (A ──> B puts B one layer after A); a dummy
 // item in each layer an edge skips; layer order by barycenter sweeps; cross positions by the mean of the
-// neighbours; between two layers each bent edge gets its own channel. Flow East draws layers as columns, South as
-// rows.
+// neighbours; between two layers each bent edge gets its own channel, and an edge that swaps rows with another
+// reaches its row through a jog (a second channel after the others), so two edges never run along the same stretch
+// of a row. Flow East draws layers as columns, South as rows.
 package mapgraph

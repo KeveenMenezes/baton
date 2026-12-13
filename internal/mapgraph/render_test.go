@@ -35,6 +35,10 @@ var maps = map[string]cycle.Map{
 		Edges: edges("a", "b", "b", "c", "c", "d", "a", "d")},
 	"fan": {Nodes: []cycle.Node{node("s", "Service", "doing"), node("x", "X", "done"), node("y", "Y", "done"), node("z", "Z", "planned"), node("w", "W", "planned")},
 		Edges: edges("s", "x", "s", "y", "s", "z", "w", "y")},
+	// two links swap rows in a gap (cli → watch and the dummy of bash → notes): one of them takes a jog channel
+	"swap": {Nodes: []cycle.Node{node("cli", "baton CLI", "done"), node("screen", "screen effects", "doing"), node("watch", "watch daemon", "done"),
+		node("bash", "bash task", "failed"), node("notes", "TASK.md notes", "planned"), node("launchd", "launchd agent", "planned"), node("herdr", "herdr", "planned")},
+		Edges: edges("cli", "screen", "cli", "watch", "watch", "launchd", "screen", "herdr", "bash", "cli", "screen", "notes", "bash", "notes")},
 }
 
 func golden(t *testing.T, name, got string) {
