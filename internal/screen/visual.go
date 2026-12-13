@@ -116,12 +116,12 @@ func (s *Service) VisualDry(ctx context.Context, plan []VisualRow, epics []Epic)
 		if _, ok := board.EpicWorkspace(snap, e.Label, e.Short); n == 0 && !ok {
 			continue
 		}
-		set, clear := "wip", "wip_over"
+		set, unset := "wip", "wip_over"
 		if n > s.Env.WIPLimit {
-			set, clear = clear, set
+			set, unset = unset, set
 		}
 		out = append(out, fmt.Sprintf("  group %-10s %s=%d/%d (clears %s)", fmt.Sprintf("%q", groupNow(snap, e)), set, n,
-			s.Env.WIPLimit, clear))
+			s.Env.WIPLimit, unset))
 	}
 	return out
 }

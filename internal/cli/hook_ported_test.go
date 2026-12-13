@@ -16,10 +16,11 @@ import (
 )
 
 // The hooks' cases: each runs on a world of its own (hookWorld) and its golden in testdata/hooks/ holds what the hook
-// printed and the files it left. The goldens are recorded from the bash hooks (dotfiles task/hooks), so the port
-// gives the same for the same input:
+// printed and the files it left. The goldens were recorded from the bash hooks (dotfiles task/hooks, retired: in the
+// dotfiles' history), so the port gives the same for the same input; to record them again, from a dotfiles checkout
+// before the bash went:
 //
-//	go test ./internal/cli -run TestHooksPorted -args -hooks-bash=$HOME/dotfiles/task/hooks
+//	go test ./internal/cli -run TestHooksPorted -args -hooks-bash=<that checkout>/task/hooks
 //
 // (needs bash, jq, perl, python3 and git; TASK_BATON=0 keeps memory.py, so the Go side is checked against the
 // Python one). The broken-config case is Go's only (the bash asks a baton binary): -hooks-go-only records it.

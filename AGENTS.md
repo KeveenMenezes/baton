@@ -43,8 +43,9 @@ Dependencies point inwards: `cli → store/tracker/mux/agent → cycle/memory �
   (pass `time.Time` in). Side effects live in adapters behind an interface (a port).
 - **Ports and adapters.** Code that calls an external tool (`gh`, `az`, `herdr`, `tmux`, `claude`, `git`) lives
   only in an adapter subpackage; the core depends on the interface. Every port has a fake for tests.
-- **Tests.** Table-driven, next to the code (`x_test.go`). Behaviour ported from the bash `task` cites its source
-  (`// Ported from cycle_step_ok (dotfiles task/cycle.sh)`) and keeps its cases. Golden files in `testdata/`.
+- **Tests.** Table-driven, next to the code (`x_test.go`). Behaviour ported from the bash `task` (retired, ADR 0012)
+  cites its source (`// Ported from cycle_step_ok (dotfiles task/cycle.sh)`, in the dotfiles' history) and keeps its
+  cases. Golden files in `testdata/`.
 - **Errors.** Wrap with context (`fmt.Errorf("read %s: %w", path, err)`); no panics outside `init`.
 - **Writes are safe.** Every write to a note or state file is atomic (temp file + rename) under the task's lock;
   a Log entry is never dropped.
@@ -61,6 +62,6 @@ Dependencies point inwards: `cli → store/tracker/mux/agent → cycle/memory �
 - New command: `internal/cli/<name>.go` with `register(Command{…})` + a test in `internal/cli`.
 - New stage rule: `internal/cycle` (table test first).
 - New tracker / multiplexer: a subpackage implementing the port, plus its fake-backed tests.
-- Porting a bash `task` command: the command in `internal/cli`, `portedHere("<name>")` in its init (the screens'
-  actions then run baton for it), its place in `baton help`'s blocks (`agentCmds`/`upkeepCmds` in `cli.go`; the
-  rest are the user's), and `baton_on <name>` at the top of the bash function in the dotfiles.
+- Renaming or retiring a command: keep the old name working in `internal/cli/legacy.go` (`legacy` maps it to the
+  new one, `retired` says why it is gone): agents and scripts still call `task <old name>` (ADR 0012).
+- A new command's place in `baton help`: `agentCmds`/`upkeepCmds` in `cli.go` (the rest are the user's).

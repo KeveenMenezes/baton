@@ -55,7 +55,7 @@ flowchart LR
 The table is enforced by `internal/archtest`.
 
 ## Data on disk
-baton reads and writes the layout of the bash `task`, under the roots in `BATON_ROOTS` (colon-separated; else every
+baton reads and writes the layout the bash `task` used (retired, ADR 0012), under the roots in `BATON_ROOTS` (colon-separated; else every
 space's root in `~/.config/baton/config.toml`, ADR 0006). A space with a notes vault (`notes` in the file, or
 `BATON_NOTES`, positional to `BATON_ROOTS`) keeps its notes there and its code in the root (ADR 0007):
 ```
@@ -81,8 +81,8 @@ cycle files' and notes' locks re-resolve the task by its id when the folder move
 writer that resolved the old layout before a migration writes to the vault.
 
 A task is named by its id, `.` (the current folder: the code folder or anything under it, or the note's folder) or a
-folder. While the bash still writes these files the store takes the bash's locks and formats and keeps unknown keys
-(ADR 0004).
+folder. The store takes the locks and the formats the bash used and keeps unknown keys (ADR 0004), so a folder the
+bash wrote reads as before.
 
 The front matter is the query surface (ADR 0008): a task's `stage:` lives only there (`store.UpdateState` writes it
 under the note's lock and drops it from state.json; `store.State` overlays it), `status:` is derived
@@ -99,8 +99,7 @@ post-tool) call back into baton to inject context and record milestones, so agen
 
 Each task's and epic's `.claude/settings.json` comes from the `settings.json` template (`internal/assets`, the same
 for `new`, `epic new` and `doctor hooks`), denies `task close`/`baton close` to the agents however they name it, and
-runs `baton hook <event>` (stdin: Claude Code's event; `$TASK_BATON_BIN`, and the bash hook with `TASK_BATON=0` or
-without baton). The hooks find the note from the session's folder alone, in either
+runs `"${BATON_BIN:-baton}" hook <event>` (stdin: Claude Code's event). The hooks find the note from the session's folder alone, in either
 layout and with a broken config (`store.HookNote`: the vault note its CLAUDE.md names, else TASK.md / EPIC.md, up the
 tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem goes to stderr):
 
@@ -111,9 +110,8 @@ tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem 
 | `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; a broken config said once |
 | `agent-state` | every event | the agents' registry (ADR 0009) |
 
-Until the bash `task` retires (5c) each line falls back to the bash hook when `baton` is not in PATH:
-`sh -c 'command -v baton >/dev/null 2>&1 && baton hook stop || exec bash "$0"' '<dotfiles>/task/hooks/stop-reminder.sh'`.
-`baton doctor hooks [--apply]` brings every task's and vault epic's settings to the template (a dry run by default).
+`baton doctor hooks [--apply]` brings every task's and vault epic's settings to the template and every task's and
+epic's CLAUDE.md to its template (a dry run by default; `install.sh` in the dotfiles applies it).
 
 The roles and templates are embedded (`internal/assets`); `~/.config/baton/roles/<name>.md` (or `templates/`)
 replaces one and `<name>.local.md` is appended to it. An agent reads its role from a file, so baton writes the
@@ -124,24 +122,27 @@ composed roles to `$XDG_STATE_HOME/baton/roles/` (only when one changed) and sta
 `baton watch` (a launchd/systemd user service) syncs epics, parks idle tasks, refreshes PRs and notifies when an
 agent is blocked; nothing depends on a panel being open.
 
-## The seam with the bash `task` (Fase 2)
-The bash `task` calls baton for its data and cycle commands (`task/baton.sh` in the dotfiles; `TASK_BATON=0`
-turns it off). A cycle move returns effects that need the multiplexer (relabel a workspace, open or park a role
-agent, brief, notify, close). `internal/screen` runs the ones that find the task already on herdr (relabel,
-notify-ready, say-implementer, park-role, brief, roles; ADR 0005) and, since 5a, the ones that open, park or close
-a task (exit, start-tester, map-pane; ADR 0011). An effect it does not know, and every effect after it, is
-appended to the `BATON_EFFECTS` file, `["<id>","<kind>",args…]` a line, and the bash runs them after baton exits
-(ADR 0004); `TASK_BATON_EFFECTS=bash` sends all of them there.
-`baton watch` is the daemon in place of `task watch`: native loop, stamps, blocked-agent notifications and ship
-tick; the autopark runs in-process, and the epic sync and the PR tick too once their commands are ported (else
-`task` subprocesses).
+## Effects and the life cycle
+A cycle move returns effects that need the multiplexer (relabel a workspace, open or park a role agent, brief,
+notify, exit, start the tester, the map pane). `internal/screen` runs them all (ADR 0005, 0011), the ones that open,
+park or close a task through `screen.Desk`; an effect left unrun is a warning (`<id>: not run: <kind>`). The tests
+record them instead: `BATON_EFFECTS` names a file they are appended to (`["<id>","<kind>",args…]` a line) and
+`BATON_EFFECTS_ONLY=1` records without running. The bash `task` ran them from that file until Phase 5c (ADR 0004,
+retired by ADR 0012).
+`baton watch` is the daemon: native loop, stamps, blocked-agent notifications, the autopark, the epic sync and the
+PR/ship tick, all in-process.
 
 The task's life cycle (`open`, `park`, `autopark`, `agent`, `bg`, `run-tab`, `panels`, `doctor relayout`, …) is a
 command each in `internal/cli`, over `internal/screen` (ADR 0011); `internal/cli/onscreen.go` builds the
-`screen.Service` and implements `screen.Desk` (the notes, the Log, the commands a pane runs). The screens of
-`internal/tui` act through `goActions` (`internal/cli/actions.go`): this binary for a command that registered with
-`portedHere`, the bash `task` for the rest and for everything with `TASK_BATON=0`. `internal/cli/host.go` holds what a command takes from the process
-(environment, working folder, clock, the yes/no prompt), so the commands are tested without one.
+`screen.Service` and implements `screen.Desk` (the notes, the Log, the commands a pane runs). The epic's controller
+starts there too (`screen.Service.Controller`). The screens of `internal/tui` act through `proc.Task`
+(`internal/cli/actions.go`): this binary, with `BATON_PROG` passed on. `internal/cli/host.go` holds what a command
+takes from the process (environment, working folder, clock, the yes/no prompt), so the commands are tested without
+one.
+
+`task` is a link to `baton` (the dotfiles' `install.sh` makes it): run under that name, baton says `task` in its
+messages (`BATON_PROG`) and takes the bash's old command names (`internal/cli/legacy.go`: `hooks` → `doctor hooks`,
+`ls` → `list`, …); a name whose one-time job is done says it is retired.
 
 Every variable below wins over `config.toml` (ADR 0006); `baton config show` prints each setting the file can hold
 with its source.
@@ -152,18 +153,18 @@ with its source.
 | `BATON_ROOTS` | notes roots, colon-separated (with it the file's `[[spaces]]` are left out whole) |
 | `BATON_SPACES` | the roots' names, colon-separated |
 | `BATON_NOTES` | each root's notes vault, colon-separated by position (an empty entry: that root keeps its notes; ADR 0007) |
-| `BATON_EFFECTS` | file the effects are appended to (none: dropped) |
-| `BATON_PROG` | the program name in messages (`task` when the bash calls) |
+| `BATON_EFFECTS` | tests: file the effects are appended to, besides being run |
+| `BATON_EFFECTS_ONLY` | tests: `1` records the effects without running them |
+| `BATON_PROG` | the program name in messages (`task` when run as the `task` link) |
 | `BATON_LOG_KEEP` / `TASK_LOG_KEEP` | Log entries a note keeps (default 8) |
 | `TASK_MD_MAX_KB` / `EPIC_MD_MAX_KB` | note size limits for `lint` (12 / 10) |
 | `TASK_STAGE_BY` | who a stage move is recorded as (default `user`) |
-| `TASK_BATON_EFFECTS` | `bash`: every effect goes back to the bash (baton runs none) |
 | `BATON_MUX` | `herdr` (default), `tmux` or `none` (no multiplexer: baton prints the agents' commands; ADR 0009) |
 | `BATON_TMUX_SOCKET` | the tmux server: a socket name (`tmux -L`) or a path (`-S`); default tmux's own |
 | `BATON_STATE_DIR` | the agents' registry folder's parent (default `${XDG_STATE_HOME:-~/.local/state}/baton`) |
 | `TASK_BRIEF_<role>` | what the role has besides the generic tools, appended to its briefing (`[roles.<role>] brief`) |
 | `HERDR_BIN_PATH` | the herdr binary (default `herdr` on `PATH`) |
-| `TASK_BIN` | the bash `task` that `baton watch` calls for the steps still in bash |
+| `BATON_BIN` | the baton the hooks of `.claude/settings.json` run (default `baton` on `PATH`) |
 | `TASK_WATCH_INTERVAL` / `TASK_WATCH_SYNC_EVERY` / `TASK_AUTOPARK_EVERY` / `TASK_PR_CACHE_TTL` | watch timings in seconds (60 / 900 / 900 / 300); `baton watch install` puts them in the launchd agent (systemd unit) when set |
 | `BATON_WATCH_SERVICE` | what `baton watch install` writes: `launchd` (default on macOS) or `systemd` (elsewhere: a `systemd --user` unit) |
 | `BATON_SYSTEMD_USER` | the systemd user unit folder (default `${XDG_CONFIG_HOME:-~/.config}/systemd/user`) |

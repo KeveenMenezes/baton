@@ -5,16 +5,16 @@ through **build → check → ship**: the implementer plans and builds, a fresh 
 and you decide at two gates only (the plan and the ship). The mechanical work (logs, state, syncs, PR
 follow-ups, "an agent is waiting on you" notifications) is baton's, so agents spend their calls on judgment.
 
-> Status: early. The design comes from a bash tool used daily; it is being ported here command by command
-> ([roadmap](docs/roadmap.md)). Today baton holds the task data and the cycle (`log`, `lint`, `rotate`, `next`,
-> `summary`, `accept`, `finding`, `stage`, `ready`, `approve`, `map`), the reads (`status`, `list`, `map render`,
-> `stats`) and the trackers (`tracker`: GitHub and Azure Boards) on the bash tool's folder layout, and the bash tool
-> calls it for those commands. baton runs the cycle's screen work itself (stage labels, notifications,
-> role agents parked, started and briefed, the tester's preflight) on herdr, tmux or none, and the task's life on
-> screen (`open`, `park`, `autopark`, `agent`, `panels`, `bg`, `run-tab`, `doctor relayout`;
-> [ADR 0011](docs/adr/0011-life-cycle-in-go.md)); the live screens are Bubble Tea (`board`, `hub`, `cycle --watch`).
-> `baton watch` is the daemon (`baton watch install`: a launchd agent on macOS, a `systemd --user` unit on Linux).
-> `baton help` lists the commands in three blocks: yours, the agents', maintenance.
+> Status: early, in daily use. baton began as the port of a bash tool (`task`), command by command
+> ([roadmap](docs/roadmap.md)); the bash is retired ([ADR 0012](docs/adr/0012-bash-retired.md)). baton holds the
+> notes and the cycle (`log`, `stage`, `ready`, `approve`, `accept`, `finding`, `map` …), the reads (`status`,
+> `list`, `board`, `stats`), the trackers (GitHub and Azure Boards), the task's life on screen (`new`, `open`,
+> `park`, `agent`, `close`, `epic …`, `pr …`) on herdr, tmux or none, and the live screens in Bubble Tea (`board`,
+> `hub`, `cycle --watch`). `baton watch` is the daemon (`baton watch install`: a launchd agent on macOS, a
+> `systemd --user` unit on Linux). `baton help` lists the commands in three blocks: yours, the agents', maintenance.
+>
+> Installed under the name `task` (a link: `ln -s "$(command -v baton)" ~/.local/bin/task`), baton answers as
+> `task` and takes the bash tool's command names (`task st`, `task hooks`, `task review` …).
 
 ## Without herdr
 - **tmux:** `mux = "tmux"` in config.toml (`tmux_socket` for another server). A tmux session is a workspace (its
@@ -62,9 +62,9 @@ The roles and templates ship inside the binary; `~/.config/baton/roles/<name>.md
 one, `<name>.local.md` adds to it, and `baton doctor roles` shows where each comes from. Every task's
 `.claude/settings.json` runs `baton hook session-start|post-tool|stop|agent-state` (`baton doctor hooks --apply`
 brings them all to the current template).
-An environment variable still wins over the file: the bash `task` passes its roots as `BATON_ROOTS` (colon-separated
-folders holding `<id>/` and `_epics/<id>/`), its vaults as `BATON_NOTES` and its other values; the variables are in
-[docs/architecture.md](docs/architecture.md#the-seam-with-the-bash-task-fase-2), the decision in
+An environment variable still wins over the file, setting by setting (a test or a one-off run): `BATON_ROOTS`
+(colon-separated folders holding `<id>/` and `_epics/<id>/`), `BATON_NOTES` and the rest are in
+[docs/architecture.md](docs/architecture.md#effects-and-the-life-cycle), the decision in
 [ADR 0006](docs/adr/0006-config-file.md). Without a file and without `BATON_ROOTS`: `~/baton/notes`.
 Paths take `~` and `$VARS` and must come out absolute (an unset variable is an error).
 ```toml

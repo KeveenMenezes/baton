@@ -1,6 +1,6 @@
 # 0001 — Go, and a strangler migration from the bash tool
 
-- Status: accepted
+- Status: accepted; the strangler finished in 0012 (the bash retired)
 - Date: 2026-12-12
 
 ## Context

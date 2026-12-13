@@ -15,4 +15,4 @@
 - **Space** — a set of roots, tracker and accounts (e.g. work, personal).
 - **Effect** — what a cycle move asks of the multiplexer (relabel, open or park a role, brief, notify, close);
   `cycle` returns it, the bash `task` runs it (ADR 0004).
-- **Strangler** — the bash `task` hands one command at a time to baton; `TASK_BATON=0` takes it back.
+- **Strangler** — how baton replaced the bash `task`: one command at a time, the bash handing each over until it was retired (ADR 0012); `task` is now a link to baton.

@@ -1,6 +1,6 @@
 # 0006 — config.toml: spaces in a file, the environment still wins
 
-- Status: accepted
+- Status: accepted; config.toml the only config since 0012 (the bash and its config.sh retired)
 - Date: 2026-12-13
 
 ## Context

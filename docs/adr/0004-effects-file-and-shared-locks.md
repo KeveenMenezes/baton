@@ -1,6 +1,6 @@
 # 0004 — The bash task runs baton's effects; both share the bash locks
 
-- Status: accepted; the effects part superseded by 0005 (baton runs most of them itself)
+- Status: accepted; the effects part superseded by 0005 (baton runs most of them itself), the effects file kept for tests only by 0012
 - Date: 2026-12-13
 
 ## Context

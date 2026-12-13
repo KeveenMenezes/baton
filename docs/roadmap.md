@@ -1,6 +1,7 @@
 # Roadmap
 
-baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at a time (strangler).
+baton replaced a bash tool (`task`, in a personal dotfiles repo) one command at a time (strangler); the bash was
+retired in Phase 5c (ADR 0012) and `task` is now a link to `baton`.
 
 1. **Automation first** (in the bash tool): hooks log milestones, briefings carry the cycle state, a watch daemon
    does syncs and notifications.
@@ -32,7 +33,7 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
      brief`, `baton preflight`, `start-tester` in Go), `baton watch install` as a `systemd --user` unit on Linux, a
      portability test and CI on ubuntu and macOS with tmux (ADR 0009). Left for 5: opening, parking and closing
      tasks on screen, the embedded roles/templates/hooks, the clean-account test and the release (goreleaser, tap).
-5. **Retire the bash tool**: the task's life cycle in Go (new, open, park, close, agent, pr-body), roles, templates
+5. **Retire the bash tool** (done): the task's life cycle in Go (new, open, park, close, agent, pr-body), roles, templates
    and hooks embedded with a user override, a clean Linux account, releases (goreleaser, Homebrew tap); TUI (board,
    hub, cycle panel) in Bubble Tea; the e2e in Go.
    - 5b, done: the screens in Bubble Tea (`internal/tui`, ADR 0010): `baton board` (`--once`/`--json` byte for byte
@@ -54,17 +55,19 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
      `~/.config/baton/{roles,templates}/` (`doctor roles`); the hooks are `baton hook …` with the `.sh` as fallback
      (`doctor hooks [--apply]`). Left for 5c: the controller's agent with `epic open`, `epic pick`, the CLAUDE.md part
      of `task hooks`, `migrate-stage --unset-inferred|--to-3`, the e2e in Go.
-   - 5c, in progress (part A done, part B in progress): the e2e in Go (`internal/e2e`, the built binary in
-     temporary roots):
+   - 5c, done (ADR 0012): the e2e in Go (`internal/e2e`, the built binary in temporary roots):
      - goldens recorded from the bash in place of the parity scripts;
      - the cycle on mux none and tmux (CI, `BATON_E2E_TMUX=1`) and herdr (locally, `-tags herdr`, a server of its
        own);
      - both layouts and `doctor migrate`;
      - concurrent writers.
 
-     Also in part A: `watch install` waits for launchd's asynchronous bootout; the release is ready (goreleaser,
-     a workflow on `v*` tags, a Homebrew cask in the tap); the clean Linux account runs (`make linux-clean`,
-     docs/linux-clean.md).
-
-     Part B: every integration calls the binary, `visual sync`, the bash removed (`task` becomes a
-     link to `baton`), and config.sh moves into config.toml.
+     `watch install` waits for launchd's asynchronous bootout; the release is ready (goreleaser, a workflow on `v*`
+     tags, a Homebrew cask in the tap); the clean Linux account runs (`make linux-clean`, docs/linux-clean.md).
+     What the bash still did moved here: `visual sync`/`visual report` (rename and group the workspaces through the
+     mux port), the epic's controller agent, the CLAUDE.md part of `doctor hooks`, the map pane of `map add-node`,
+     the popup's close. Every integration of the dotfiles (herdr, gh-dash, nvim, the Claude hooks, launchd/systemd,
+     `pr-view`, `chrome-open`) calls the binary; `config.sh` became the dotfiles' `config.toml`; the bash is gone and
+     `task` is a link to `baton` that keeps the bash's names (`internal/cli/legacy.go`). Retired with it, saying so:
+     `migrate`, `migrate-stage --to-3|--lang-en|--unset-inferred`, `epic pick` and `board --restart` (the hub),
+     `cycle --key|--tick` (the panel's keys run in-process).

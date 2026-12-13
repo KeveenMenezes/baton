@@ -43,7 +43,7 @@ func TestCycleOnceAndHistory(t *testing.T) {
 	}
 }
 
-// The live panel: keys act through TASK_BIN as the user; the message shows the answer; PANEL_TRACE gets the writes.
+// The live panel: keys act through this binary (BATON_SELF) as the user; the message shows the answer; PANEL_TRACE gets the writes.
 func TestCycleWatch(t *testing.T) {
 	root := t.TempDir()
 	calls, trace := filepath.Join(root, "calls"), filepath.Join(root, "trace")

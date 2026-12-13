@@ -126,9 +126,9 @@ func TestHandBack(t *testing.T) {
 	}
 	s.Env.Record = true
 	if rest := s.Run(context.Background(), Task{ID: id, Notes: n}, effs); !reflect.DeepEqual(rest, effs) {
-		t.Errorf("TASK_BATON_EFFECTS=bash: %v", rest)
+		t.Errorf("Record (BATON_EFFECTS_ONLY=1): %v", rest)
 	}
-	// the task is not open: the role effect goes back (the bash's task_up opens it)
+	// no Desk: the role effect goes back to the caller
 	s = service(&fake.Mux{}, &warns)
 	effs = []cycle.Effect{eff("roles", "build", "check"), eff("relabel")}
 	if rest := s.Run(context.Background(), Task{ID: id, Notes: newNotes(model.State{Stage: "check"})}, effs); !reflect.DeepEqual(rest, effs) {
