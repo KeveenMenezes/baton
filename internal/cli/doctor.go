@@ -18,13 +18,16 @@ import (
 // the current screen layout.
 
 const doctorUsage = "doctor migrate [<id>…|--all] [--apply] [--include-idle] | doctor vault [--apply] | " +
-	"doctor hooks [--apply] | doctor roles | doctor relayout <epic> [--apply]"
+	"doctor hooks [--apply] | doctor roles | doctor relayout <epic> [--apply] | " +
+	"doctor compact-memory [--dry-run] [--include-busy] [id…] | doctor migrate-stage [epic] [--apply] [--json] | " +
+	"doctor panels <id|.>"
 
 func init() {
 	register(Command{Name: "doctor", Usage: doctorUsage,
 		Summary: "migrate: notes into the vault and its front matter (ADR 0007, 0008); vault: its Bases views; " +
 			"hooks: every folder's .claude/settings.json; relayout: an epic's tasks to the current screen layout " +
-			"(dry runs unless --apply); roles: where each role and template comes from",
+			"(dry runs unless --apply); roles: where each role and template comes from; compact-memory: every Log into " +
+			"its log file; migrate-stage: an empty state for active tasks without one; panels: rearrange a task's panels",
 		Run: runDoctor})
 }
 
@@ -50,6 +53,15 @@ func runDoctor(args []string, out, errw io.Writer) error {
 			return e.relayout(out, args[1], true)
 		}
 		return e.usage(doctorUsage)
+	}
+	if len(args) > 0 && args[0] == "compact-memory" {
+		return doctorCompact(e, out, args[1:])
+	}
+	if len(args) > 0 && args[0] == "migrate-stage" {
+		return doctorMigrateStage(e, out, args[1:])
+	}
+	if len(args) == 2 && args[0] == "panels" {
+		return runPanels([]string{args[1], "--rearrange"}, out, errw)
 	}
 	if len(args) == 1 && args[0] == "roles" {
 		return doctorRoles(e, out)
