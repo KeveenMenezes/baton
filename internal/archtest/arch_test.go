@@ -20,6 +20,7 @@ var allowed = map[string][]string{
 	"internal/memory":   {},
 	"internal/board":    {"internal/model", "internal/mux"},
 	"internal/mapgraph": {"internal/cycle", "internal/model"},
+	"internal/stats":    {},
 	"internal/config":   {},
 	"internal/store":    {"internal/model", "internal/cycle", "internal/memory", "internal/config"},
 	"internal/tracker":  {"internal/model", "internal/config", "internal/tracker"},

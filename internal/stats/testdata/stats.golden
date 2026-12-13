@@ -1,0 +1,23 @@
+session   where id                             role        calls  avg ctx   peak comp  subag
+s1        task  t-one                          implementer     3      51k    61k    2   0.0M
+c1        epic  e1                             controller      2      21k    21k    0   0.0M
+d1        task  dotfiles-x                     implementer     2       3k     3k    0   0.0M
+o1        other ~/elsewhere/dotfiles           -               2       1k     1k    0   0.0M
+s2a       task  t-one                          tester          1       1k     1k    0   0.0M
+
+sessions: 5 in 7 days
+✓ average context per call: 20k (target < 150k)
+✓ sessions with more than 3 compactions: 0 (max 2)
+✓ context tokens in a task or epic folder: 99% (target ≥ 80%)
+✓ controller average context: 21k (target < 100k)
+  subagents' share of context tokens: 3.5%
+  active tasks with a Next step: 1/2
+  task cycle: 2 tasks with a stage · hours per stage: build 30.0 check 2.0 ship 2.5 · average rounds 0.5
+  tooling hours (dotfiles, the Ambiente epic): 0.1
+  task calls by the agents: 8 (2.0 per task session) · accept list 1 log 1 stage 1 epic sync 1 map set 1 review-finding add 1 status 1 ready 1
+    controller  status 1 ready 1
+    implementer accept list 1 log 1 stage 1 epic sync 1 map set 1 review-finding add 1
+
+task                               stage  lead h gates user  tokens finds rounds skip
+dotfiles-x                         ship     24.0     1    4    0.0M     0      0    1
+t-one                              ship      8.0     2    3    0.2M     2      1    0

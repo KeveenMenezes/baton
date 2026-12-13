@@ -1,0 +1,36 @@
+{
+  "stage": "ship",
+  "rounds": 1,
+  "stage_log": [
+    {
+      "stage": "build",
+      "from": null,
+      "ts": 1797127200,
+      "by": "user"
+    },
+    {
+      "stage": "check",
+      "from": "build",
+      "ts": 1797145200,
+      "by": "implementer"
+    },
+    {
+      "stage": "build",
+      "from": "check",
+      "ts": 1797148800,
+      "by": "reviewer"
+    },
+    {
+      "stage": "check",
+      "from": "build",
+      "ts": 1797152400,
+      "by": "implementer"
+    },
+    {
+      "stage": "ship",
+      "from": "check",
+      "ts": 1797156000,
+      "by": "user"
+    }
+  ]
+}

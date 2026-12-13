@@ -1,0 +1,176 @@
+{
+ "summary": {
+  "date": "2026-12-13",
+  "days": 7,
+  "sessions": 5,
+  "avg_ctx_per_call": 20283,
+  "max_compactions": 2,
+  "sessions_over_3_compactions": 0,
+  "in_task_share": 0.99,
+  "subagent_share": 0.035,
+  "controller_avg_ctx": 20603,
+  "active_tasks_with_next_step": "1/2",
+  "cycle": {
+   "tasks_with_a_stage": 2,
+   "hours_per_stage": {
+    "build": 30.0,
+    "check": 2.0,
+    "ship": 2.5
+   },
+   "avg_rounds": 0.5
+  },
+  "tasks": [
+   {
+    "task": "t-one",
+    "stage": "ship",
+    "rounds": 1,
+    "lead_time_h": 8.0,
+    "user_gates": 2,
+    "user_interventions": 3,
+    "tokens": 154528,
+    "findings": 2,
+    "findings_blocking": 1,
+    "checks_skipped": 0
+   },
+   {
+    "task": "dotfiles-x",
+    "stage": "ship",
+    "rounds": 0,
+    "lead_time_h": 24.0,
+    "user_gates": 1,
+    "user_interventions": 4,
+    "tokens": 6002,
+    "findings": 0,
+    "findings_blocking": 0,
+    "checks_skipped": 1
+   }
+  ],
+  "task_calls": {
+   "total": 8,
+   "per_task_session": 2.0,
+   "by_subcommand": {
+    "accept list": 1,
+    "log": 1,
+    "stage": 1,
+    "epic sync": 1,
+    "map set": 1,
+    "review-finding add": 1,
+    "status": 1,
+    "ready": 1
+   },
+   "by_role": {
+    "controller": {
+     "status": 1,
+     "ready": 1
+    },
+    "implementer": {
+     "accept list": 1,
+     "log": 1,
+     "stage": 1,
+     "epic sync": 1,
+     "map set": 1,
+     "review-finding add": 1
+    }
+   }
+  },
+  "tooling_hours": 0.1,
+  "targets": {
+   "avg_ctx": 150000,
+   "compactions": 3,
+   "in_task_share": 0.8,
+   "controller_avg_ctx": 100000
+  }
+ },
+ "sessions": [
+  {
+   "session": "s1",
+   "account": "claude",
+   "where": "task",
+   "id": "t-one",
+   "role": "implementer",
+   "calls": 3,
+   "avg_ctx": 51172,
+   "peak_ctx": 61005,
+   "compactions": 2,
+   "ctx_total": 153516,
+   "subagent_ctx": 7300,
+   "cwd": "@ROOT@/work/t-one/baton",
+   "active_s": 100,
+   "task_calls": {
+    "accept list": 1,
+    "log": 1,
+    "stage": 1,
+    "epic sync": 1,
+    "map set": 1,
+    "review-finding add": 1
+   }
+  },
+  {
+   "session": "c1",
+   "account": "claude",
+   "where": "epic",
+   "id": "e1",
+   "role": "controller",
+   "calls": 2,
+   "avg_ctx": 20603,
+   "peak_ctx": 21103,
+   "compactions": 0,
+   "ctx_total": 41206,
+   "subagent_ctx": 0,
+   "cwd": "@ROOT@/work/_epics/e1",
+   "active_s": 100,
+   "task_calls": {
+    "status": 1,
+    "ready": 1
+   }
+  },
+  {
+   "session": "d1",
+   "account": "claude",
+   "where": "task",
+   "id": "dotfiles-x",
+   "role": "implementer",
+   "calls": 2,
+   "avg_ctx": 3001,
+   "peak_ctx": 3001,
+   "compactions": 0,
+   "ctx_total": 6002,
+   "subagent_ctx": 0,
+   "cwd": "@ROOT@/personal/dotfiles-x",
+   "active_s": 500,
+   "task_calls": {}
+  },
+  {
+   "session": "o1",
+   "account": "claude",
+   "where": "other",
+   "id": "~/elsewhere/dotfiles",
+   "role": "",
+   "calls": 2,
+   "avg_ctx": 551,
+   "peak_ctx": 601,
+   "compactions": 0,
+   "ctx_total": 1102,
+   "subagent_ctx": 0,
+   "cwd": "/home/x/elsewhere/dotfiles",
+   "active_s": 0,
+   "task_calls": {}
+  },
+  {
+   "session": "s2a",
+   "account": "claude",
+   "where": "task",
+   "id": "t-one",
+   "role": "tester",
+   "calls": 1,
+   "avg_ctx": 1012,
+   "peak_ctx": 1012,
+   "compactions": 0,
+   "ctx_total": 1012,
+   "subagent_ctx": 0,
+   "cwd": "@ROOT@/work/t-one",
+   "active_s": 0,
+   "task_calls": {}
+  }
+ ]
+}
