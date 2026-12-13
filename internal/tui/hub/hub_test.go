@@ -230,7 +230,8 @@ func TestBecome(t *testing.T) {
 	}
 }
 
-// / searches (every key types, esc clears and gives the keys back); ctrl-a shows done tasks; ctrl-g by column.
+// / searches (every key types, esc clears and gives the keys back); ctrl-a shows done tasks; ctrl-g does nothing:
+// the popup stays by epic, the columns are the pane's (as the bash hub since the hub pane).
 func TestSearchAndToggles(t *testing.T) {
 	f := &tui.Fake{}
 	m := model(f, "")
@@ -259,8 +260,8 @@ func TestSearchAndToggles(t *testing.T) {
 		t.Error("ctrl-a does not show done tasks")
 	}
 	tuitest.Send(m, tuitest.Key("ctrl+g"))
-	if r := m.visible(); r[0].Kind != "col" {
-		t.Errorf("ctrl-g: first row %v", r[0])
+	if r := m.visible(); r[0].Kind == "col" {
+		t.Errorf("ctrl-g regrouped the popup: first row %v", r[0])
 	}
 	tuitest.Send(m, tuitest.Key("?"))
 	if !strings.Contains(m.Frame(), "start a role agent") {

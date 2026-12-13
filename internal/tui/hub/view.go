@@ -40,7 +40,6 @@ n|new task
 N|new epic
 A|auto-park
 ctrl-a|show done tasks
-ctrl-g|by epic / by column
 ctrl-r|refresh the PRs
 /|search (esc: back to keys)
 ?|this help

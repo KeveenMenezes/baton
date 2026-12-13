@@ -339,12 +339,6 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.load(Cached)
 		}
 		return m, nil
-	case "ctrl+g":
-		if m.Pane == "" {
-			m.column = !m.column
-			return m, m.load(Cached)
-		}
-		return m, nil
 	case "ctrl+r":
 		return m, m.load(Fresh)
 	}

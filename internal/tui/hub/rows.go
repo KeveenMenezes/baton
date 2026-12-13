@@ -26,7 +26,7 @@ type Epic struct {
 
 // Opts is what the rows depend on besides the tasks.
 type Opts struct {
-	Column bool   // by Azure/GitHub column (ctrl-g, the pane) instead of by epic
+	Column bool   // by Azure/GitHub column (the pane) instead of by epic
 	Closed bool   // done tasks too (ctrl-a)
 	Only   string // one epic's tasks (the pane)
 	Epics  []Epic // every epic, in epic_list's order
