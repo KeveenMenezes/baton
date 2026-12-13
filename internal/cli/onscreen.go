@@ -1,8 +1,17 @@
 package cli
 
 import (
+	"context"
 	"errors"
+	"path/filepath"
+	"strings"
+	"time"
 
+	"github.com/KeveenMenezes/baton/internal/agent/claude"
+	"github.com/KeveenMenezes/baton/internal/board"
+	"github.com/KeveenMenezes/baton/internal/memory"
+	"github.com/KeveenMenezes/baton/internal/mux"
+	"github.com/KeveenMenezes/baton/internal/screen"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
@@ -17,42 +26,200 @@ type openOpts struct {
 }
 
 // place is something on screen that belongs to a task: a workspace of its own, or a tab of its epic's workspace.
-type place struct {
-	Kind string // "workspace" | "tab"
-	ID   string
-}
+type place = screen.Place
 
 // errNotOnScreen: the multiplexer shows nothing (none) or is not running; the caller prints what to run instead.
 var errNotOnScreen = errors.New("not on screen")
 
+// closeTask closes a task (checks, worktrees, stage): set by the close command; nil until it is registered.
+var closeTask func(e *env, r store.Ref, yes bool) error
+
+// refreshEpic rewrites an epic's generated task block: set by the epic commands; nil until they are registered.
+var refreshEpic func(e *env, epic string)
+
+// screenOf is the screen service the life-cycle commands and the effects use.
+func (e *env) screenOf() *screen.Service {
+	return &screen.Service{
+		Mux: e.muxOf(e.errw), Runtime: claude.Runtime{}, Env: e.Screen, Roles: !e.CycleOff,
+		Warn: e.warn, Info: e.info, NewID: newSession, Prog: e.Prog, Now: host.Now,
+		Desk: desk{e},
+		Preflight: func(ctx context.Context, t screen.Task) []string {
+			r, err := e.task(t.ID)
+			if err != nil {
+				return nil
+			}
+			return e.preflight(ctx, r)
+		},
+	}
+}
+
+// screenTask is a task as the screen sees it: its folders, its notes, its epic.
+func (e *env) screenTask(r store.Ref) screen.Task {
+	t := screen.Task{ID: r.ID, Dir: r.Dir, NoteDir: r.NoteDir, Notes: taskNotes{e, r}}
+	text, _ := store.ReadNote(note(r))
+	t.Epic = e.epicOf(memory.FrontMatter(text, "epic"))
+	return t
+}
+
+// epicOf is the epic as the screen needs it (ID "": none, or its note is gone).
+// Ported from epic_label / epic_short / epic_dir (dotfiles task/epic.sh).
+func (e *env) epicOf(id string) screen.Epic {
+	if id == "" {
+		return screen.Epic{}
+	}
+	i, id, ok := e.st.Epic(id)
+	if !ok {
+		return screen.Epic{}
+	}
+	text, _ := store.ReadNote(e.st.EpicNote(id))
+	short, title := memory.FrontMatter(text, "short"), memory.FrontMatter(text, "title")
+	ep := screen.Epic{ID: id, Dir: filepath.Join(e.st.Roots[i], "_epics", id), Label: short + " · " + title, Short: short}
+	if ep.Short == "" {
+		ep.Short = ep.Label
+	}
+	return ep
+}
+
+// selfPane is the pane this command runs in: never counted busy, closed last.
+func selfPane() string {
+	if p := host.Getenv("HERDR_PANE_ID"); p != "" {
+		return p
+	}
+	return host.Getenv("TMUX_PANE")
+}
+
 // openOnScreen puts the task on screen (its workspace or tab, the panels, the WIP warning; unparks it) and, as
 // asked, starts its implementer and focuses it. Ported from cmd_open / task_up (dotfiles bin/task, task/layout.sh).
 func (e *env) openOnScreen(r store.Ref, o openOpts) error {
-	_, _ = r, o
-	return errNotOnScreen // filled in by the screen step (task-v2-lifecycle step 1)
+	name, err := e.screenOf().Open(context.Background(), e.screenTask(r), o.Agent, o.Focus)
+	if err != nil {
+		return err
+	}
+	if name != "" {
+		e.info("implementer: " + name)
+	}
+	return nil
 }
 
 // busyOnScreen lists the reasons not to close or park the task: "agent: …" (a working or blocked agent, never
 // closed) and, unless agentsOnly, "proc: …" (a pane running something besides a shell). self is the pane running
 // the command (never counted). Ported from task_busy (dotfiles task/layout.sh).
 func (e *env) busyOnScreen(r store.Ref, agentsOnly bool, self string) []string {
-	_, _, _ = r, agentsOnly, self
-	return nil
+	s := e.screenOf()
+	if mux.IsHeadless(s.Mux) {
+		return nil
+	}
+	return s.Busy(context.Background(), e.screenTask(r), agentsOnly, self)
 }
 
 // placesOnScreen lists what the task has on screen. Ported from task_places (dotfiles task/layout.sh).
 func (e *env) placesOnScreen(r store.Ref) []place {
-	_ = r
-	return nil
+	s := e.screenOf()
+	if mux.IsHeadless(s.Mux) {
+		return nil
+	}
+	ps, _ := s.Places(context.Background(), e.screenTask(r))
+	return ps
 }
 
-// closeOnScreen closes places; the one holding the self pane goes last, from a detached process (closing it ends
-// this one). Ported from close_places (dotfiles bin/task).
+// closeOnScreen closes places; the one holding the self pane goes last (closing it ends this one).
+// Ported from close_places (dotfiles bin/task).
 func (e *env) closeOnScreen(ps []place, self string) {
-	_, _ = ps, self
+	if len(ps) == 0 {
+		return
+	}
+	e.screenOf().ClosePlaces(context.Background(), ps, self)
 }
 
 // wipOnScreen refreshes the epic's WIP token on screen (visual_wip, dotfiles task/visual.sh).
 func (e *env) wipOnScreen(epic string) {
-	_ = epic
+	e.screenOf().WIP(context.Background(), e.epicOf(epic))
+}
+
+// desk is what the screen reads and runs through the CLI: the epic's tasks, the panels' command line, the close.
+type desk struct{ e *env }
+
+func (d desk) card(r store.Ref, text string) screen.Card {
+	bt := d.e.boardTask(0, r, text, false)
+	return screen.Card{
+		Task: d.e.screenTask(r), Done: memory.TaskStatus(text) == "done",
+		Idle: time.Duration(bt.IdleS) * time.Second, Next: memory.SectionFirstLine(text, "Next step"),
+	}
+}
+
+// Tasks lists the epic's open tasks (status active, ativa or done). Ported from the loop of epic_open_tasks
+// (dotfiles task/layout.sh).
+func (d desk) Tasks(epic string) []screen.Card {
+	var out []screen.Card
+	for _, r := range d.e.st.Tasks() {
+		if strings.HasPrefix(r.ID, ".") {
+			continue
+		}
+		text, err := store.ReadNote(note(r))
+		if err != nil || memory.FrontMatter(text, "epic") != epic {
+			continue
+		}
+		switch memory.TaskStatus(text) {
+		case "active", "ativa", "done":
+			out = append(out, d.card(r, text))
+		}
+	}
+	return out
+}
+
+// Card reads one task.
+func (d desk) Card(t screen.Task) screen.Card {
+	r, err := d.e.task(t.ID)
+	if err != nil {
+		return screen.Card{Task: t}
+	}
+	text, _ := store.ReadNote(note(r))
+	return d.card(r, text)
+}
+
+// Cmd is a command line that runs the bash task in a pane, valid in sh/zsh/nu (whole tokens quoted): the panels
+// are the bash's until the TUI (task-v2-tui) has them. Ported from task_cmd (dotfiles task/layout.sh).
+func (d desk) Cmd(args ...string) string {
+	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+	line := "/usr/bin/env"
+	for _, v := range []string{"TASK_CONFIG", "TASK_LAYOUT", "TASK_CYCLE", "TASK_CLAUDE_DIRS", "TASK_AZ", "TASK_GH", "TASK_DIRENV"} {
+		if x := host.Getenv(v); x != "" {
+			line += " " + q(v+"="+x)
+		}
+	}
+	line += " " + q(d.e.taskBin())
+	for _, a := range args {
+		line += " " + q(a)
+	}
+	return line
+}
+
+// HasMap says whether the task's change map has a node. Ported from cycle_has_map (dotfiles task/cycle.sh).
+func (d desk) HasMap(t screen.Task) bool {
+	m, err := d.e.st.Map(t.NoteDir)
+	return err == nil && len(m.Nodes) > 0
+}
+
+// Refresh rewrites the epic's generated block after a park (refresh_epic_block): the epic commands own it.
+func (d desk) Refresh(epic string) {
+	if refreshEpic != nil && epic != "" {
+		refreshEpic(d.e, epic)
+	}
+}
+
+// Exit offers task close for a task done or discarded: closed with yes, or when the user says so on a terminal;
+// otherwise the hint. Ported from cycle_exit (dotfiles task/cycle.sh).
+func (d desk) Exit(_ context.Context, t screen.Task, _ string, yes bool) error {
+	r, err := d.e.task(t.ID)
+	if err != nil {
+		return err
+	}
+	if closeTask != nil {
+		ask := !yes && host.Tty != nil && host.Tty() && host.Ask != nil
+		if yes || ask && host.Ask("close "+board.Label(t.ID)+" now (task close: checks, worktrees go, branches stay)?", d.e.errw) {
+			return closeTask(d.e, r, true)
+		}
+	}
+	d.e.info("to close it: " + d.e.Prog + " close " + t.ID + " (the branches stay)")
+	return nil
 }

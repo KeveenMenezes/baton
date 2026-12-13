@@ -24,6 +24,8 @@ type Host struct {
 	// Ask puts a y/N question on the terminal; without one the answer is yes (the caller has already warned).
 	// Ported from cycle_ask (dotfiles task/cycle.sh).
 	Ask func(question string, errw io.Writer) bool
+	// Tty says whether stdin is a terminal (the bash `-t 0`): a question is asked only then (nil: never).
+	Tty func() bool
 	// Cols is the width of the terminal on stdout (0 when stdout is not one).
 	Cols func() int
 	// Environ is the environment the adapters' tools run with (gh, az).
@@ -34,7 +36,8 @@ type Host struct {
 	Preflight func(id string) []string
 }
 
-var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols, Environ: os.Environ}
+var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols,
+	Tty: func() bool { return isTerminal(os.Stdin) }, Environ: os.Environ}
 
 func ttyCols() int {
 	w, _, err := term.GetSize(int(os.Stdout.Fd()))

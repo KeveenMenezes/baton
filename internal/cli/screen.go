@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/KeveenMenezes/baton/internal/agent/claude"
 	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/model"
@@ -75,10 +74,7 @@ func (e *env) runEffects(r store.Ref, effs []cycle.Effect) []cycle.Effect {
 	if len(effs) == 0 || e.Screen.Bash {
 		return effs
 	}
-	s := &screen.Service{
-		Mux: e.muxOf(e.errw), Runtime: claude.Runtime{}, Env: e.Screen, Roles: !e.CycleOff,
-		Warn: e.warn, NewID: newSession, Prog: e.Prog,
-		Preflight: func(ctx context.Context, _ screen.Task) []string { return e.preflight(ctx, r) },
-	}
-	return s.Run(context.Background(), screen.Task{ID: r.ID, Dir: r.Dir, NoteDir: r.NoteDir, Notes: taskNotes{e, r}}, effs)
+	s := e.screenOf()
+	s.Preflight = func(ctx context.Context, _ screen.Task) []string { return e.preflight(ctx, r) }
+	return s.Run(context.Background(), e.screenTask(r), effs)
 }

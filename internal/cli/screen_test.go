@@ -40,11 +40,12 @@ func TestEffectsRunOnScreen(t *testing.T) {
 		!strings.Contains(string(md), "cycle: build → implementer (tt1-impl) briefed") {
 		t.Errorf("TASK.md\n%s", md)
 	}
-	// an exit is the bash's (close/park), and it ends the run
+	// paused parks the task in baton: its workspace closes, the note says parked (task-v2-lifecycle)
 	m.Calls = nil
 	ok(run("stage", ".", "paused"))
-	if e := strings.Join(effects(t, dir), " "); !strings.Contains(e, `"exit"`) {
-		t.Errorf("exit not handed back: %v (calls %v)", e, m.Calls)
+	md, _ = os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if e := effects(t, dir); len(e) != 0 || !m.Has("close-workspace w1") || !regexp.MustCompile(`(?m)^parked: \d{4}-`).Match(md) {
+		t.Errorf("paused: effects %v calls %v\n%s", e, m.Calls, md)
 	}
 	// BATON_MUX=none: the role's command and briefing are printed; status shows the agent once its hooks ran
 	host.Mux = nil

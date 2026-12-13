@@ -58,7 +58,7 @@ type Place struct {
 	ID   string
 }
 
-// ErrNotOpen: the task has nothing on screen.
+// ErrNotOpen is the error of a task that has nothing on screen.
 var ErrNotOpen = errors.New("not on screen")
 
 // Refused is a park the task's panes do not allow (an agent working or blocked; a process, without force).
@@ -722,4 +722,78 @@ func (s *Service) RunTab(ctx context.Context, t Task) (ws, label string, err err
 		return ws, "run", nil
 	}
 	return ws, board.Label(t.ID) + " · run", nil
+}
+
+// Agent finds or starts the role's agent of the task (opening the task when it is not on screen) and returns its
+// name. Ported from cmd_agent / role_up (dotfiles task/epic.sh), for the task roles.
+func (s *Service) Agent(ctx context.Context, t Task, r model.Role, focus bool) (string, error) {
+	p, err := s.place(ctx, t)
+	if err != nil {
+		return "", err
+	}
+	if p.down {
+		return "", fmt.Errorf("the multiplexer did not answer")
+	}
+	return s.roleUp(ctx, t, p, r, focus)
+}
+
+// PanelsUp adds the cycle and map panels beside a live task's implementer, never touching a working or blocked
+// one; rearrange instead moves an older map panel (full width at the bottom) under the cycle panel. It returns
+// the line to print. Ported from cmd_panels (dotfiles task/cycle.sh).
+func (s *Service) PanelsUp(ctx context.Context, t Task, rearrange bool) (string, error) {
+	label := board.Label(t.ID)
+	ws, tab, _, err := s.Live(ctx, t)
+	if err != nil {
+		return "", fmt.Errorf("%s is not on screen (%s open %s brings it up, with the panels)", label, s.prog(), t.ID)
+	}
+	panes, err := s.Mux.Panes(ctx, ws)
+	if err != nil {
+		return "", err
+	}
+	byLabel := map[string]mux.Pane{}
+	var root *mux.Pane
+	for i, p := range panes {
+		if p.TabID != tab {
+			continue
+		}
+		if root == nil {
+			root = &panes[i]
+		}
+		if _, ok := byLabel[p.Label]; !ok && p.Label != "" {
+			byLabel[p.Label] = p
+		}
+	}
+	cp, hasCycle := byLabel["cycle"]
+	mp, hasMap := byLabel["map"]
+	if rearrange {
+		if !hasCycle {
+			return "", fmt.Errorf("%s has no cycle panel (%s panels %s adds both)", label, s.prog(), t.ID)
+		}
+		if hasMap {
+			if err := s.Mux.ClosePane(ctx, mp.ID); err != nil {
+				return "", fmt.Errorf("could not close the map panel %s", mp.ID)
+			}
+		}
+		if s.Desk == nil || !s.Desk.HasMap(t) {
+			return label + ": no map (it is optional): the cycle panel takes the column", nil
+		}
+		s.mapUnder(ctx, t, cp.ID)
+		return label + ": the map is now under the cycle panel", nil
+	}
+	if hasCycle || hasMap {
+		return label + " already has its panels", nil
+	}
+	impl, ok := byLabel[string(model.RoleImplementer)]
+	if !ok {
+		if root == nil {
+			return "", fmt.Errorf("no pane in tab %s", tab)
+		}
+		impl = *root
+	}
+	if mux.Busy(impl.AgentStatus) {
+		return "", fmt.Errorf("%s: the implementer is %s; try again when it is idle", label, impl.AgentStatus)
+	}
+	s.Panels(ctx, t, impl.ID, true)
+	s.relabel(ctx, t)
+	return label + ": cycle and map panels added", nil
 }
