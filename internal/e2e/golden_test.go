@@ -250,15 +250,15 @@ func TestGoldenBash(t *testing.T) {
 			t.Fatalf("%s: %v (record it with -bash <dotfiles>/bin/task)", file, err)
 		}
 		if got == string(want) {
-			if why, ok := until5a[st.name]; ok {
-				t.Errorf("step %d %q now matches the bash: drop it from until5a (%s)", i+1, st.name, why)
+			if why, ok := knownDiffs[st.name]; ok {
+				t.Errorf("step %d %q now matches the bash: drop it from knownDiffs (%s)", i+1, st.name, why)
 			}
 			continue
 		}
 		// carry on from the bash's files, so one difference does not repeat in every later step
 		g.restore(string(want))
-		if why, ok := until5a[st.name]; ok {
-			t.Logf("step %d %q: known difference until 5a (%s)", i+1, st.name, why)
+		if why, ok := knownDiffs[st.name]; ok {
+			t.Logf("step %d %q: known difference (%s)", i+1, st.name, why)
 			continue
 		}
 		failed++
@@ -315,13 +315,11 @@ func (g *goldenWorld) runStep(st step) string {
 	return b.String()
 }
 
-// until5a are the steps whose difference is an effect the bash still runs for baton (park, the exit's close hint):
-// task-v2-lifecycle (5a) ports them, and the test asks to drop an entry once its step matches.
-var until5a = map[string]string{
-	"unusual step, no terminal": "the exit effect's close hint",
-	"stage paused":              "the park effect",
-	"compact-memory dry run":    "5a ports it as doctor compact-memory; part B keeps the old name working",
-	"compact-memory":            "5a ports it as doctor compact-memory; part B keeps the old name working",
+// knownDiffs are the steps where baton differs from the bash on purpose, and why. The bash is gone (Phase 5c), so
+// the goldens are frozen: the test asks to drop an entry once its step matches again.
+var knownDiffs = map[string]string{
+	"stage paused":           "baton does not park blind: herdr cannot be read, so it says to park when the agents are idle",
+	"compact-memory dry run": "the hint names baton's command, doctor compact-memory (the old name still runs it)",
 }
 
 // unmask turns a golden's masked text back into files that later steps can read: the folder, and fixed values
