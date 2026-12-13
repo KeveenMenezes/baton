@@ -5,6 +5,8 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
 
 // Space is one place where tasks live, with its own tracker and accounts.
@@ -39,4 +41,55 @@ func Path() string {
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".config", "baton", "config.toml")
+}
+
+// Env is what baton takes from the environment while the bash `task` still calls it (the config file comes later).
+type Env struct {
+	Roots    []string // BATON_ROOTS (colon-separated); else every space's root
+	LogKeep  int      // newest Log entries a note keeps: BATON_LOG_KEEP / TASK_LOG_KEEP, default 8
+	TaskKB   int      // TASK.md size limit: TASK_MD_MAX_KB, default 12
+	EpicKB   int      // EPIC.md size limit: EPIC_MD_MAX_KB, default 10
+	Prog     string   // the name errors carry: BATON_PROG (the bash task sets "task"), default "baton"
+	Effects  string   // BATON_EFFECTS: file the transitions' effects are appended to (one JSON array a line)
+	StageBy  string   // who moves a stage: TASK_STAGE_BY, default "user"
+	CycleOff bool     // TASK_CYCLE_ROLES=0: no role effects (tests)
+}
+
+// FromEnv reads Env with getenv (os.Getenv in main; a map in tests).
+func FromEnv(getenv func(string) string, c Config) Env {
+	e := Env{LogKeep: 8, TaskKB: 12, EpicKB: 10, Prog: "baton", StageBy: "user"}
+	if r := getenv("BATON_ROOTS"); r != "" {
+		for _, p := range filepath.SplitList(r) {
+			if p != "" {
+				e.Roots = append(e.Roots, p)
+			}
+		}
+	} else {
+		for _, s := range c.Spaces {
+			e.Roots = append(e.Roots, s.Root)
+		}
+	}
+	num := func(v string, def int) int {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			return n
+		}
+		return def
+	}
+	e.LogKeep = num(first(getenv("BATON_LOG_KEEP"), getenv("TASK_LOG_KEEP")), e.LogKeep)
+	e.TaskKB = num(getenv("TASK_MD_MAX_KB"), e.TaskKB)
+	e.EpicKB = num(getenv("EPIC_MD_MAX_KB"), e.EpicKB)
+	e.Prog = first(getenv("BATON_PROG"), e.Prog)
+	e.Effects = getenv("BATON_EFFECTS")
+	e.StageBy = first(getenv("TASK_STAGE_BY"), e.StageBy)
+	e.CycleOff = getenv("TASK_CYCLE_ROLES") == "0"
+	return e
+}
+
+func first(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
 }

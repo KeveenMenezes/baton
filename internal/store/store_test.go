@@ -1,0 +1,340 @@
+package store
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/model"
+)
+
+var at = time.Date(2026, 12, 12, 10, 0, 0, 0, time.FixedZone("-03", -3*3600))
+
+func golden(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func mustRead(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// newTask makes a root with one task folder and returns the store and the folder.
+func newTask(t *testing.T, id string) (*Store, string) {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "TASK.md"), []byte("# "+id+"\n\n## Next step\nx\n\n## Log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return New([]string{root}), dir
+}
+
+func TestJSONFormat(t *testing.T) {
+	for _, name := range []string{"stage-build.json", "ready-plan.json", "unknown.json"} {
+		in := golden(t, name)
+		v, err := parse([]byte(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(v.indent()); got != in {
+			t.Errorf("%s: parse + indent is not jq's output:\n%s", name, got)
+		}
+	}
+	v, _ := parse([]byte(`{"a": [1, {"b": "é\u0001\"\\"}], "c": {}, "d": []}`))
+	if got, want := v.compact(), `{"a": [1, {"b": "é\u0001\"\\"}], "c": {}, "d": []}`; got != want {
+		t.Errorf("compact: %s", got)
+	}
+}
+
+// The state.json of the bash filters (testdata, made with jq from cmd_stage and cycle_set_ready).
+func TestStateMatchesBash(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	if HasState(dir) {
+		t.Fatal("no state yet")
+	}
+	_, err := s.UpdateState(dir, func(st model.State) (model.State, []string, error) {
+		o := cycle.SetStage(st, "t1", model.StageBuild, "user", true, cycle.Facts{}, at)
+		return o.State, StageKeys, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Path(dir, StateFile)
+	if got := mustRead(t, p); got != golden(t, "stage-build.json") {
+		t.Errorf("stage build:\n%s", got)
+	}
+	_, _ = s.UpdateState(dir, func(st model.State) (model.State, []string, error) {
+		st.Ready = &model.Ready{Next: model.StageCheck, From: st.Stage, Stamp: model.Stamp{At: "x", TS: 5}, Note: `plan: é <b> "q"`,
+			Kind: "plan", Check: "no"}
+		return st, nil, nil
+	})
+	if got := mustRead(t, p); got != golden(t, "ready-plan.json") {
+		t.Errorf("ready:\n%s", got)
+	}
+	st, _ := s.State(dir)
+	if st.Ready.Note != `plan: é <b> "q"` || st.Stage != model.StageBuild || len(st.StageLog) != 1 || st.EnvBlocked == nil {
+		t.Errorf("read back: %+v", st)
+	}
+}
+
+func TestStateKeepsUnknown(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	p := Path(dir, StateFile)
+	in := golden(t, "unknown.json")
+	_ = os.MkdirAll(filepath.Dir(p), 0o755)
+	_ = os.WriteFile(p, []byte(in), 0o644)
+	noop := func(st model.State) (model.State, []string, error) { return st, nil, nil }
+	if _, err := s.UpdateState(dir, noop); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustRead(t, p); got != in {
+		t.Errorf("a no-op update changed the file:\n%s", got)
+	}
+	_, _ = s.UpdateState(dir, func(st model.State) (model.State, []string, error) {
+		st = cycle.NormalizeState(st)
+		st.Ready = &model.Ready{Next: model.StageCheck}
+		return st, nil, nil
+	})
+	got := mustRead(t, p)
+	for _, want := range []string{`"stage": "build",`, `"x": {`, `2.50`, `"stage": "build",` + "\n      \"from\": null", `"note": "kept"`, `"pr_round": true`, `"next": "check"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "plan_approved") || strings.Contains(got, "check_why") {
+		t.Errorf("zero fields the update did not write appeared:\n%s", got)
+	}
+}
+
+func TestAcceptanceAndReview(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	_, err := s.UpdateAcceptance(dir, func(a []model.Criterion) ([]model.Criterion, error) {
+		a, _ = cycle.AddCriterion(a, "works", []string{"run"})
+		a, _, _, err := cycle.Verdict(a, "t1", "a1", false, "flaky", "x")
+		return a, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := Path(dir, AcceptanceFile)
+	want := "[\n  {\n    \"id\": \"a1\",\n    \"description\": \"works\",\n    \"steps\": [\n      \"run\"\n    ],\n    \"passes\": false,\n" +
+		"    \"at\": \"x\",\n    \"note\": \"flaky\"\n  }\n]\n"
+	if got := mustRead(t, p); got != want {
+		t.Errorf("acceptance:\n%s", got)
+	}
+	_, _ = s.UpdateAcceptance(dir, func(a []model.Criterion) ([]model.Criterion, error) {
+		a, _, _, err := cycle.Verdict(a, "t1", "a1", true, "", "y")
+		return a, err
+	})
+	if got := mustRead(t, p); strings.Contains(got, "note") || !strings.Contains(got, `"at": "y"`) {
+		t.Errorf("a verdict without a note deletes the old one:\n%s", got)
+	}
+	_, _ = s.UpdateReview(dir, func(r []model.Finding) ([]model.Finding, error) {
+		r, _, err := cycle.AddFinding(r, "minor", "README.md", "typo", "")
+		return r, err
+	})
+	want = "[\n  {\n    \"id\": \"f1\",\n    \"severity\": \"minor\",\n    \"file\": \"README.md\",\n    \"line\": null,\n" +
+		"    \"summary\": \"typo\",\n    \"status\": \"open\",\n    \"sha\": \"\"\n  }\n]\n"
+	if got := mustRead(t, Path(dir, ReviewFile)); got != want {
+		t.Errorf("review:\n%s", got)
+	}
+}
+
+func TestMapFile(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	p := Path(dir, MapFile)
+	_ = os.MkdirAll(filepath.Dir(p), 0o755)
+	_ = os.WriteFile(p, []byte(`{"nodes": [{"id": "a", "kind": "api", "label": "A", "status": "pronto"}], "edges": [], "title": "x"}`), 0o644)
+	m, err := s.UpdateMap(dir, func(m cycle.Map) (cycle.Map, bool, error) {
+		m, err := m.AddNode(cycle.Node{ID: "b", Kind: "data", Label: "B", Status: "planned"})
+		if err != nil {
+			return m, false, err
+		}
+		m, _, err = m.AddEdge("b", "a")
+		return m, true, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{
+  "nodes": [
+    {
+      "id": "a",
+      "kind": "api",
+      "label": "A",
+      "status": "pronto"
+    },
+    {
+      "id": "b",
+      "kind": "data",
+      "label": "B",
+      "summary": "",
+      "status": "planned",
+      "link": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "b",
+      "to": "a"
+    }
+  ],
+  "title": "x"
+}
+`
+	if got := mustRead(t, p); got != want {
+		t.Errorf("map:\n%s", got)
+	}
+	if got := OrderJSON(m); !strings.HasPrefix(got, `[{"id": "a", "kind": "api", "label": "A", "summary": "", "status": "pronto", "link": "", "shown": `) {
+		t.Errorf("order --json: %s", got)
+	}
+}
+
+func TestResolve(t *testing.T) {
+	s, dir := newTask(t, "8880-x")
+	root := filepath.Dir(dir)
+	epic := filepath.Join(root, "_epics", "e1")
+	_ = os.MkdirAll(filepath.Join(dir, "repo", "sub"), 0o755)
+	_ = os.MkdirAll(epic, 0o755)
+	_ = os.WriteFile(filepath.Join(epic, "EPIC.md"), []byte("# e1\n"), 0o644)
+	_ = os.Symlink(dir, filepath.Join(root, "old-name"))
+
+	if r, err := s.Task(".", filepath.Join(dir, "repo", "sub")); err != nil || r.ID != "8880-x" || r.Dir != dir {
+		t.Errorf("task of a subfolder: %+v %v", r, err)
+	}
+	if _, err := s.Task(".", root); !errors.Is(err, ErrNotInTask) {
+		t.Errorf("outside: %v", err)
+	}
+	if _, err := s.Task("nope", root); err == nil || err.Error() != "task not found: nope (task list --all)" {
+		t.Errorf("unknown: %v", err)
+	}
+	for where, want := range map[string]string{"8880-x": dir + "/TASK.md", "e1": epic + "/EPIC.md", "repo/sub": dir + "/TASK.md"} {
+		if got, err := s.Note(where, dir); err != nil || got != want {
+			t.Errorf("Note(%s) = %s %v", where, got, err)
+		}
+	}
+	if _, err := s.Note("zz", dir); err == nil || err.Error() != "no TASK.md or EPIC.md for zz" {
+		t.Error(err)
+	}
+	if got := s.Notes(); len(got) != 2 {
+		t.Errorf("notes (the symlink skipped): %v", got)
+	}
+}
+
+// No Log entry is lost when writers race on one note (a7, the Go side; the script races baton against the bash).
+func TestLogConcurrent(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	note := filepath.Join(dir, "TASK.md")
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := s.Log(note, fmt.Sprintf("entry %02d", i), at, 8); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	all := mustRead(t, note) + mustRead(t, filepath.Join(dir, "LOG.md"))
+	for i := range 40 {
+		if n := strings.Count(all, fmt.Sprintf("entry %02d\n", i)); n != 1 {
+			t.Errorf("entry %02d found %d times", i, n)
+		}
+	}
+	if !strings.HasPrefix(mustRead(t, filepath.Join(dir, "LOG.md")), "# Log — t1\n") {
+		t.Error("LOG.md header")
+	}
+}
+
+func TestStateConcurrent(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	var wg sync.WaitGroup
+	for range 30 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := s.UpdateState(dir, func(st model.State) (model.State, []string, error) {
+				return cycle.SetStage(st, "t1", model.StageBuild, "user", true, cycle.Facts{}, at).State, StageKeys, nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if st, err := s.State(dir); err != nil || len(st.StageLog) != 30 {
+		t.Errorf("every stage_log entry kept: %d %v", len(st.StageLog), err)
+	}
+}
+
+func TestLockBusy(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	s.Wait = 50 * time.Millisecond
+	p := Path(dir, StateFile)
+	unlock, err := s.lock(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	if _, err := s.UpdateState(dir, func(st model.State) (model.State, []string, error) { return st, nil, nil }); err == nil ||
+		err.Error() != "busy: "+p+".lock" {
+		t.Errorf("held lock: %v", err)
+	}
+}
+
+func TestHeadSHA(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	_, dir := newTask(t, "t1")
+	repo := filepath.Join(dir, "repo")
+	git := func(args ...string) string {
+		c := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		out, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	_ = os.MkdirAll(repo, 0o755)
+	git("init", "-q", "-b", "main")
+	git("commit", "-q", "--allow-empty", "-m", "x")
+	want := git("rev-parse", "HEAD")[:7]
+	if got := HeadSHA(repo); got != want {
+		t.Errorf("loose ref: %s want %s", got, want)
+	}
+	git("pack-refs", "--all")
+	if got := FindingSHA(dir, "repo/a.go:3"); got != want {
+		t.Errorf("packed ref: %s", got)
+	}
+	wt := filepath.Join(dir, "wt")
+	git("worktree", "add", "-q", "-b", "feature", wt)
+	if got := FindingSHA(dir, "README.md"); got != want {
+		t.Errorf("first worktree: %s", got)
+	}
+	if got := HeadSHA(wt); got != want {
+		t.Errorf("linked worktree: %s", got)
+	}
+}

@@ -1,0 +1,23 @@
+{
+  "stage": "dev",
+  "x": {
+    "y": [
+      1,
+      2.50
+    ],
+    "z": {}
+  },
+  "stage_log": [
+    {
+      "stage": "plan",
+      "from": null,
+      "at": "2026-12-01T10:00:00-0300",
+      "ts": 1,
+      "by": "migrate",
+      "note": "kept"
+    }
+  ],
+  "ready": null,
+  "rounds": 0,
+  "pr_round": true
+}

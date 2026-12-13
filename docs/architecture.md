@@ -7,7 +7,7 @@ tracker or agent runtime is in use.
 ```mermaid
 flowchart LR
   cli[internal/cli] --> store & tracker & mux & agent & cycle & memory & config
-  store[internal/store] --> model & memory & config
+  store[internal/store] --> model & cycle & memory & config
   tracker[internal/tracker] --> model
   mux[internal/mux] --> model
   agent[internal/agent] --> model
@@ -24,7 +24,7 @@ flowchart LR
 | `internal/cycle` | build → check → ship | `model` | none |
 | `internal/memory` | Log rotation, size limits | – | none |
 | `internal/config` | config file | – | reads config |
-| `internal/store` | notes + state | `model`, `memory`, `config` | notes folder |
+| `internal/store` | notes + state | `model`, `cycle`, `memory`, `config` | notes folder |
 | `internal/tracker[/…]` | GitHub, Azure Boards | `model`, `config` | network via adapters |
 | `internal/mux[/…]` | herdr, tmux, none | `model`, `config` | processes via adapters |
 | `internal/agent[/…]` | Claude Code | `model`, `config` | builds command lines |

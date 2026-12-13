@@ -1,0 +1,26 @@
+{
+  "stage": "build",
+  "stage_log": [
+    {
+      "stage": "build",
+      "from": null,
+      "at": "2026-12-12T10:00:00-0300",
+      "ts": 1797080400,
+      "by": "user"
+    }
+  ],
+  "ready": {
+    "next": "check",
+    "from": "build",
+    "at": "x",
+    "ts": 5,
+    "note": "plan: é <b> \"q\"",
+    "kind": "plan",
+    "check": "no",
+    "check_why": ""
+  },
+  "rounds": 0,
+  "plan_approved": false,
+  "check_phase": null,
+  "env_blocked": []
+}
