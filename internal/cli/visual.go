@@ -83,8 +83,8 @@ func (e *env) visualSync(args []string) error {
 		tasks = append(tasks, e.screenTask(r))
 	}
 	var epics []screen.Epic
-	for _, id := range e.epicIDs() {
-		if ep := e.epicOf(id); ep.ID != "" {
+	for _, ep := range e.allEpics() {
+		if ep.ID != "" {
 			epics = append(epics, ep)
 		}
 	}

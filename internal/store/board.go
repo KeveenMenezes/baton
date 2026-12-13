@@ -118,11 +118,30 @@ func (s *Store) AcceptCount(dir string) string {
 
 // EpicIn is Epic within the space i alone: two spaces may share an epic's id (each has its 0-loose).
 func (s *Store) EpicIn(i int, want string) (string, bool) {
-	if i < 0 || i >= len(s.Roots) {
+	one := s.only(i)
+	if one == nil {
 		return "", false
 	}
-	_, id, ok := (&Store{Roots: s.Roots[i : i+1], Vaults: []string{s.Vault(i)}}).Epic(want)
+	_, id, ok := one.Epic(want)
 	return id, ok
+}
+
+// EpicNoteIn is EpicNote within the space i alone ("" when it has no such epic).
+func (s *Store) EpicNoteIn(i int, id string) string {
+	if one := s.only(i); one != nil {
+		return one.EpicNote(id)
+	}
+	return ""
+}
+
+// only is the store of root i alone (nil when there is no root i).
+func (s *Store) only(i int) *Store {
+	if i < 0 || i >= len(s.Roots) {
+		return nil
+	}
+	one := New(s.Roots[i:i+1], s.Vault(i))
+	one.Wait = s.Wait
+	return one
 }
 
 // Epic finds an epic by its id or its upstream ref (the epic note's front matter ref): the root index and the id.

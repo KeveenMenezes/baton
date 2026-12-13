@@ -44,7 +44,11 @@ func runMove(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, to, ok := e.st.Epic(pos[1])
+	root := e.taskRoot(r)
+	to, ok := e.st.EpicIn(root, pos[1]) // the task's own space first: two may share an epic's id
+	if !ok {
+		_, to, ok = e.st.Epic(pos[1])
+	}
 	if !ok {
 		return fmt.Errorf("epic not found: %s (%s epic list)", pos[1], e.Prog)
 	}
@@ -66,16 +70,16 @@ func runMove(args []string, out, errw io.Writer) error {
 	e.logTask(r, "moved from epic "+or(from, "none")+" to "+to)
 	var oref string
 	if from != "" {
-		if t, err := store.ReadNote(e.st.EpicNote(from)); err == nil {
+		if t, err := store.ReadNote(e.epicNoteIn(root, from)); err == nil {
 			oref = memory.FrontMatter(t, "ref")
-			e.refreshEpicBlock(from)
+			e.refreshEpicBlock(root, from)
 		}
 	}
-	e.refreshEpicBlock(to)
+	e.refreshEpicBlock(root, to)
 	if msg := e.moveOnScreen(r, from, to); msg != "" {
 		e.info(msg)
 	}
-	et, _ := store.ReadNote(e.st.EpicNote(to))
+	et, _ := store.ReadNote(e.epicNoteIn(root, to))
 	nref, ticket := memory.FrontMatter(et, "ref"), memory.FrontMatter(text, "ticket")
 	switch {
 	case strings.Contains(ticket, "#") && strings.Contains(nref, "#"): // a GitHub sub-issue

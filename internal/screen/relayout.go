@@ -39,7 +39,7 @@ func (s *Service) RelayoutPlan(ctx context.Context, e Epic) ([]Move, error) {
 	if s.Desk == nil {
 		return plan, nil
 	}
-	for _, c := range s.Desk.Tasks(e.ID) {
+	for _, c := range s.Desk.Tasks(e) {
 		_, _, own, ok := live(snap, c.Task)
 		if !ok {
 			plan = append(plan, Move{"off", c.ID, "not on screen (nothing to do)"})
@@ -111,7 +111,7 @@ func (s *Service) Relayout(ctx context.Context, e Epic, plan []Move) error {
 		}
 	}
 	if s.Desk != nil {
-		s.Desk.EpicLog(e.ID, "relayout to the "+mode+" layout")
+		s.Desk.EpicLog(e, "relayout to the "+mode+" layout")
 	}
 	s.WIP(ctx, e)
 	return nil

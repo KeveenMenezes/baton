@@ -196,8 +196,9 @@ func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 	}
 	e.logTask(r, "task closed")
 	ep := memory.FrontMatter(text, "epic")
-	e.refreshEpicBlock(ep)
-	e.wipOnScreen(ep)
+	root := e.taskRoot(r)
+	e.refreshEpicBlock(root, ep)
+	e.wipOnScreen(e.epicIn(root, ep))
 	e.info("task closed: " + r.ID)
 	if !keep {
 		e.closeOnScreen(places, self)

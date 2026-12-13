@@ -502,17 +502,43 @@ func TestNewEpicOfTheSpaceAsked(t *testing.T) {
 		return get(k)
 	}
 	ok := must(t)
+	block := "# 0-loose\n\n## Tasks\n" + memory.TasksStart + "\n" + memory.TasksEnd + "\n"
 	for _, r := range []string{w.root, root2} {
 		if err := os.MkdirAll(filepath.Join(r, "_epics", "0-loose"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(r, "_epics", "0-loose", "EPIC.md"), []byte("# 0-loose\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(r, "_epics", "0-loose", "EPIC.md"), []byte(block), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
+	// from a work folder: the task, and its epic, are the personal space's (both spaces have a 0-loose)
 	ok(w.run("new", "-", "mine", "--repo", "api", "--personal", "--epic", "0-loose", "--no-open"))
 	if !store.Exists(filepath.Join(root2, "mine", "TASK.md")) || store.Exists(filepath.Join(w.root, "mine")) {
 		t.Errorf("the task is not in the personal space: %v", store.Repos(filepath.Join(w.root, "mine")))
+	}
+	pnote, _ := os.ReadFile(filepath.Join(root2, "_epics", "0-loose", "EPIC.md"))
+	wnote, _ := os.ReadFile(filepath.Join(w.root, "_epics", "0-loose", "EPIC.md"))
+	if !strings.Contains(string(pnote), "mine") || strings.Contains(string(wnote), "mine") {
+		t.Errorf("the epic block refreshed is not the personal 0-loose's:\npersonal %s\nwork %s", pnote, wnote)
+	}
+	// on screen (the hub, watch, open from a work folder) the personal task's epic is the personal 0-loose
+	e, err := newEnv(io.Discard, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.task("mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := e.screenTask(r).Epic
+	if want := filepath.Join(root2, "_epics", "0-loose"); ep.Dir != want {
+		t.Errorf("epic on screen = %q, want %q", ep.Dir, want)
+	}
+	if cards := (desk{e}).Tasks(ep); len(cards) != 1 || cards[0].ID != "mine" {
+		t.Errorf("the personal 0-loose's tasks = %v", cards)
+	}
+	if n := len(e.allEpics()); n != 2 {
+		t.Errorf("every epic of every space: %d, want both 0-loose", n)
 	}
 	// with no space asked, the folder's space (the fixture's cwd is in the work root)
 	ok(w.run("new", "-", "here", "--repo", "api", "--epic", "0-loose", "--no-open"))

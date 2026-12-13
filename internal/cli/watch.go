@@ -43,8 +43,9 @@ func (g goSteps) Autopark(ctx context.Context) (string, error) {
 	var b strings.Builder
 	s := g.e.screenOf()
 	s.Info = func(l string) { b.WriteString(l + "\n") } // the kept lines, as the bash printed them
-	for _, id := range g.e.epicIDs() {
-		lines, _ := s.Autopark(ctx, g.e.epicOf(id), false)
+	// every epic of every space, each from its own root
+	for _, ep := range g.e.allEpics() {
+		lines, _ := s.Autopark(ctx, ep, false)
 		for _, l := range lines {
 			b.WriteString(l + "\n")
 		}

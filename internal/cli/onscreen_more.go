@@ -7,6 +7,7 @@ import (
 
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/mux"
+	"github.com/KeveenMenezes/baton/internal/screen"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
@@ -76,8 +77,8 @@ func (e *env) closeEpicOnScreen(epic string) (busy []string, err error) {
 
 // autoparkEpicOnScreen parks the epic's idle tasks past the limit (task epic sync runs it after the sync).
 // Ported from autopark_epic (dotfiles task/layout.sh).
-func (e *env) autoparkEpicOnScreen(epic string) {
-	lines, _ := e.screenOf().Autopark(context.Background(), e.epicOf(epic), false)
+func (e *env) autoparkEpicOnScreen(ep screen.Epic) {
+	lines, _ := e.screenOf().Autopark(context.Background(), ep, false)
 	for _, l := range lines {
 		e.info(l)
 	}
@@ -86,7 +87,8 @@ func (e *env) autoparkEpicOnScreen(epic string) {
 // moveOnScreen puts a moved task's workspace in its new epic's group (and refreshes both WIP tokens); it says
 // what happened, or that the task stays where it is until it is opened again. Ported from cmd_move.
 func (e *env) moveOnScreen(r store.Ref, from, to string) string {
-	return e.screenOf().Move(context.Background(), e.screenTask(r), e.epicOf(from), e.epicOf(to))
+	i := e.taskRoot(r)
+	return e.screenOf().Move(context.Background(), e.screenTask(r), e.epicIn(i, from), e.epicIn(i, to))
 }
 
 // rolesOnScreen lists the roles of the task whose agents are running now (by the session ids of its note): relink

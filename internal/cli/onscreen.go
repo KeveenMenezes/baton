@@ -36,7 +36,7 @@ var errNotOnScreen = errors.New("not on screen")
 var closeTask func(e *env, r store.Ref, yes bool) error
 
 // refreshEpic rewrites an epic's generated task block: set by the epic commands; nil until they are registered.
-var refreshEpic func(e *env, epic string)
+var refreshEpic func(e *env, root int, epic string)
 
 // screenOf is the screen service the life-cycle commands and the effects use.
 func (e *env) screenOf() *screen.Service {
@@ -58,21 +58,62 @@ func (e *env) screenOf() *screen.Service {
 func (e *env) screenTask(r store.Ref) screen.Task {
 	t := screen.Task{ID: r.ID, Dir: r.Dir, NoteDir: r.NoteDir, Notes: taskNotes{e, r}}
 	text, _ := store.ReadNote(note(r))
-	t.Epic = e.epicOf(memory.FrontMatter(text, "epic"))
+	t.Epic = e.epicIn(e.taskRoot(r), memory.FrontMatter(text, "epic")) // the epic of the task's own space
 	return t
 }
 
-// epicOf is the epic as the screen needs it (ID "": none, or its note is gone).
-// Ported from epic_label / epic_short / epic_dir (dotfiles task/epic.sh).
+// taskRoot is the index of the root a task belongs to (-1 when none).
+func (e *env) taskRoot(r store.Ref) int {
+	if i := e.st.RootOf(r.Dir); i >= 0 {
+		return i
+	}
+	return e.st.RootOf(r.Note)
+}
+
+// epicOf is the epic as the screen needs it (ID "": none, or its note is gone), the folder's space first: for an
+// epic the user names. A task's epic is epicIn its own root.
 func (e *env) epicOf(id string) screen.Epic {
+	return e.epicIn(e.st.Prefer, id)
+}
+
+// epicIn is epicOf looked for in root i first: two spaces may share an epic's id (each has its 0-loose).
+func (e *env) epicIn(i int, id string) screen.Epic {
 	if id == "" {
 		return screen.Epic{}
 	}
-	i, id, ok := e.st.Epic(id)
+	if got, ok := e.st.EpicIn(i, id); ok {
+		return e.screenEpic(i, got)
+	}
+	j, got, ok := e.st.Epic(id)
 	if !ok {
 		return screen.Epic{}
 	}
-	text, _ := store.ReadNote(e.st.EpicNote(id))
+	return e.screenEpic(j, got)
+}
+
+// allEpics is every epic of every space, each from its own root (an id two spaces share is there twice).
+func (e *env) allEpics() []screen.Epic {
+	var out []screen.Epic
+	for _, f := range e.st.EpicFolders() {
+		if i := e.st.RootOf(f.Dir); i >= 0 {
+			out = append(out, e.screenEpic(i, f.ID))
+		}
+	}
+	return out
+}
+
+// epicRoot is the root an epic on screen belongs to (its code folder's), -1 when none.
+func (e *env) epicRoot(ep screen.Epic) int {
+	if ep.Dir == "" {
+		return -1
+	}
+	return e.st.RootOf(ep.Dir)
+}
+
+// screenEpic is epic id of root i as the screen needs it.
+// Ported from epic_label / epic_short / epic_dir (dotfiles task/epic.sh).
+func (e *env) screenEpic(i int, id string) screen.Epic {
+	text, _ := store.ReadNote(e.st.EpicNoteIn(i, id))
 	short, title := memory.FrontMatter(text, "short"), memory.FrontMatter(text, "title")
 	ep := screen.Epic{ID: id, Dir: filepath.Join(e.st.Roots[i], "_epics", id), Label: short + " · " + title, Short: short}
 	if ep.Short == "" {
@@ -171,8 +212,8 @@ func init() {
 }
 
 // wipOnScreen refreshes the epic's WIP token on screen (visual_wip, dotfiles task/visual.sh).
-func (e *env) wipOnScreen(epic string) {
-	e.screenOf().WIP(context.Background(), e.epicOf(epic))
+func (e *env) wipOnScreen(ep screen.Epic) {
+	e.screenOf().WIP(context.Background(), ep)
 }
 
 // desk is what the screen reads and runs through the CLI: the epic's tasks, the panels' command line, the close.
@@ -188,14 +229,15 @@ func (d desk) card(r store.Ref, text string) screen.Card {
 
 // Tasks lists the epic's open tasks (status active, ativa or done). Ported from the loop of epic_open_tasks
 // (dotfiles task/layout.sh).
-func (d desk) Tasks(epic string) []screen.Card {
+func (d desk) Tasks(ep screen.Epic) []screen.Card {
 	var out []screen.Card
+	root := d.e.epicRoot(ep)
 	for _, r := range d.e.st.Tasks() {
-		if strings.HasPrefix(r.ID, ".") {
+		if strings.HasPrefix(r.ID, ".") || root >= 0 && d.e.taskRoot(r) != root { // the epic's own space only
 			continue
 		}
 		text, err := store.ReadNote(note(r))
-		if err != nil || memory.FrontMatter(text, "epic") != epic {
+		if err != nil || memory.FrontMatter(text, "epic") != ep.ID {
 			continue
 		}
 		switch memory.TaskStatus(text) {
@@ -212,15 +254,16 @@ func (d desk) LooseEpic(t screen.Task) (screen.Epic, error) {
 	if err != nil {
 		return screen.Epic{}, err
 	}
-	id, err := d.e.looseEpic(d.e.st.RootOf(note(r)))
+	i := d.e.st.RootOf(note(r))
+	id, err := d.e.looseEpic(i)
 	if err != nil {
 		return screen.Epic{}, err
 	}
 	if err := d.e.setEpic(r, id); err != nil {
 		return screen.Epic{}, err
 	}
-	d.e.refreshEpicBlock(id)
-	return d.e.epicOf(id), nil
+	d.e.refreshEpicBlock(i, id)
+	return d.e.epicIn(i, id), nil
 }
 
 func (d desk) Card(t screen.Task) screen.Card {
@@ -257,8 +300,8 @@ func (d desk) HasMap(t screen.Task) bool {
 }
 
 // EpicLog adds a line to the epic note's Log.
-func (d desk) EpicLog(epic, text string) {
-	if f := d.e.st.EpicNote(epic); f != "" {
+func (d desk) EpicLog(ep screen.Epic, text string) {
+	if f := d.e.epicNote(ep); f != "" {
 		if err := d.e.st.Log(f, text, host.Now(), d.e.LogKeep); err != nil {
 			d.e.warn(err.Error())
 		}
@@ -266,10 +309,23 @@ func (d desk) EpicLog(epic, text string) {
 }
 
 // Refresh rewrites the epic's generated block after a park (refresh_epic_block): the epic commands own it.
-func (d desk) Refresh(epic string) {
-	if refreshEpic != nil && epic != "" {
-		refreshEpic(d.e, epic)
+func (d desk) Refresh(ep screen.Epic) {
+	if refreshEpic != nil && ep.ID != "" {
+		refreshEpic(d.e, d.e.epicRoot(ep), ep.ID)
 	}
+}
+
+// epicNote is the note of an epic on screen: in its own root, else wherever its id is.
+func (e *env) epicNote(ep screen.Epic) string {
+	return e.epicNoteIn(e.epicRoot(ep), ep.ID)
+}
+
+// epicNoteIn is the note of epic id in root i, else wherever its id is ("" when none).
+func (e *env) epicNoteIn(i int, id string) string {
+	if f := e.st.EpicNoteIn(i, id); f != "" {
+		return f
+	}
+	return e.st.EpicNote(id)
 }
 
 // Exit offers task close for a task done or discarded: closed with yes, or when the user says so on a terminal;

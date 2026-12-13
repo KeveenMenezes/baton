@@ -347,8 +347,11 @@ func (e *env) looseEpic(i int) (string, error) {
 
 // refreshEpicBlock rewrites an epic's generated Tasks block from its tasks' notes; an epic without the block (in
 // the vault: a Bases view) has nothing to rewrite. Ported from refresh_epic_block (dotfiles task/epic.sh).
-func (e *env) refreshEpicBlock(id string) {
-	n := e.st.EpicNote(id)
+func (e *env) refreshEpicBlock(root int, id string) {
+	n := e.st.EpicNoteIn(root, id) // the epic of that space; two may share an id (each has its 0-loose)
+	if n == "" {
+		n = e.st.EpicNote(id)
+	}
 	text, err := store.ReadNote(n)
 	if err != nil || !strings.Contains(text, memory.TasksStart) {
 		return

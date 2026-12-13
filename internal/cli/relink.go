@@ -215,12 +215,13 @@ func runRelink(args []string, out, errw io.Writer) error {
 		}
 	}
 	_ = e.writeTaskClaude(nr)
+	root := e.taskRoot(nr)
 	if oldEpic != "" {
-		e.refreshEpicBlock(oldEpic)
+		e.refreshEpicBlock(root, oldEpic)
 	}
 	if t, err := store.ReadNote(nr.Note); err == nil {
 		if ep := memory.FrontMatter(t, "epic"); ep != "" && ep != oldEpic {
-			e.refreshEpicBlock(ep)
+			e.refreshEpicBlock(root, ep)
 		}
 	}
 	for _, role := range roles {

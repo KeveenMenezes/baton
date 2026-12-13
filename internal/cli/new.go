@@ -217,7 +217,7 @@ func (e *env) newTask(ctx context.Context, o newOpts) (store.Ref, error) {
 	}
 	space := e.space(i)
 	wtTicket, id := ticket, ""
-	etext, _ := store.ReadNote(e.st.EpicNote(epic))
+	etext, _ := store.ReadNote(e.epicNoteIn(i, epic)) // the epic of the chosen space
 	switch {
 	case space == "personal" && epic != "" && memory.FrontMatter(etext, "source") == "github":
 		// a personal task is a sub-issue of the epic's issue (created when the ticket has no number)
@@ -278,7 +278,7 @@ func (e *env) newTask(ctx context.Context, o newOpts) (store.Ref, error) {
 	if err := e.writeTaskClaude(r); err != nil {
 		return r, err
 	}
-	e.refreshEpicBlock(epic)
+	e.refreshEpicBlock(i, epic)
 	e.info(fmt.Sprintf("task ready: %s (epic %s)", r.Dir, epic))
 	e.trackerStartBg(r, ticket, space)
 	if !o.NoOpen {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 
 	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/mux"
@@ -96,13 +95,6 @@ func runPark(args []string, out, errw io.Writer) error {
 }
 
 // epicIDs are the epics of every space. Ported from epic_ids (dotfiles task/epic.sh).
-func (e *env) epicIDs() []string {
-	var ids []string
-	for _, f := range e.st.Epics() {
-		ids = append(ids, filepath.Base(filepath.Dir(f)))
-	}
-	return ids
-}
 
 func runAutopark(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
@@ -117,20 +109,20 @@ func runAutopark(args []string, out, errw io.Writer) error {
 			epics = append(epics, a)
 		}
 	}
-	if len(epics) == 0 {
-		epics = e.epicIDs()
-	} else {
-		for i, a := range epics {
+	eps := e.allEpics() // every epic of every space (both 0-loose)
+	if len(epics) > 0 {
+		eps = nil
+		for _, a := range epics {
 			_, id, ok := e.st.Epic(a)
 			if !ok {
 				return fmt.Errorf("no epic %s", a)
 			}
-			epics[i] = id
+			eps = append(eps, e.epicOf(id))
 		}
 	}
 	s := e.screenOf()
-	for _, id := range epics {
-		lines, _ := s.Autopark(context.Background(), e.epicOf(id), dry)
+	for _, ep := range eps {
+		lines, _ := s.Autopark(context.Background(), ep, dry)
 		for _, l := range lines {
 			e.info(l)
 		}

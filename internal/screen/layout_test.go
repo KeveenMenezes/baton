@@ -25,9 +25,9 @@ type desk struct {
 	logs    []string
 }
 
-func (d *desk) EpicLog(e, text string) { d.logs = append(d.logs, e+": "+text) }
+func (d *desk) EpicLog(e Epic, text string) { d.logs = append(d.logs, e.ID+": "+text) }
 
-func (d *desk) Tasks(string) []Card { return d.tasks }
+func (d *desk) Tasks(Epic) []Card { return d.tasks }
 func (d *desk) LooseEpic(t Task) (Epic, error) {
 	d.loose = append(d.loose, t.ID)
 	return Epic{ID: "0-loose", Label: "Loose · Tasks without an epic", Short: "Loose"}, nil
@@ -42,7 +42,7 @@ func (d *desk) Card(t Task) Card {
 }
 func (d *desk) Cmd(args ...string) string { return "baton " + strings.Join(args, " ") }
 func (d *desk) HasMap(Task) bool          { return d.maps }
-func (d *desk) Refresh(e string)          { d.refresh = append(d.refresh, e) }
+func (d *desk) Refresh(e Epic)            { d.refresh = append(d.refresh, e.ID) }
 func (d *desk) Exit(_ context.Context, t Task, stage string, yes bool) error {
 	d.exits = append(d.exits, t.ID+" "+stage+" "+map[bool]string{true: "yes", false: "ask"}[yes])
 	return nil

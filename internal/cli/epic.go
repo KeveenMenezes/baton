@@ -25,7 +25,7 @@ func init() {
 	register(Command{Name: "epic", Usage: epicUsage,
 		Summary: "the epics: list, open, sync the tasks with their epics upstream, new, relayout, close (archive)",
 		Run:     runEpic})
-	refreshEpic = func(e *env, epic string) { e.refreshEpicBlock(epic) }
+	refreshEpic = func(e *env, root int, epic string) { e.refreshEpicBlock(root, epic) }
 }
 
 // runEpic: ported from cmd_epic (dotfiles task/epic.sh).
@@ -194,8 +194,12 @@ func (e *env) epicSyncCmd(ctx context.Context, args []string) error {
 // CLAUDE.md, then brings each epic's GitHub sub-issues' state into its tasks and refreshes its Tasks block.
 // Ported from epic_sync (dotfiles task/epic.sh).
 func (e *env) epicSync(ctx context.Context, refs []store.Ref, autopark bool) {
-	seen := map[string]bool{}
-	var epics []string
+	type key struct { // an epic of a space: two may share an id (each has its 0-loose)
+		root int
+		id   string
+	}
+	seen := map[key]bool{}
+	var epics []key
 	for _, r := range refs {
 		i := e.st.RootOf(r.Note)
 		if i < 0 {
@@ -226,21 +230,23 @@ func (e *env) epicSync(ctx context.Context, refs []store.Ref, autopark bool) {
 		if err := e.writeTaskClaude(r); err != nil {
 			e.warn(err.Error())
 		}
-		if !seen[ep] {
-			seen[ep] = true
-			epics = append(epics, ep)
+		if k := (key{i, ep}); !seen[k] {
+			seen[k] = true
+			epics = append(epics, k)
 		}
 		e.info(r.ID + " → " + ep)
 	}
-	sort.Strings(epics)
-	for _, ep := range epics {
-		t, _ := store.ReadNote(e.st.EpicNote(ep))
+	sort.Slice(epics, func(a, b int) bool {
+		return epics[a].id < epics[b].id || epics[a].id == epics[b].id && epics[a].root < epics[b].root
+	})
+	for _, k := range epics {
+		t, _ := store.ReadNote(e.epicNoteIn(k.root, k.id))
 		if memory.FrontMatter(t, "source") == "github" {
-			e.ghSyncEpic(ctx, ep, memory.FrontMatter(t, "ref"))
+			e.ghSyncEpic(ctx, k.id, memory.FrontMatter(t, "ref"))
 		}
-		e.refreshEpicBlock(ep)
+		e.refreshEpicBlock(k.root, k.id)
 		if autopark {
-			e.autoparkEpicOnScreen(ep)
+			e.autoparkEpicOnScreen(e.epicIn(k.root, k.id))
 		}
 	}
 }

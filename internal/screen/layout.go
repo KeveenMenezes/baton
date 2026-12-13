@@ -39,7 +39,7 @@ type Card struct {
 // Desk is what the life cycle reads and runs beyond the screen: the store and the commands, through the CLI.
 type Desk interface {
 	// Tasks lists the epic's open tasks (status active or done).
-	Tasks(epic string) []Card
+	Tasks(e Epic) []Card
 	// Card reads one task.
 	Card(t Task) Card
 	// Cmd is the command line that runs this program with args in a pane (the panels), valid in any shell.
@@ -47,12 +47,12 @@ type Desk interface {
 	// HasMap says whether the task's change map has a node (the map panel is optional).
 	HasMap(t Task) bool
 	// Refresh rewrites the epic's generated block (a task parked).
-	Refresh(epic string)
+	Refresh(e Epic)
 	// Exit is what the exit effect does for done and discarded: offer task close (yes: no question, only how to
 	// close it). Ported from cycle_exit (dotfiles task/cycle.sh).
 	Exit(ctx context.Context, t Task, stage string, yes bool) error
 	// EpicLog adds a line to the epic note's Log.
-	EpicLog(epic, text string)
+	EpicLog(e Epic, text string)
 	// LooseEpic puts a task without an epic in the loose epic ("Tasks without an epic", made when missing) and
 	// writes it to the task's front matter. Ported from loose_epic (dotfiles task/epic.sh).
 	LooseEpic(t Task) (Epic, error)
@@ -471,7 +471,7 @@ func (s *Service) open(snap mux.Snapshot, e Epic, but string) []Card {
 		return nil
 	}
 	var out []Card
-	for _, c := range s.Desk.Tasks(e.ID) {
+	for _, c := range s.Desk.Tasks(e) {
 		if c.ID == but {
 			continue
 		}
@@ -595,7 +595,7 @@ func (s *Service) Park(ctx context.Context, t Task, reason string, force bool) e
 		t.Notes.Log("parked: " + reason)
 	}
 	if s.Desk != nil {
-		s.Desk.Refresh(t.Epic.ID)
+		s.Desk.Refresh(t.Epic)
 	}
 	s.WIP(ctx, t.Epic)
 	s.info(fmt.Sprintf("parked %s (%s); %s open %s brings it back with the same sessions", t.ID, reason, s.prog(), t.ID))
@@ -622,7 +622,7 @@ func (s *Service) Autopark(ctx context.Context, e Epic, dry bool) ([]string, int
 	}
 	var lines []string
 	n := 0
-	for _, c := range s.Desk.Tasks(e.ID) {
+	for _, c := range s.Desk.Tasks(e) {
 		if _, _, _, ok := live(snap, c.Task); !ok {
 			continue
 		}

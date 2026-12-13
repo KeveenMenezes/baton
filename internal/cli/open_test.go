@@ -73,7 +73,7 @@ func TestOpenParkOnScreen(t *testing.T) {
 	if b := e.busyOnScreen(r, true, selfPane()); len(b) != 0 {
 		t.Errorf("busy = %q", b)
 	}
-	e.wipOnScreen("e1")
+	e.wipOnScreen(e.epicOf("e1"))
 	if !m.Has("report-group ENV wip=1/3 -wip_over") {
 		t.Errorf("wip: %q", m.Calls)
 	}

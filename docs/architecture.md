@@ -76,7 +76,9 @@ The old layout, for a space without a vault and for the notes not migrated yet, 
 resolves the vault first, then the old layout, so both work at once; `baton doctor migrate` moves a task or an epic
 from one to the other (`store.PlanAll`, `PlanEach`, `Migrate`; each space planned on its own, so an id two spaces
 share, like their 0-loose epics, moves to each one's vault). An id found by name (a task, an epic) is looked
-for in the space of the folder the command runs in first (`Store.Prefer`, set by the cli), then in the others. A `store.Ref` carries `Dir` (the code folder),
+for in the space of the folder the command runs in first (`Store.Prefer`, set by the cli), then in the others; a
+task's epic is looked for in the task's own space first (`Store.EpicIn`, `EpicNoteIn`), whatever the folder, so the
+screen, the WIP count and the epic's Tasks block of a personal task are the personal 0-loose's even from a work folder. A `store.Ref` carries `Dir` (the code folder),
 `NoteDir` (where `.task/`, `analises/` and the log are) and `Note` (the note file). An agent of a vault task starts
 with `--add-dir <NoteDir>` (`agent.Spec.Dirs`), and its CLAUDE.md names the note instead of importing it. The
 cycle files' and notes' locks re-resolve the task by its id when the folder moved (`lockCycle`, `lockNote`), so a
