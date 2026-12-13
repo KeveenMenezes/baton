@@ -103,13 +103,10 @@ func (e *env) openOnScreen(r store.Ref, o openOpts) error {
 
 // busyOnScreen lists the reasons not to close or park the task: "agent: …" (a working or blocked agent, never
 // closed) and, unless agentsOnly, "proc: …" (a pane running something besides a shell). self is the pane running
-// the command (never counted). Ported from task_busy (dotfiles task/layout.sh).
+// the command (never counted). Without a screen (mux none) the agents come from the registry their hooks feed, as
+// park reads them. Ported from task_busy (dotfiles task/layout.sh).
 func (e *env) busyOnScreen(r store.Ref, agentsOnly bool, self string) []string {
-	s := e.screenOf()
-	if mux.IsHeadless(s.Mux) {
-		return nil
-	}
-	return s.Busy(context.Background(), e.screenTask(r), agentsOnly, self)
+	return e.screenOf().Busy(context.Background(), e.screenTask(r), agentsOnly, self)
 }
 
 // placesOnScreen lists what the task has on screen. Ported from task_places (dotfiles task/layout.sh).

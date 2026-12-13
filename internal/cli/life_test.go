@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -8,7 +9,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/KeveenMenezes/baton/internal/agentstate"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tracker"
@@ -254,6 +257,38 @@ func TestCloseKeepsDiscardedAndFailures(t *testing.T) {
 	ok(w.run("close", "gone", "--yes"))
 	if s := memory.TaskStage(read(t, filepath.Join(d, "TASK.md")), ""); s != "discarded" {
 		t.Errorf("discarded became %q", s)
+	}
+}
+
+// mux none: close reads the agents' registry as park does, and refuses while one of the task's agents works
+// (review f7).
+func TestCloseWithoutScreenRefusesAWorkingAgent(t *testing.T) {
+	state := t.TempDir()
+	w := newLifeWorld(t, map[string]string{"TASK_TRACKER": "0", "BATON_MUX": "none", "BATON_STATE_DIR": state})
+	ok := must(t)
+	ok(w.run("new", "-", "busy", "--repo", "api", "--no-open"))
+	d := filepath.Join(w.root, "busy")
+	md := filepath.Join(d, "TASK.md")
+	must0(t, os.WriteFile(md, []byte(strings.Replace(read(t, md), "\n---\n", "\nsession_implementer: s-impl\n---\n", 1)), 0o644))
+	ok(w.run("stage", "busy", "discarded"))
+	reg := agentstate.Dir(host.Getenv)
+	must0(t, os.MkdirAll(reg, 0o755))
+	entry := func(status string) {
+		b, err := json.Marshal(agentstate.Entry{Session: "s-impl", Status: status, Cwd: d, Event: "UserPromptSubmit", Updated: time.Now()})
+		must0(t, err)
+		must0(t, os.WriteFile(filepath.Join(reg, "s-impl.json"), b, 0o600))
+	}
+	entry("working")
+	if code, _, errw := w.run("close", "busy", "--yes"); code == 0 || !strings.Contains(errw, "implementer is working") {
+		t.Fatalf("close under a working agent: %d %s", code, errw)
+	}
+	if !store.IsRepo(filepath.Join(d, "api")) {
+		t.Fatal("worktree removed under a working agent")
+	}
+	entry("idle")
+	ok(w.run("close", "busy", "--yes"))
+	if store.IsRepo(filepath.Join(d, "api")) {
+		t.Error("idle agent: worktree not removed")
 	}
 }
 
