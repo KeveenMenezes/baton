@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/KeveenMenezes/baton/internal/assets"
+	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
@@ -22,9 +23,9 @@ func renderSettings() ([]byte, error) {
 	return []byte(assets.Render(t, nil)), nil
 }
 
-// doctorHooks brings every task's and vault epic's .claude/settings.json to the current template (a dry run unless
-// apply); running agents read it on their next session. Ported from cmd_hooks (dotfiles task/cycle.sh), the
-// settings part (the folders' CLAUDE.md stay with the bash `task hooks` until the commands that write them move).
+// doctorHooks brings every task's and vault epic's .claude/settings.json, and every task's and epic's CLAUDE.md, to
+// the current templates (a dry run unless apply); running agents read them on their next session. Ported from
+// cmd_hooks (dotfiles task/cycle.sh).
 func doctorHooks(e *env, out io.Writer, apply bool) error {
 	want, err := renderSettings()
 	if err != nil {
@@ -32,23 +33,62 @@ func doctorHooks(e *env, out io.Writer, apply bool) error {
 	}
 	home := host.Getenv("HOME")
 	n := 0
-	for _, d := range e.st.HookFolders() {
-		f := store.SettingsFile(d)
+	sync := func(label, f string, want []byte, write func() error) error {
 		if have, err := os.ReadFile(f); err == nil && bytes.Equal(have, want) {
-			continue
+			return nil
 		}
 		n++
 		rel := f
 		if home != "" {
 			rel = strings.TrimPrefix(f, home+string(filepath.Separator))
 		}
-		if _, err := fmt.Fprintf(out, "hooks  %s\n", rel); err != nil {
+		if _, err := fmt.Fprintf(out, "%s  %s\n", label, rel); err != nil {
 			return err
 		}
-		if apply {
-			if err := store.WriteSettings(d, want); err != nil {
+		if !apply {
+			return nil
+		}
+		return write()
+	}
+	settings := func(dir string) error {
+		return sync("hooks", store.SettingsFile(dir), want, func() error { return store.WriteSettings(dir, want) })
+	}
+	claude := func(dir, md string) error {
+		f := filepath.Join(dir, "CLAUDE.md")
+		return sync("claude", f, []byte(md), func() error { return store.WriteFile(f, md) })
+	}
+	for _, r := range e.st.Tasks() {
+		if !isDir(r.Dir) { // a vault note whose code folder is gone
+			continue
+		}
+		md, err := e.taskClaude(r)
+		if err != nil {
+			return err
+		}
+		if err := settings(r.Dir); err != nil {
+			return err
+		}
+		if err := claude(r.Dir, md); err != nil {
+			return err
+		}
+	}
+	for _, f := range e.st.EpicFolders() {
+		dir := f.Dir
+		if !isDir(dir) {
+			continue
+		}
+		if f.Vault { // a vault epic's code folder (epic new / doctor migrate wrote its settings)
+			if err := settings(dir); err != nil {
 				return err
 			}
+		}
+		text, _ := store.ReadNote(f.Note)
+		md, err := e.epicClaude(f.Note, memory.FrontMatter(text, "short")+" · "+memory.FrontMatter(text, "title"))
+		if err != nil {
+			return err
+		}
+		if err := claude(dir, md); err != nil {
+			return err
 		}
 	}
 	switch {
@@ -79,4 +119,9 @@ func doctorRoles(e *env, out io.Writer) error {
 		}
 	}
 	return nil
+}
+
+func isDir(p string) bool {
+	fi, err := os.Stat(p)
+	return p != "" && err == nil && fi.IsDir()
 }

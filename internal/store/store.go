@@ -248,24 +248,40 @@ func (s *Store) Notes() []string {
 	return append(out, s.Epics()...)
 }
 
-// Epics lists every epic note of every root, the vault's first.
-func (s *Store) Epics() []string {
-	var out []string
+// EpicFolder is an epic's note and its code folder (<root>/_epics/<id>, which may not exist).
+type EpicFolder struct {
+	ID, Note, Dir string
+	Vault         bool // the note is in the vault
+}
+
+// EpicFolders lists every epic of every root as Epics does, each with the code folder of its own root.
+func (s *Store) EpicFolders() []EpicFolder {
+	var out []EpicFolder
 	for i, r := range s.Roots {
 		seen := map[string]bool{}
 		if v := s.Vault(i); v != "" {
 			for _, d := range dirs(filepath.Join(v, "epics")) {
-				if n := VaultEpic(v, filepath.Base(d)); isFile(n) {
-					out = append(out, n)
-					seen[filepath.Base(d)] = true
+				id := filepath.Base(d)
+				if n := VaultEpic(v, id); isFile(n) {
+					out = append(out, EpicFolder{ID: id, Note: n, Dir: filepath.Join(r, "_epics", id), Vault: true})
+					seen[id] = true
 				}
 			}
 		}
 		for _, d := range dirs(filepath.Join(r, "_epics")) {
 			if n := filepath.Join(d, "EPIC.md"); !seen[filepath.Base(d)] && isFile(n) {
-				out = append(out, n)
+				out = append(out, EpicFolder{ID: filepath.Base(d), Note: n, Dir: d})
 			}
 		}
+	}
+	return out
+}
+
+// Epics lists every epic note of every root, the vault's first.
+func (s *Store) Epics() []string {
+	var out []string
+	for _, f := range s.EpicFolders() {
+		out = append(out, f.Note)
 	}
 	return out
 }

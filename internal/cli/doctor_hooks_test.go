@@ -10,7 +10,8 @@ import (
 )
 
 // doctor hooks on a temp root: an old task (t1), a vault task (t2, its code folder current), a vault task without a
-// code folder (t3: skipped), a vault epic (e2) and an old epic (e1: no settings, as the bash).
+// code folder (t3: skipped), a vault epic (e2) and an old epic (e1: no settings, as the bash); the CLAUDE.md of each
+// folder too (t2's names its note in the vault).
 func TestDoctorHooks(t *testing.T) {
 	vault := t.TempDir()
 	home := t.TempDir()
@@ -35,23 +36,34 @@ func TestDoctorHooks(t *testing.T) {
 	must0(t, store.WriteSettings(filepath.Join(root, "t1"), []byte("{}\n")))
 
 	code, out, errw := run("doctor", "hooks")
-	if code != 0 || !strings.Contains(errw, "dry run: 2 files to update (task doctor hooks --apply)") {
+	if code != 0 || !strings.Contains(errw, "dry run: 6 files to update (task doctor hooks --apply)") {
 		t.Fatalf("dry run: %d %q %q", code, out, errw)
 	}
-	wantList := "hooks  " + store.SettingsFile(filepath.Join(root, "t1")) + "\nhooks  " + store.SettingsFile(filepath.Join(root, "_epics", "e2")) + "\n"
+	claude := func(d string) string { return "claude  " + filepath.Join(root, d, "CLAUDE.md") + "\n" }
+	wantList := claude("t2") +
+		"hooks  " + store.SettingsFile(filepath.Join(root, "t1")) + "\n" + claude("t1") +
+		"hooks  " + store.SettingsFile(filepath.Join(root, "_epics", "e2")) + "\n" + claude("_epics/e2") +
+		claude("_epics/e1")
 	if out != wantList {
 		t.Fatalf("dry run lists:\n%s\nwant\n%s", out, wantList)
 	}
 	if b, _ := os.ReadFile(store.SettingsFile(filepath.Join(root, "t1"))); string(b) != "{}\n" {
 		t.Fatal("the dry run wrote")
 	}
-	if code, out, errw := run("doctor", "hooks", "--apply"); code != 0 || out != wantList || !strings.Contains(errw, "2 files updated") {
+	if code, out, errw := run("doctor", "hooks", "--apply"); code != 0 || out != wantList || !strings.Contains(errw, "6 files updated") {
 		t.Fatalf("apply: %d %q %q", code, out, errw)
 	}
 	for _, d := range []string{filepath.Join(root, "t1"), filepath.Join(root, "_epics", "e2")} {
 		if b, _ := os.ReadFile(store.SettingsFile(d)); string(b) != string(want) {
 			t.Errorf("%s not rewritten", d)
 		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "t2", "CLAUDE.md")); !strings.Contains(string(b), store.VaultPointer(store.VaultTask(vault, "t2"))) ||
+		strings.Contains(string(b), "@TASK.md") {
+		t.Errorf("t2's CLAUDE.md:\n%s", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "t1", "CLAUDE.md")); !strings.Contains(string(b), "@TASK.md") {
+		t.Errorf("t1's CLAUDE.md:\n%s", b)
 	}
 	for _, d := range []string{filepath.Join(root, "t3"), filepath.Join(root, "_epics", "e1")} {
 		if _, err := os.Stat(store.SettingsFile(d)); err == nil {

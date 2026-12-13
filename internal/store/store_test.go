@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -624,5 +625,26 @@ func TestTaskOldName(t *testing.T) {
 	}
 	if _, err := st.Task("t2-gone", "/"); err == nil {
 		t.Error("a dangling link is a task")
+	}
+}
+
+// two roots with an epic of the same id (0-loose): each one's code folder is its own root's.
+func TestEpicFoldersPerRoot(t *testing.T) {
+	a, b, v := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, p := range []string{OldEpic(a, "0-loose"), VaultEpic(v, "0-loose")} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("---\nshort: L\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := New([]string{a, b}, "", v).EpicFolders()
+	want := []EpicFolder{
+		{ID: "0-loose", Note: OldEpic(a, "0-loose"), Dir: filepath.Join(a, "_epics", "0-loose")},
+		{ID: "0-loose", Note: VaultEpic(v, "0-loose"), Dir: filepath.Join(b, "_epics", "0-loose"), Vault: true},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("EpicFolders = %+v\nwant %+v", got, want)
 	}
 }

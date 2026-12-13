@@ -145,20 +145,38 @@ func vaultClaude(text, note string, migrated bool) string {
 // writeTaskClaude writes the task folder's CLAUDE.md (its label and its epic's) and .claude/settings.json.
 // Ported from write_task_claude_md and render_task_claude (dotfiles task/epic.sh).
 func (e *env) writeTaskClaude(r store.Ref) error {
-	t, err := e.template("CLAUDE-task.md")
+	md, err := e.taskClaude(r)
 	if err != nil {
 		return err
+	}
+	if err := store.WriteFile(filepath.Join(r.Dir, "CLAUDE.md"), md); err != nil {
+		return err
+	}
+	return e.writeSettings(r.Dir)
+}
+
+// taskClaude is the task folder's CLAUDE.md as the template renders it now. Ported from render_task_claude
+// (dotfiles task/epic.sh).
+func (e *env) taskClaude(r store.Ref) (string, error) {
+	t, err := e.template("CLAUDE-task.md")
+	if err != nil {
+		return "", err
 	}
 	text, _ := store.ReadNote(r.Note)
 	elabel := "none"
 	if ep := memory.FrontMatter(text, "epic"); ep != "" && e.st.EpicNote(ep) != "" {
 		elabel = e.epicLabel(ep)
 	}
-	md := vaultClaude(render(t, "LABEL", board.Label(r.ID), "EPIC_LABEL", elabel), r.Note, r.Migrated())
-	if err := store.WriteFile(filepath.Join(r.Dir, "CLAUDE.md"), md); err != nil {
-		return err
+	return vaultClaude(render(t, "LABEL", board.Label(r.ID), "EPIC_LABEL", elabel), r.Note, r.Migrated()), nil
+}
+
+// epicClaude is an epic folder's CLAUDE.md as the template renders it now (note: its note, in the vault or EPIC.md).
+func (e *env) epicClaude(note, label string) (string, error) {
+	t, err := e.template("CLAUDE-epic.md")
+	if err != nil {
+		return "", err
 	}
-	return e.writeSettings(r.Dir)
+	return vaultClaude(render(t, "LABEL", label), note, filepath.Base(note) != "EPIC.md"), nil
 }
 
 // writeSettings writes a folder's .claude/settings.json. Ported from write_claude_settings (dotfiles task/epic.sh).
@@ -312,11 +330,10 @@ func (e *env) epicCreate(i int, id, source, ref, short, title string, quiet bool
 			e.info(fmt.Sprintf("epic created: %s (%s · %s)", id, short, title))
 		}
 	}
-	t, err := e.template("CLAUDE-epic.md")
+	md, err := e.epicClaude(n, short+" · "+title)
 	if err != nil {
 		return err
 	}
-	md := vaultClaude(render(t, "LABEL", short+" · "+title), n, filepath.Base(n) != "EPIC.md")
 	if err := store.WriteFile(filepath.Join(dir, "CLAUDE.md"), md); err != nil {
 		return err
 	}
