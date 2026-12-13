@@ -7,7 +7,7 @@ case "$*" in
 "api graphql"*"parent {"*)
     case ${FAKE_GH_MODE:-} in
     noparent) echo '{"data":{"repository":{"issue":{"title":"Loose","parent":null}}}}' ;;
-    *) echo '{"data":{"repository":{"issue":{"title":"Fix it","parent":{"number":1,"repository":{"nameWithOwner":"me/epics"}}}}}}' ;;
+    *) echo '{"data":{"repository":{"issue":{"title":"Fix it","state":"OPEN","parent":{"number":1,"repository":{"nameWithOwner":"me/epics"}}}}}}' ;;
     esac ;;
 "issue create --repo me/tool"*) echo 'https://github.com/me/tool/issues/12' ;;
 "api repos/me/tool --jq .has_issues") echo true ;;

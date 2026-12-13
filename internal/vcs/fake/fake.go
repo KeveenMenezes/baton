@@ -31,6 +31,7 @@ type VCS struct {
 	Dirt  map[string]int
 	Mkdir func(path string)
 	Rmdir func(path string)
+	Mvdir func(from, to string) // called with each moved worktree
 	mu    sync.Mutex
 	Calls []string
 }
@@ -159,6 +160,25 @@ func (f *VCS) RemoveWorktree(main, path string) error {
 	delete(r.Trees, filepath.Clean(path))
 	if f.Rmdir != nil {
 		f.Rmdir(path)
+	}
+	return nil
+}
+
+// MoveWorktree implements vcs.VCS.
+func (f *VCS) MoveWorktree(main, from, to string) error {
+	f.call("move %s %s %s", filepath.Base(main), from, to)
+	r := f.repo(main)
+	b, ok := "", false
+	if r != nil {
+		b, ok = r.Trees[filepath.Clean(from)]
+	}
+	if !ok || r.FailRm {
+		return fmt.Errorf("git worktree move %s: failed", from)
+	}
+	delete(r.Trees, filepath.Clean(from))
+	r.Trees[filepath.Clean(to)] = b
+	if f.Mvdir != nil {
+		f.Mvdir(from, to)
 	}
 	return nil
 }

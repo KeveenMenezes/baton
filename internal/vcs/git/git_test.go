@@ -68,7 +68,11 @@ func TestWorktreeLifeCycle(t *testing.T) {
 	if g.RemoveWorktree(main, wt) == nil {
 		t.Error("removed a dirty worktree")
 	}
-	if err := g.RemoveWorktree(main, wt2); err != nil {
+	moved := filepath.Join(root, "moved")
+	if err := g.MoveWorktree(main, wt2, moved); err != nil || g.MainOf(moved) == "" {
+		t.Fatalf("MoveWorktree: %v", err)
+	}
+	if err := g.RemoveWorktree(main, moved); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasSuffix(g.Remote(main), "origin.git") {

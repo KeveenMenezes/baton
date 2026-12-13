@@ -34,6 +34,8 @@ type VCS interface {
 	AddWorktree(main, path string, a Add) error
 	// RemoveWorktree removes the worktree at path (git refuses one with changes).
 	RemoveWorktree(main, path string) error
+	// MoveWorktree moves the worktree at from to to (the branch stays).
+	MoveWorktree(main, from, to string) error
 	// Remote is origin's URL of a repository ("" when none).
 	Remote(dir string) string
 	// Bootstrap runs script with the new worktree as its argument, its output to w.

@@ -6,6 +6,7 @@ import "context"
 type Issue struct {
 	Ref    string // owner/repo#n
 	Title  string
+	State  string // open | closed
 	Parent string // owner/repo#n of the parent issue ("" when none)
 }
 

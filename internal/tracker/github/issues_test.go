@@ -10,7 +10,7 @@ func TestIssues(t *testing.T) {
 	ctx := context.Background()
 	g, log := fake(t, "GH_TOKEN=x")
 	is, err := g.Issue(ctx, "me/tool#12")
-	if err != nil || is.Title != "Fix it" || is.Parent != "me/epics#1" {
+	if err != nil || is.Title != "Fix it" || is.State != "open" || is.Parent != "me/epics#1" {
 		t.Errorf("Issue: %+v %v", is, err)
 	}
 	if n, err := g.CreateIssue(ctx, "me/tool", "New one", "Tracked with `task`."); n != 12 || err != nil {

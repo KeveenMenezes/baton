@@ -41,6 +41,7 @@ func newLifeWorld(t *testing.T, extra map[string]string) *lifeWorld {
 	w := &lifeWorld{dir: dir, root: filepath.Dir(dir), repos: repos, run: run, tr: &tfake.Tracker{}}
 	w.vcs = &vfake.VCS{Repos: map[string]*vfake.Repo{}, Dirt: map[string]int{},
 		Mkdir: func(p string) { mkGit(t, p) },
+		Mvdir: func(a, b string) { _ = os.MkdirAll(filepath.Dir(b), 0o755); _ = os.Rename(a, b) },
 		Rmdir: func(p string) { _ = os.RemoveAll(p) }}
 	for _, n := range []string{"api", "web"} {
 		m := filepath.Join(repos, n)
@@ -377,5 +378,49 @@ func TestMove(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no move-sub call: %v", w.tr.Calls)
+	}
+}
+
+// relink: dry run changes nothing; --rename --yes moves the worktrees, the rest of the folder (a symlink stays),
+// the transcripts (task folder and worktree, never one that only shares the prefix).
+func TestRelink(t *testing.T) {
+	claude := t.TempDir()
+	w := newLifeWorld(t, map[string]string{"BATON_SPACES": "personal", "TASK_TRACKER": "0", "TASK_CLAUDE_DIRS": claude})
+	ok := must(t)
+	ok(w.run("new", "-", "fix thing", "--repo", "api", "--no-open"))
+	d := filepath.Join(w.root, "fix-thing")
+	enc := store.ClaudeProject(d)
+	for _, p := range []string{enc, enc + "-api", enc + "x"} {
+		if err := os.MkdirAll(filepath.Join(claude, "projects", p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.tr.Issues = map[string]tracker.Issue{"me/tool#5": {Ref: "me/tool#5", Title: `Fix "the" thing`, State: "open"}}
+	if code, _, errw := w.run("relink", "fix-thing", "nope"); code == 0 || !strings.Contains(errw, "ticket:") {
+		t.Errorf("bad ticket: %d %s", code, errw)
+	}
+	out := ok(w.run("relink", "fix-thing", "me/tool#5", "--rename"))
+	if !strings.Contains(out, "dry run") || !strings.Contains(out, "fix-thing → tool-5-fix-thing") ||
+		strings.Count(out, "transcripts:") != 2 || memory.FrontMatter(read(t, filepath.Join(d, "TASK.md")), "ticket") != "" {
+		t.Errorf("dry run:\n%s", out)
+	}
+	ok(w.run("relink", "fix-thing", "me/tool#5", "--rename", "--yes"))
+	nd := filepath.Join(w.root, "tool-5-fix-thing")
+	note := read(t, filepath.Join(nd, "TASK.md"))
+	if memory.FrontMatter(note, "ticket") != "me/tool#5" || memory.FrontMatter(note, "upstream_state") != "open" ||
+		!strings.Contains(note, "# tool-5-fix-thing\n") || !strings.Contains(note, "renamed from fix-thing") {
+		t.Errorf("note after relink:\n%s", note)
+	}
+	if !store.IsLink(d) || !store.IsRepo(filepath.Join(nd, "api")) {
+		t.Errorf("folders: link %v, api %v", store.IsLink(d), store.Repos(nd))
+	}
+	nenc := store.ClaudeProject(nd)
+	for _, p := range []string{nenc, nenc + "-api"} {
+		if !store.Exists(filepath.Join(claude, "projects", p)) {
+			t.Errorf("transcripts not moved: %s", p)
+		}
+	}
+	if !store.IsLink(filepath.Join(claude, "projects", enc)) || store.IsLink(filepath.Join(claude, "projects", enc+"x")) {
+		t.Errorf("transcript links wrong")
 	}
 }

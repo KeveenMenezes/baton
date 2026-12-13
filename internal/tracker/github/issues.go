@@ -15,7 +15,7 @@ var _ tracker.Issues = (*GitHub)(nil)
 
 // issueQ is the bash GH_ISSUE_Q (dotfiles bin/task).
 const issueQ = `query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { issue(number: $n) {
-    title parent { number repository { nameWithOwner } } } } }`
+    title state parent { number repository { nameWithOwner } } } } }`
 
 // Issue implements tracker.Issues. Ported from cmd_new_from_issue (dotfiles bin/task).
 func (g *GitHub) Issue(ctx context.Context, ref string) (tracker.Issue, error) {
@@ -33,6 +33,7 @@ func (g *GitHub) Issue(ctx context.Context, ref string) (tracker.Issue, error) {
 			Repository struct {
 				Issue *struct {
 					Title  string
+					State  string
 					Parent *struct {
 						Number     int
 						Repository struct{ NameWithOwner string }
@@ -44,7 +45,7 @@ func (g *GitHub) Issue(ctx context.Context, ref string) (tracker.Issue, error) {
 	if err := json.Unmarshal(out, &q); err != nil || q.Data.Repository.Issue == nil || q.Data.Repository.Issue.Title == "" {
 		return tracker.Issue{}, fmt.Errorf("issue not found: %s", ref)
 	}
-	is := tracker.Issue{Ref: ref, Title: q.Data.Repository.Issue.Title}
+	is := tracker.Issue{Ref: ref, Title: q.Data.Repository.Issue.Title, State: strings.ToLower(q.Data.Repository.Issue.State)}
 	if p := q.Data.Repository.Issue.Parent; p != nil {
 		is.Parent = p.Repository.NameWithOwner + "#" + strconv.Itoa(p.Number)
 	}

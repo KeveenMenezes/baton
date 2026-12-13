@@ -53,3 +53,10 @@ func (e *env) moveOnScreen(r store.Ref, from, to string) string {
 	_, _, _ = r, from, to
 	return ""
 }
+
+// rolesOnScreen lists the roles of the task whose agents are running now (by the session ids of its note): relink
+// --rename stops them with the screen and resumes them by id in the new folder. Ported from cmd_relink.
+func (e *env) rolesOnScreen(r store.Ref) []string {
+	_ = r
+	return nil
+}

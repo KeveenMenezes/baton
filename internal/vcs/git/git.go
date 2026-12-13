@@ -136,6 +136,12 @@ func (g Git) RemoveWorktree(main, path string) error {
 	return err
 }
 
+// MoveWorktree implements vcs.VCS. Ported from cmd_relink (dotfiles task/relink.sh).
+func (g Git) MoveWorktree(main, from, to string) error {
+	_, err := g.run(main, "worktree", "move", from, to)
+	return err
+}
+
 // Remote implements vcs.VCS.
 func (g Git) Remote(dir string) string {
 	u, _ := g.run(dir, "remote", "get-url", "origin")
