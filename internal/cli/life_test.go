@@ -29,11 +29,7 @@ type lifeWorld struct {
 func newLifeWorld(t *testing.T, extra map[string]string) *lifeWorld {
 	t.Helper()
 	repos := t.TempDir()
-	tmpl, err := filepath.Abs(filepath.Join("testdata", "templates"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	vars := map[string]string{"BATON_REPOS": repos, "TASK_TEMPLATES": tmpl, "TASK_HOOK_DIR": "/hooks", "TASK_BOOTSTRAP": ""}
+	vars := map[string]string{"BATON_REPOS": repos, "TASK_HOOK_DIR": "/hooks", "TASK_BOOTSTRAP": ""}
 	for k, v := range extra {
 		vars[k] = v
 	}
@@ -422,5 +418,30 @@ func TestRelink(t *testing.T) {
 	}
 	if !store.IsLink(filepath.Join(claude, "projects", enc)) || store.IsLink(filepath.Join(claude, "projects", enc+"x")) {
 		t.Errorf("transcript links wrong")
+	}
+}
+
+// new renders its files from the embedded templates under ~/.config/baton/templates/ (an override wins, a .local.md
+// is appended), and writes the same settings.json doctor hooks does (review f2).
+func TestNewUsesEmbeddedTemplates(t *testing.T) {
+	xdg := t.TempDir()
+	tpl := filepath.Join(xdg, "baton", "templates")
+	must0(t, os.MkdirAll(tpl, 0o755))
+	must0(t, os.WriteFile(filepath.Join(tpl, "CLAUDE-task.local.md"), []byte("Mine: run make lint.\n"), 0o644))
+	w := newLifeWorld(t, map[string]string{"TASK_TRACKER": "0", "XDG_CONFIG_HOME": xdg})
+	must(t)(w.run("new", "-", "tpl", "--repo", "api", "--no-open"))
+	d := filepath.Join(w.root, "tpl")
+	if c := read(t, filepath.Join(d, "CLAUDE.md")); !strings.Contains(c, "# Task tpl") || !strings.Contains(c, "Mine: run make lint.") {
+		t.Errorf("CLAUDE.md:\n%s", c)
+	}
+	want, err := renderSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, store.SettingsFile(d)); got != string(want) {
+		t.Errorf("settings.json differs from doctor hooks':\n%s\n---\n%s", got, want)
+	}
+	if code, out, errw := w.run("doctor", "hooks"); code != 0 || strings.Contains(out+errw, "tpl") {
+		t.Errorf("doctor hooks after new: %d %s %s", code, out, errw)
 	}
 }

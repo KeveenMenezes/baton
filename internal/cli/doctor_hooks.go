@@ -13,8 +13,12 @@ import (
 )
 
 // hookScripts is the folder of the bash hooks the settings fall back to when baton is not in PATH (until 5c):
-// $TASK_DOTFILES/task/hooks, else ~/dotfiles/task/hooks. Ported from HOOK_DIR (dotfiles task/epic.sh).
+// TASK_HOOK_DIR, else $TASK_DOTFILES/task/hooks, else ~/dotfiles/task/hooks. Ported from HOOK_DIR (dotfiles
+// task/epic.sh).
 func hookScripts() string {
+	if d := host.Getenv("TASK_HOOK_DIR"); d != "" {
+		return d
+	}
 	dot := host.Getenv("TASK_DOTFILES")
 	if dot == "" {
 		dot = filepath.Join(host.Getenv("HOME"), "dotfiles")

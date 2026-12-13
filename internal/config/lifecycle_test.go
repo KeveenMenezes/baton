@@ -13,7 +13,7 @@ func TestLifeEnv(t *testing.T) {
 	want := Life{
 		Repos: []string{"/w/projects", "/p/projects"}, Prefixes: []string{"feature", "feat"},
 		Inboxes: []string{"/w/Inbox.md", "/p/Inbox.md"}, Trackers: []string{"azure", "github"},
-		Bootstrap: "/d/herdr/plugins/workflow/worktree-bootstrap.sh", Templates: "/d/task/templates", Hooks: "/d/task/hooks",
+		Bootstrap: "/d/herdr/plugins/workflow/worktree-bootstrap.sh",
 	}
 	if !reflect.DeepEqual(l, want) {
 		t.Errorf("BATON_ROOTS:\n got %+v\nwant %+v", l, want)

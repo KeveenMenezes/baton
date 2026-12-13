@@ -102,15 +102,6 @@ func Unlink(path string) error {
 	return os.Remove(path)
 }
 
-// ReadTemplate reads a template file (name in dir).
-func ReadTemplate(dir, name string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(dir, name))
-	if err != nil {
-		return "", fmt.Errorf("template %s: %w", name, err)
-	}
-	return string(b), nil
-}
-
 // AppendInbox appends line to an inbox file, created with a "# Inbox" heading when missing, under its lock.
 // Ported from cmd_capture (dotfiles bin/task).
 func (s *Store) AppendInbox(file, line string) error {

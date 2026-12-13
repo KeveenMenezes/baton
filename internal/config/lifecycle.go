@@ -16,17 +16,13 @@ type Life struct {
 	// Bootstrap is run in every new worktree (dependencies, .env links): TASK_BOOTSTRAP, default
 	// <dotfiles>/herdr/plugins/workflow/worktree-bootstrap.sh (skipped when the file is missing).
 	Bootstrap string
-	Templates string // the templates' folder until they are embedded: TASK_TEMPLATES, default <dotfiles>/task/templates
-	Tracking  bool   // TASK_TRACKER is not 0: task new assigns the issue / work item and marks it started
-	Hooks     string // the bash hooks' folder settings.json names until baton runs them: TASK_HOOK_DIR, default <dotfiles>/task/hooks
+	Tracking  bool // TASK_TRACKER is not 0: task new assigns the issue / work item and marks it started
 }
 
 // lifeEnv resolves Life; spaces is nil under BATON_ROOTS.
 func lifeEnv(getenv func(string) string, spaces []Space, names, roots []string, dotfiles string) Life {
 	l := Life{
 		Bootstrap: first(getenv("TASK_BOOTSTRAP"), filepath.Join(dotfiles, "herdr", "plugins", "workflow", "worktree-bootstrap.sh")),
-		Templates: first(getenv("TASK_TEMPLATES"), filepath.Join(dotfiles, "task", "templates")),
-		Hooks:     first(getenv("TASK_HOOK_DIR"), filepath.Join(dotfiles, "task", "hooks")),
 		Tracking:  getenv("TASK_TRACKER") != "0",
 	}
 	split := func(k string) []string {
