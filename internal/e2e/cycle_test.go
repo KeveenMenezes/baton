@@ -210,4 +210,15 @@ func TestCycleTmux(t *testing.T) {
 	if list := w.ok(dir, env, "list", "--json").Out; !strings.Contains(list, `"implementer": "idle"`) {
 		t.Errorf("list does not show the implementer (the registry the hooks fill): %s", list)
 	}
+
+	// visual sync --names: the session's old label back to the standard one, the stage token reported
+	tm("set-option", "-t", "t1", "@baton_label", "t1 · ship")
+	env["TASK_VISUAL"] = "1" // the world turns the tokens off
+	w.ok(dir, env, "visual", "sync", "--names")
+	if l := tm("show-options", "-v", "-t", "t1", "@baton_label"); l != "t1" {
+		t.Errorf("visual sync --names left the label %q", l)
+	}
+	if o := tm("show-options", "-t", "t1"); !strings.Contains(o, "stage ship") {
+		t.Errorf("visual sync reported no stage token:\n%s", o)
+	}
 }

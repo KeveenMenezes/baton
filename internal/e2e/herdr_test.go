@@ -98,4 +98,11 @@ func TestCycleHerdr(t *testing.T) {
 		!strings.Contains(tabs, `"label":"test"`) {
 		t.Errorf("no review/test tab in the task's workspace: %s", tabs)
 	}
+
+	// visual sync --names: the workspace's old label back to the standard one
+	h("workspace", "rename", "w1", "t1 · ship")
+	w.ok(dir, env, "visual", "sync", "--names")
+	if ws := h("workspace", "list"); !strings.Contains(ws, `"label":"t1"`) {
+		t.Errorf("visual sync --names did not rename the workspace: %s", ws)
+	}
 }

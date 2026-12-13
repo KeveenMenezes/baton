@@ -189,6 +189,9 @@ func (s *Service) startTester(ctx context.Context, t Task) error {
 	return nil
 }
 
+// Relabel is relabel for `visual report`.
+func (s *Service) Relabel(ctx context.Context, t Task) { s.relabel(ctx, t) }
+
 // relabel: the task's own workspace reports its stage and needs_you tokens (nothing when it has none).
 // Ported from cycle_relabel / visual_report (dotfiles task/cycle.sh, task/visual.sh).
 func (s *Service) relabel(ctx context.Context, t Task) {
@@ -200,19 +203,7 @@ func (s *Service) relabel(ctx context.Context, t Task) {
 	if !ok {
 		return
 	}
-	st := t.Notes.Cycle().State
-	stage := string(cycle.Normalize(string(st.Stage)))
-	switch stage {
-	case "build", "check", "ship", "paused":
-	default:
-		stage = "none"
-	}
-	md := mux.Metadata{Source: "task", Set: [][2]string{{"stage", stage}}}
-	if st.Ready != nil {
-		md.Set = append(md.Set, [2]string{"needs_you", "ready"})
-	} else {
-		md.Clear = []string{"needs_you"}
-	}
+	md := stageTokens(t)
 	_ = s.Mux.Report(ctx, w.ID, md) // display only: a failure changes nothing (the bash `|| true`)
 }
 

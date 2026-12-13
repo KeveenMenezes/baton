@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -9,25 +11,37 @@ import (
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/mux"
+	"github.com/KeveenMenezes/baton/internal/screen"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tui"
 )
 
 func init() {
-	register(Command{Name: "visual", Usage: "visual trail [dir]",
-		Summary: "the herdr tab bar's cycle trail of the task of dir and the ⚑ count (visual sync stays in the bash task)",
+	register(Command{Name: "visual", Usage: visualUsage,
+		Summary: "the sidebar: re-report every live workspace's stage and group WIP (sync, --names also renames and regroups), one task's tokens (report), the tab bar's trail",
 		Run:     runVisual})
 }
 
-// runVisual is `visual trail`. Ported from visual_trail (dotfiles task/visual.sh); sync and report stay in the bash
-// task until Phase 5c (they rename and group workspaces).
+const visualUsage = "visual sync [--dry-run] [--names] | report <id> | trail [dir]"
+
+// runVisual is `visual sync|report|trail`. Ported from cmd_visual (dotfiles task/visual.sh).
 func runVisual(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
 		return err
 	}
-	if len(args) < 1 || args[0] != "trail" || len(args) > 2 {
-		return e.usage("visual trail [dir]")
+	switch {
+	case len(args) >= 1 && args[0] == "sync":
+		return e.visualSync(args[1:])
+	case len(args) == 2 && args[0] == "report":
+		r, err := e.task(args[1])
+		if err != nil {
+			return err
+		}
+		e.screenOf().Relabel(context.Background(), e.screenTask(r))
+		return nil
+	case len(args) < 1 || args[0] != "trail" || len(args) > 2:
+		return e.usage(visualUsage)
 	}
 	dir := e.cwd
 	if len(args) == 2 {
@@ -47,6 +61,52 @@ func runVisual(args []string, out, errw io.Writer) error {
 	}
 	_, err = io.WriteString(out, tui.Trail(in, stage, e.flags()))
 	return err
+}
+
+// visualSync re-reports every live task workspace and epic group; --names also moves them to the standard names and
+// groups; --dry-run says what it would do. Ported from visual_sync (dotfiles task/visual.sh).
+func (e *env) visualSync(args []string) error {
+	dry, names := false, false
+	for _, a := range args {
+		switch a {
+		case "--dry-run", "-n":
+			dry = true
+		case "--names":
+			names = true
+		default:
+			return e.usage(visualUsage)
+		}
+	}
+	ctx, s := context.Background(), e.screenOf()
+	var tasks []screen.Task
+	for _, r := range e.st.Tasks() {
+		tasks = append(tasks, e.screenTask(r))
+	}
+	var epics []screen.Epic
+	for _, id := range e.epicIDs() {
+		if ep := e.epicOf(id); ep.ID != "" {
+			epics = append(epics, ep)
+		}
+	}
+	plan, err := s.VisualPlan(ctx, tasks, epics)
+	if mux.IsHeadless(s.Mux) || err != nil {
+		if dry {
+			e.info("no screen (mux " + e.Mux + "): nothing to sync")
+		}
+		return nil
+	}
+	if dry {
+		for _, l := range s.VisualDry(ctx, plan, epics) {
+			fmt.Fprintln(e.out, l)
+		}
+		e.info("\nDry run. Metadata only: " + e.Prog + " visual sync · names and groups too: " + e.Prog + " visual sync --names")
+		return nil
+	}
+	n := s.VisualSync(ctx, plan, epics, names)
+	if names {
+		e.info(fmt.Sprintf("visual sync: %d workspace(s) renamed; metadata reported", n))
+	}
+	return nil
 }
 
 // flags is the ⚑ count: agents blocked in a task or epic folder (one under a root) and the active tasks with a

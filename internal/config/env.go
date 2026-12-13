@@ -28,7 +28,7 @@ type Env struct {
 	ClaudeDirs  []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), claude_dirs, default ~/.claude and $CLAUDE_CONFIG_DIR
 	Herdr       string   // the herdr binary: HERDR_BIN_PATH, default herdr
 	HerdrGroups string   // HERDR_GROUPS: 1 or 0 says whether herdr has workspace groups without asking it
-	Mux         string   // BATON_MUX, mux: herdr (default while the bash task calls) | tmux | none
+	Mux         string   // BATON_MUX, mux: herdr (default) | tmux | none
 	TmuxSocket  string   // BATON_TMUX_SOCKET, tmux_socket: the tmux server's socket name (tmux -L); "" the default
 	Preflight   Preflight
 	Tracker     Tracker
