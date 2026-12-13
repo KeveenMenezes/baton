@@ -4,3 +4,4 @@
 *.out
 !**/testdata/**/*.out
 .DS_Store
+/test/linux-clean/bin/

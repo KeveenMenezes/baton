@@ -9,6 +9,7 @@
 - [docs/glossary.md](docs/glossary.md): epic, task, role, stage, gate, round, finding, criterion
 - [docs/roadmap.md](docs/roadmap.md): the phases from the bash `task` to baton
 - [docs/adr/](docs/adr/): architecture decision records
+- [docs/linux-clean.md](docs/linux-clean.md): the clean Linux account check (make linux-clean)
 
 ## Code
 - [internal/cycle](internal/cycle): the state machine (reference package)
