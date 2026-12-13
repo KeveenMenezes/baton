@@ -3,7 +3,9 @@ package cli
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
+	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
@@ -27,8 +29,7 @@ func (e *env) roleOnScreen(r store.Ref, role, prompt string) error {
 }
 
 // openEpicOnScreen focuses the epic's control tab (its workspace made when missing) and puts the hub pane up with
-// board. The controller agent (agent) stays with the bash task until 5c: here it only says how to start it.
-// Ported from epic_open (dotfiles task/epic.sh).
+// board, and its controller agent with agent. Ported from epic_open (dotfiles task/epic.sh).
 func (e *env) openEpicOnScreen(epic string, agent, focus, board bool) error {
 	s := e.screenOf()
 	ctx := context.Background()
@@ -39,9 +40,26 @@ func (e *env) openEpicOnScreen(epic string, agent, focus, board bool) error {
 		return fmt.Errorf("%w: %w", errNotOnScreen, err)
 	}
 	if agent {
-		e.info("the controller: task agent " + epic + " controller")
+		name, err := e.controllerUp(epic, false)
+		if err != nil {
+			return err
+		}
+		e.info("controller: " + name)
 	}
 	return nil
+}
+
+// controllerUp finds or starts the epic's controller agent and returns its name. Ported from cmd_agent's
+// controller branch (dotfiles task/epic.sh).
+func (e *env) controllerUp(epic string, focus bool) (string, error) {
+	ep := e.epicOf(epic)
+	if ep.ID == "" {
+		return "", fmt.Errorf("epic not found: %s", epic)
+	}
+	n := e.st.EpicNote(ep.ID)
+	text, _ := store.ReadNote(n)
+	s := e.screenOf()
+	return s.Controller(context.Background(), ep, epicNotes{e, n}, filepath.Dir(n), memory.FrontMatter(text, "ref"), focus)
 }
 
 // epicOnScreen says whether the epic has its workspace on screen ("" when not) and its agents' status there.

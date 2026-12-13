@@ -58,6 +58,26 @@ func (n taskNotes) SetEnvBlocked(p []string) error {
 	return err
 }
 
+// epicNotes is the epic's note as the controller's start reads and writes it (its session_controller): no Log, no
+// cycle of its own.
+type epicNotes struct {
+	e    *env
+	note string
+}
+
+func (n epicNotes) Field(key string) string {
+	text, _ := store.ReadNote(n.note)
+	return memory.FrontMatter(text, key)
+}
+func (n epicNotes) SetField(key, value string) error { return n.e.st.SetField(n.note, key, value) }
+func (n epicNotes) DelField(key string) error        { return n.e.st.DelField(n.note, key) }
+func (n epicNotes) Log(string)                       {}
+func (n epicNotes) SessionExists(uuid string) bool {
+	return store.SessionFile(n.e.ClaudeDirs, uuid) != ""
+}
+func (n epicNotes) Cycle() cycle.Snapshot        { return cycle.Snapshot{} }
+func (n epicNotes) SetEnvBlocked([]string) error { return nil }
+
 // newSession is a random (version 4) UUID, lowercase: a role's new session id. Ported from new_uuid (dotfiles
 // task/epic.sh).
 func newSession() string {

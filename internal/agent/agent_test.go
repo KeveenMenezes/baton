@@ -41,3 +41,16 @@ func TestTaskName(t *testing.T) {
 		}
 	}
 }
+
+func TestEpicName(t *testing.T) {
+	for _, c := range []struct{ id, ref, want string }{
+		{"261206-environment", "", "e261206-environment-ctl"},
+		{"261206-environment", "-", "e261206-environment-ctl"},
+		{"x", "acme/infra#7", "einfra-7-ctl"},
+		{"x", "Acme/Projeto 9876", "eprojeto-9876-ctl"},
+	} {
+		if got := EpicName(c.id, c.ref); got != c.want {
+			t.Errorf("EpicName(%q, %q) = %q, want %q", c.id, c.ref, got, c.want)
+		}
+	}
+}

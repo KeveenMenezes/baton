@@ -111,6 +111,19 @@ func TestOpenParkOnScreen(t *testing.T) {
 	if code, _, errw := run("agent", "t1", "boss"); code == 0 || !strings.Contains(errw, "unknown role") {
 		t.Errorf("bad role = %d %s", code, errw)
 	}
+	// the epic's controller: in its control workspace, its session kept in the epic's note
+	if out := ok(run("agent", "e1", "controller", "--focus")); !strings.HasPrefix(out, "ee1-ctl\n") || !m.Has("start ee1-ctl") {
+		t.Errorf("controller = %q %q", out, m.Calls)
+	}
+	if epic, _ := os.ReadFile(filepath.Join(root, "_epics", "e1", "EPIC.md")); !strings.Contains(string(epic), "session_controller: ") {
+		t.Errorf("no session in the epic's note\n%s", epic)
+	}
+	if errw := ok(run("epic", "open", "e1", "--agent", "--no-board")); !strings.Contains(errw, "controller: ee1-ctl") {
+		t.Errorf("epic open --agent: %q", errw)
+	}
+	if code, _, errw := run("agent", "nope", "ctl"); code == 0 || !strings.Contains(errw, "epic not found") {
+		t.Errorf("unknown epic = %d %s", code, errw)
+	}
 }
 
 // doctor relayout: a dry run prints the plan, --apply runs it (the screen side is internal/screen's test).

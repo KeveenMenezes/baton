@@ -117,3 +117,42 @@ func contains(calls []string, prefix string) bool {
 	}
 	return false
 }
+
+// the epic's controller: started once in the control tab's pane labeled controller, named after the epic's ref
+// (or its id), with the epic's label as the session's title and its vault folder added; a second call finds it by
+// its session. Ported from role_up epic … controller (dotfiles task/epic.sh).
+func TestController(t *testing.T) {
+	ctx := context.Background()
+	m := &fake.Mux{}
+	var warns, infos []string
+	s := lifeService(m, &desk{}, &warns, &infos)
+	n := newNotes(model.State{})
+	name, err := s.Controller(ctx, epic, n, "/vault/261206-environment", "-", true)
+	if err != nil || name != "e261206-environment-ctl" {
+		t.Fatalf("Controller = %q, %v", name, err)
+	}
+	if n.fields["session_controller"] != "uuid-1" {
+		t.Errorf("session %q", n.fields["session_controller"])
+	}
+	snap, _ := m.Snapshot(ctx)
+	ws := snap.Workspaces[0].ID
+	tab, _ := tabIn(snap, ws, "control")
+	var start string
+	for _, c := range m.Calls {
+		if strings.HasPrefix(c, "start ") {
+			start = c
+		}
+	}
+	for _, want := range []string{"e261206-environment-ctl", "ENV · Environment · controller", "--add-dir /vault/261206-environment", "--session-id uuid-1"} {
+		if !strings.Contains(start, want) {
+			t.Errorf("start %q lacks %q", start, want)
+		}
+	}
+	if !contains(m.Calls, "focus "+ws+" "+tab+" ") {
+		t.Errorf("not focused: %q", m.Calls)
+	}
+	before := len(m.Agents)
+	if name, err := s.Controller(ctx, epic, n, "/vault/261206-environment", "acme/infra#7", false); err != nil || name != "einfra-7-ctl" || len(m.Agents) != before {
+		t.Errorf("again: %q %v, agents %d → %d", name, err, before, len(m.Agents))
+	}
+}

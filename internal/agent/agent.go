@@ -57,6 +57,16 @@ func TaskName(id, ticket string, r model.Role) string {
 	return "t" + cut(Slugify(key), 24) + "-" + Short(r)
 }
 
+// EpicName is the herdr agent name of an epic's controller: "e<slug of the ref key, else the id>-ctl", the key
+// being what follows the ref's last "/" ("-" or empty: none). Ported from agent_name_for (task/epic.sh).
+func EpicName(id, ref string) string {
+	key := ref[strings.LastIndex(ref, "/")+1:]
+	if key == "" || key == "-" {
+		key = id
+	}
+	return "e" + cut(Slugify(key), 24) + "-" + Short(model.RoleController)
+}
+
 func cut(s string, n int) string {
 	if len(s) > n {
 		return s[:n]

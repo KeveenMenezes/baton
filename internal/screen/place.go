@@ -17,6 +17,8 @@ import (
 type placement struct {
 	ws, main string
 	label    string // the task's label: its tabs in the epic's workspace are "<label> · review" (tabs layout)
+	name     string // the agent's name when it is not the task role's (the epic's controller)
+	title    string // the agent's session title when it is not the task's label (the epic's)
 	own      bool   // the task has its own workspace (its tabs are "review", "test")
 	down     bool   // the multiplexer did not answer
 	headless bool   // a multiplexer that shows nothing (none): the agents' commands are printed
@@ -83,7 +85,7 @@ func (s *Service) roleTab(ctx context.Context, t Task, p placement, r model.Role
 
 // rolePane is the pane the role runs in: the one labeled with the role; else the tab's first pane (the
 // implementer's: a split to its left when that one belongs to another role). Ported from role_pane
-// (dotfiles task/epic.sh), for the task roles.
+// (dotfiles task/epic.sh), for the task roles and the epic's controller.
 func (s *Service) rolePane(ctx context.Context, t Task, p placement, tab string, r model.Role) (string, error) {
 	panes, err := s.Mux.Panes(ctx, p.ws)
 	if err != nil {
@@ -105,7 +107,7 @@ func (s *Service) rolePane(ctx context.Context, t Task, p placement, tab string,
 		return "", fmt.Errorf("no pane in tab %s", tab)
 	}
 	pane := root.ID
-	if r == model.RoleImplementer && root.Label != "" {
+	if (r == model.RoleImplementer || r == model.RoleController) && root.Label != "" {
 		if pane, err = s.Mux.Split(ctx, root.ID, "right", t.Dir, 0.55); err != nil {
 			return "", err
 		}
@@ -118,7 +120,8 @@ func (s *Service) rolePane(ctx context.Context, t Task, p placement, tab string,
 // roleUp finds the role's agent, or starts it, and returns its name: the live agent of the role's session
 // (renamed when its name differs); an agent holding the role's name whose session changed (/clear: the new one is
 // adopted, the old kept in previous_<role>); else a new agent in the role's pane, resuming the session when the
-// runtime has its transcript. Ported from role_up (dotfiles task/epic.sh), for the task kind.
+// runtime has its transcript. Ported from role_up (dotfiles task/epic.sh): a task's roles, and the epic's
+// controller (p.name and p.title set, its note in t.Notes).
 func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role, focus bool) (string, error) {
 	var tab string
 	if !p.headless {
@@ -128,6 +131,13 @@ func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role,
 		}
 	}
 	name := s.name(t, r)
+	if p.name != "" {
+		name = p.name
+	}
+	title := board.Label(t.ID)
+	if p.title != "" {
+		title = p.title
+	}
 	key := "session_" + string(r)
 	uuid := t.Notes.Field(key)
 	if a, ok := s.agentOf(ctx, uuid); ok {
@@ -182,7 +192,7 @@ func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role,
 		}
 	}
 	args := s.Runtime.Args(agent.Spec{
-		Role: r, Label: board.Label(t.ID), RolesDir: s.Env.RolesDir, Session: uuid,
+		Role: r, Label: title, RolesDir: s.Env.RolesDir, Session: uuid,
 		Resume: resume, Model: s.Env.Model[string(r)], Effort: effort,
 		Window1M: s.Env.Window1M[string(r)], Dirs: dirs,
 	})

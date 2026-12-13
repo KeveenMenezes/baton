@@ -176,8 +176,13 @@ func runAgent(args []string, out, errw io.Writer) error {
 			return err
 		}
 	}
-	if role == model.RoleController { // the epic's controller: the epic commands (epic open)
-		return fmt.Errorf("the controller is the epic's: %s epic open %s", e.Prog, pos[0])
+	if role == model.RoleController { // the epic's controller
+		name, err := e.controllerUp(pos[0], focus)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(out, name)
+		return err
 	}
 	r, err := e.task(pos[0])
 	if err != nil {

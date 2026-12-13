@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/KeveenMenezes/baton/internal/agent"
 	"github.com/KeveenMenezes/baton/internal/board"
+	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/mux"
 )
 
 // EpicOpen focuses the epic's control tab (its workspace made when missing) and puts the hub pane up with hub.
-// Ported from epic_open (dotfiles task/epic.sh); the controller agent stays with the bash task until 5c.
+// Ported from epic_open (dotfiles task/epic.sh); its --agent is Controller.
 func (s *Service) EpicOpen(ctx context.Context, e Epic, focus, hub bool) error {
 	ws, err := s.EpicUp(ctx, e)
 	if err != nil {
@@ -28,6 +30,38 @@ func (s *Service) EpicOpen(ctx context.Context, e Epic, focus, hub bool) error {
 		s.HubUp(ctx, e)
 	}
 	return nil
+}
+
+// Controller finds or starts the epic's controller agent in the left pane of its control tab (the workspace and
+// the tab made when missing) and returns its name. notes and noteDir are the epic's note (its session_controller;
+// a vault note's folder is added to the agent's). With mux none the start command is printed, as for a task.
+// Ported from role_up epic … controller (dotfiles task/epic.sh).
+func (s *Service) Controller(ctx context.Context, e Epic, notes Notes, noteDir, ref string, focus bool) (string, error) {
+	t := Task{ID: e.ID, Dir: e.Dir, NoteDir: noteDir, Notes: notes}
+	p := placement{headless: mux.IsHeadless(s.Mux), name: agent.EpicName(e.ID, ref), title: first(e.Label, e.ID)}
+	if !p.headless {
+		ws, err := s.EpicUp(ctx, e)
+		if err != nil {
+			return "", err
+		}
+		p.ws, p.own = ws, true
+		tabs, err := s.Mux.Tabs(ctx, ws)
+		if err != nil {
+			return "", err
+		}
+		for _, tb := range tabs {
+			if tb.Label == "control" {
+				p.main = tb.ID
+				break
+			}
+		}
+		if p.main == "" {
+			if p.main, _, err = s.Mux.CreateTab(ctx, ws, e.Dir, "control"); err != nil {
+				return "", fmt.Errorf("no tab for the epic %s's controller: %w", e.ID, err)
+			}
+		}
+	}
+	return s.roleUp(ctx, t, p, model.RoleController, focus)
 }
 
 // EpicPlace is the epic's control workspace on screen ("" when none) and its agents' status there.
