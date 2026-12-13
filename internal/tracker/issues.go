@@ -30,6 +30,8 @@ type Issues interface {
 	Issue(ctx context.Context, ref string) (Issue, error)
 	// CreateIssue opens an issue in repo and returns its number.
 	CreateIssue(ctx context.Context, repo, title, body string) (int, error)
+	// NewIssue opens an issue in repo assigned to the user (issue-new) and returns its number.
+	NewIssue(ctx context.Context, repo, title, body string) (int, error)
 	// AddSubIssue links child (owner/repo#n) as a sub-issue of parent (owner/repo#n).
 	AddSubIssue(ctx context.Context, parent, child string) error
 	SubIssues(ctx context.Context, ref string) ([]Sub, error)
@@ -54,7 +56,9 @@ type WorkItem struct {
 	Parent string // the parent's id ("" when none)
 }
 
-// Boards reads a work item with its parent (Azure Boards).
+// Boards reads a work item with its parent and creates one (Azure Boards).
 type Boards interface {
 	WorkItem(ctx context.Context, id string) (WorkItem, error)
+	// Create makes a work item of type typ assigned to the user, under parent when given; it returns its id.
+	Create(ctx context.Context, typ, title, desc, parent string) (string, error)
 }

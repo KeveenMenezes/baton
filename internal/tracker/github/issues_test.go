@@ -16,6 +16,9 @@ func TestIssues(t *testing.T) {
 	if n, err := g.CreateIssue(ctx, "me/tool", "New one", "Tracked with `task`."); n != 12 || err != nil {
 		t.Errorf("CreateIssue: %d %v", n, err)
 	}
+	if n, err := g.NewIssue(ctx, "me/tool", "Mine", ""); n != 12 || err != nil || !strings.Contains(read(t, log), "--title Mine --body  --assignee @me") {
+		t.Errorf("NewIssue: %d %v", n, err)
+	}
 	if err := g.AddSubIssue(ctx, "me/epics#1", "me/tool#12"); err != nil {
 		t.Errorf("AddSubIssue: %v", err)
 	}

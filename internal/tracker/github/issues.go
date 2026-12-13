@@ -56,7 +56,16 @@ var issueURL = regexp.MustCompile(`/issues/([0-9]+)\s*$`)
 
 // CreateIssue implements tracker.Issues. Ported from gh_issue_create (dotfiles task/epic.sh).
 func (g *GitHub) CreateIssue(ctx context.Context, repo, title, body string) (int, error) {
-	out, err := g.gh(ctx, g.token(ctx, repo), "issue", "create", "--repo", repo, "--title", title, "--body", body)
+	return g.createIssue(ctx, repo, "issue", "create", "--repo", repo, "--title", title, "--body", body)
+}
+
+// NewIssue implements tracker.Issues. Ported from issue_new_github (dotfiles bin/task).
+func (g *GitHub) NewIssue(ctx context.Context, repo, title, body string) (int, error) {
+	return g.createIssue(ctx, repo, "issue", "create", "--repo", repo, "--title", title, "--body", body, "--assignee", "@me")
+}
+
+func (g *GitHub) createIssue(ctx context.Context, repo string, args ...string) (int, error) {
+	out, err := g.gh(ctx, g.token(ctx, repo), args...)
 	m := issueURL.FindSubmatch(out)
 	if err != nil || m == nil {
 		return 0, fmt.Errorf("could not create the issue in %s", repo)

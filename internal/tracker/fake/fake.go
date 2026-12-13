@@ -4,6 +4,7 @@ package fake
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"sync"
 
 	"github.com/KeveenMenezes/baton/internal/tracker"
@@ -16,16 +17,17 @@ type Tracker struct {
 	Lines  map[string]string // worktree → PR line
 	// Issues: the issues (Issue), the PRs by "owner/repo#n" (PR), the PR states by worktree (PRState), the
 	// sub-issues by epic ref (SubIssues); CreateIssue numbers from Next (default 100).
-	Issues  map[string]tracker.Issue
-	PRs     map[string]tracker.PR
-	States  map[string]string
-	Subs    map[string][]tracker.Sub
-	Next    int
-	Work    map[string]tracker.WorkItem // Azure work items by id (WorkItem)
-	Created []string                    // "repo title"
-	Linked  []string                    // "parent child"
-	mu      sync.Mutex
-	Calls   []string // "item REF", "start REF", "pr WT", in order
+	Issues   map[string]tracker.Issue
+	PRs      map[string]tracker.PR
+	States   map[string]string
+	Subs     map[string][]tracker.Sub
+	Next     int
+	NextItem int                         // the next work item id of Create (default 900)
+	Work     map[string]tracker.WorkItem // Azure work items by id (WorkItem)
+	Created  []string                    // "repo title"
+	Linked   []string                    // "parent child"
+	mu       sync.Mutex
+	Calls    []string // "item REF", "start REF", "pr WT", in order
 }
 
 var _ tracker.Tracker = (*Tracker)(nil)
@@ -95,6 +97,24 @@ func (f *Tracker) CreateIssue(_ context.Context, repo, title, _ string) (int, er
 	f.Next++
 	f.Created = append(f.Created, repo+" "+title)
 	return n, nil
+}
+
+// NewIssue implements tracker.Issues (recorded as "new-issue <repo> <title>").
+func (f *Tracker) NewIssue(ctx context.Context, repo, title, body string) (int, error) {
+	f.call("new-issue " + repo + " " + title)
+	return f.CreateIssue(ctx, repo, title, body)
+}
+
+// Create implements tracker.Boards: ids from NextItem (default 900), recorded as "create-item <type> <title> <parent>".
+func (f *Tracker) Create(_ context.Context, typ, title, _, parent string) (string, error) {
+	f.call("create-item " + typ + " " + title + " " + parent)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.NextItem == 0 {
+		f.NextItem = 900
+	}
+	f.NextItem++
+	return strconv.Itoa(f.NextItem - 1), nil
 }
 
 // AddSubIssue implements tracker.Issues.
