@@ -60,7 +60,7 @@ func doctorCompact(e *env, out io.Writer, args []string) error {
 	}
 	tail := ""
 	if dry {
-		tail = " — dry run: baton doctor compact-memory to apply"
+		tail = " — dry run: " + prog() + " doctor compact-memory to apply"
 	}
 	fmt.Fprintf(out, "%6.1fK  %6.1fK  %5d  total (%d files)%s\n", float64(ta)/1024, float64(tb)/1024, n, len(files), tail)
 	if len(skipped) > 0 {
@@ -174,7 +174,7 @@ func doctorMigrateStage(e *env, out io.Writer, args []string) error {
 	if apply {
 		e.info("empty states written (.task/state.json): set each stage with task stage <id> <stage>")
 	} else {
-		e.info("dry run: nothing written (baton doctor migrate-stage --apply)")
+		e.info("dry run: nothing written (" + prog() + " doctor migrate-stage --apply)")
 	}
 	return nil
 }

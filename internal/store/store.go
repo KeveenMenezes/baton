@@ -67,6 +67,7 @@ func (s *Store) lookup(id string) (Ref, bool) {
 	if id == "" || id == "_epics" || strings.ContainsAny(id, "/\\") {
 		return Ref{}, false
 	}
+	id = s.renamed(id)
 	for i, r := range s.Roots {
 		d := filepath.Join(r, id)
 		if v := s.Vault(i); v != "" {
@@ -79,6 +80,21 @@ func (s *Store) lookup(id string) (Ref, bool) {
 		}
 	}
 	return Ref{}, false
+}
+
+// renamed is the task an old name stands for: task relink --rename leaves a symlink at <root>/<old> to the new
+// folder. Any other id is returned as it is. Ported from the argument rewrite of bin/task (dotfiles).
+func (s *Store) renamed(id string) string {
+	for _, r := range s.Roots {
+		p := filepath.Join(r, id)
+		if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		if t, err := os.Readlink(p); err == nil && isDir(p) {
+			return filepath.Base(t)
+		}
+	}
+	return id
 }
 
 // EpicNote is the note of the epic id: the vault's first, then the old EPIC.md ("" when none).
@@ -301,6 +317,11 @@ func abs(p string) string {
 func isFile(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && fi.Mode().IsRegular()
+}
+
+func isDir(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
 }
 
 func exists(p string) bool {

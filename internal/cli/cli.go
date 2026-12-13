@@ -33,7 +33,12 @@ func Run(args []string, out, errw io.Writer) int {
 		help(out)
 		return 0
 	}
+	args = resolveLegacy(args)
 	c, ok := commands[args[0]]
+	if why, gone := retired[args[0]]; !ok && gone {
+		fmt.Fprintf(errw, "%s: %s is retired: %s\n", prog(), args[0], why)
+		return 2
+	}
 	if !ok {
 		fmt.Fprintf(errw, "baton: unknown command %q (baton help)\n", args[0])
 		return 2

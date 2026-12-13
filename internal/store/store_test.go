@@ -606,3 +606,23 @@ func TestStageWithoutFrontMatter(t *testing.T) {
 		t.Errorf("read back: %q", st.Stage)
 	}
 }
+
+// An old name left by task relink --rename (a symlink to the new folder) means the new task; a symlink to
+// anything else is not a task. Ported from the argument rewrite of bin/task (dotfiles).
+func TestTaskOldName(t *testing.T) {
+	st, dir := newTask(t, "t2-new")
+	root := filepath.Dir(dir)
+	if err := os.Symlink(dir, filepath.Join(root, "t2-old")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(root, "t2-gone")); err != nil {
+		t.Fatal(err)
+	}
+	r, err := st.Task("t2-old", "/")
+	if err != nil || r.ID != "t2-new" || r.Dir != dir {
+		t.Fatalf("old name: %+v %v", r, err)
+	}
+	if _, err := st.Task("t2-gone", "/"); err == nil {
+		t.Error("a dangling link is a task")
+	}
+}

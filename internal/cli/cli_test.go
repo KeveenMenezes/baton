@@ -62,3 +62,32 @@ func TestStep(t *testing.T) {
 		}
 	}
 }
+
+// The bash task's names run their baton command (task is a link to baton); a retired one says why.
+func TestLegacyNames(t *testing.T) {
+	for _, tc := range []struct{ in, want []string }{
+		{[]string{"ls", "--all"}, []string{"list", "--all"}},
+		{[]string{"st", "t1"}, []string{"status", "t1"}},
+		{[]string{"hooks", "--apply"}, []string{"doctor", "hooks", "--apply"}},
+		{[]string{"compact-memory"}, []string{"doctor", "compact-memory"}},
+		{[]string{"review", "o/r", "3"}, []string{"__review", "o/r", "3"}},
+		{[]string{"__tracker-start", "t1"}, []string{"tracker", "start", "t1"}},
+		{[]string{"__pick-preview", "task", "t1"}, []string{"hub", "--preview", "task", "t1"}},
+		{[]string{"open", "ls"}, []string{"open", "ls"}},
+	} {
+		if got := resolveLegacy(tc.in); strings.Join(got, " ") != strings.Join(tc.want, " ") {
+			t.Errorf("%v: %v, want %v", tc.in, got, tc.want)
+		}
+	}
+	for old, to := range legacy {
+		if _, ok := commands[to[0]]; !ok {
+			t.Errorf("%s: %s is not a command", old, to[0])
+		}
+		if _, clash := commands[old]; clash {
+			t.Errorf("%s is a command and an old name", old)
+		}
+	}
+	if code, _, errw := run("migrate"); code != 2 || !strings.Contains(errw, "retired") {
+		t.Errorf("migrate: %d %q", code, errw)
+	}
+}
