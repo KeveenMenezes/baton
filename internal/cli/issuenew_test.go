@@ -51,4 +51,13 @@ func TestIssueNew(t *testing.T) {
 	if ds, _ := filepath.Glob(filepath.Join(w.root, "900-*", "TASK.md")); len(ds) != 1 {
 		t.Errorf("no task of the work item: %v", ds)
 	}
+
+	// with fzf the type is picked there and the form reads only the fields (the bash order: fzf, then the lines)
+	life.Pick = func(_ string, opts []string) (string, bool) { return opts[2], true }
+	t.Cleanup(func() { life.Pick = nil })
+	w.tr.Calls = nil
+	answers = []string{"Clean up", "", "", "api"}
+	if code, out, errw := w.run("issue-new", "--azure", "--no-open"); code != 0 || !strings.Contains(out+errw, "(Task)") {
+		t.Fatalf("azure with fzf: %d %s %s", code, out, errw)
+	}
 }

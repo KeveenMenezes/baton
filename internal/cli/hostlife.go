@@ -17,15 +17,18 @@ import (
 type Life struct {
 	// TTY says whether stdin is a terminal (the bash `-t 0`).
 	TTY func() bool
-	// Line asks a question on the terminal and returns the line typed (ok false when there is none).
+	// Line asks a question and returns the line read from stdin (ok false when there is none).
 	Line func(question string, errw io.Writer) (string, bool)
 	// Spawn runs this binary with args in its own session, stdin from /dev/null, its output appended to log.
 	Spawn func(log string, args ...string) error
 	// Clip copies text to the clipboard (the PR nudge, which the user sends).
 	Clip func(text string) error
+	// Pick shows options in fzf and returns the line chosen; ran false when there is no fzf (the caller asks for a
+	// number instead). Nil: no fzf.
+	Pick func(prompt string, options []string) (choice string, ran bool)
 }
 
-var life = Life{TTY: func() bool { return isTerminal(os.Stdin) }, Line: ttyLine, Spawn: spawnSelf, Clip: clip}
+var life = Life{TTY: func() bool { return isTerminal(os.Stdin) }, Line: ttyLine, Spawn: spawnSelf, Clip: clip, Pick: fzfPick}
 
 // clip pipes text to TASK_CLIP (a command line), else to the system's clipboard tool: pbcopy (macOS), wl-copy
 // (Wayland) or xclip. Ported from pr_drafts' ${TASK_CLIP:-pbcopy} (dotfiles task/cycle.sh).
@@ -50,14 +53,33 @@ func clip(text string) error {
 	return nil
 }
 
-func ttyLine(q string, errw io.Writer) (string, bool) {
-	tty, err := os.Open("/dev/tty")
-	if err != nil {
-		return "", false
+// fzfPick runs TASK_FZF, else fzf when it is installed, over options (one a line); Esc picks nothing.
+// Ported from the "${TASK_FZF:-fzf}" pickers (dotfiles bin/task).
+func fzfPick(prompt string, options []string) (string, bool) {
+	bin := os.Getenv("TASK_FZF")
+	if bin == "" {
+		if _, err := exec.LookPath("fzf"); err != nil {
+			return "", false
+		}
+		bin = "fzf"
 	}
-	defer func() { _ = tty.Close() }()
+	c := exec.Command(bin, "--prompt", prompt+" › ", "--height", "40%", "--layout=reverse")
+	c.Stdin, c.Stderr = strings.NewReader(strings.Join(options, "\n")+"\n"), os.Stderr
+	out, err := c.Output()
+	if err != nil {
+		return "", true
+	}
+	return strings.TrimRight(string(out), "\r\n"), true
+}
+
+// stdin is read through one buffer: the lines a form reads one after another come from the same reader.
+var stdin = bufio.NewReader(os.Stdin)
+
+// ttyLine reads a line from stdin, as the bash `read -rep` (a pipe works too: the e2e types the form that way).
+// Ported from form_read (dotfiles bin/task).
+func ttyLine(q string, errw io.Writer) (string, bool) {
 	fmt.Fprint(errw, q)
-	a, err := bufio.NewReader(tty).ReadString('\n')
+	a, err := stdin.ReadString('\n')
 	if err != nil && a == "" {
 		return "", false
 	}

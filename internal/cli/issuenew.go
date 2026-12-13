@@ -50,9 +50,6 @@ func runIssueNew(args []string, out, errw io.Writer) error {
 			return e.usage("%s", issueNewUsage)
 		}
 	}
-	if !life.TTY() {
-		return errors.New("issue-new is a form: it needs a terminal")
-	}
 	ctx := context.Background()
 	if azure {
 		return e.issueNewAzure(ctx, noOpen)
@@ -60,8 +57,18 @@ func runIssueNew(args []string, out, errw io.Writer) error {
 	return e.issueNewGitHub(ctx, noOpen)
 }
 
-// choose lists options numbered and returns the one picked (ok false: nothing picked).
+// choose picks one of options in fzf, else from a numbered list (ok false: nothing picked).
 func (e *env) choose(prompt string, options []string) (int, bool) {
+	if life.Pick != nil {
+		if line, ran := life.Pick(prompt, options); ran {
+			for k, o := range options {
+				if o == line {
+					return k, true
+				}
+			}
+			return 0, false
+		}
+	}
 	for k, o := range options {
 		fmt.Fprintf(e.errw, "%3d  %s\n", k+1, o)
 	}
@@ -142,9 +149,9 @@ func (e *env) issueNewGitHub(ctx context.Context, noOpen bool) error {
 			}
 			ids, labels = append(ids, id), append(labels, e.epicLabel(id))
 		}
-		if len(ids) > 0 {
-			if k, ok := e.choose("epic (empty: none)", labels); ok {
-				epic = ids[k]
+		if len(ids) > 0 { // "(no epic)" first, as the bash picker
+			if k, ok := e.choose("epic", append([]string{"(no epic)"}, labels...)); ok && k > 0 {
+				epic = ids[k-1]
 			}
 		}
 	}

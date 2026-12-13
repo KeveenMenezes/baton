@@ -146,10 +146,7 @@ func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 			"ending its role agents (their sessions stay resumable). The note stays.\n", label)
 	}
 	if !yes {
-		a, ok := "", life.TTY()
-		if ok {
-			a, ok = life.Line("Close "+r.ID+"? [y/N] ", e.errw)
-		}
+		a, ok := life.Line("Close "+r.ID+"? [y/N] ", e.errw) // from stdin, as the bash read: a pipe answers too
 		if !ok || !yesAnswer(a) {
 			return fmt.Errorf("cancelled (no terminal? %s close %s --yes, or %s close . from the task folder)", e.Prog, r.ID, e.Prog)
 		}
