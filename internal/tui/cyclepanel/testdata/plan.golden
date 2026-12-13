@@ -1,0 +1,14 @@
+[1mtask-v2-tui[0m[38;2;107;107;107m  cycle[0m  [38;2;86;182;194mpersonal[0m
+
+[1m[38;2;41;184;219m▶ build[0m[38;2;107;107;107m ─ [0m[38;2;107;107;107m· check[0m[38;2;107;107;107m ─ [0m[38;2;107;107;107m· ship[0m
+[38;2;107;107;107min build since Sun 13 Dec 13:49 · plan to approve[0m
+
+
+[1mwaiting on you[0m
+  [38;2;255;192;102mapprove plan:[0m   [38;2;107;107;107m(y)[0m
+  [38;2;255;192;102mcheck:[0m no — small  [38;2;107;107;107m(k flips it)[0m
+
+[1mnext step[0m
+  Plan written; waiting for gate 1.
+
+[38;2;107;107;107m13:49 · → build[0m

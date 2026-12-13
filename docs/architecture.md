@@ -6,8 +6,9 @@ tracker or agent runtime is in use.
 
 ```mermaid
 flowchart LR
-  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight & agentstate & vcs
+  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & tui & cycle & memory & config & preflight & agentstate & assets & shellcmd & vcs
   preflight[internal/preflight] --> config
+  tui[internal/tui] --> board & cycle & mapgraph & memory & model
   screen[internal/screen] --> cycle & mux & agent & board
   watch[internal/watch] --> store & mux
   board[internal/board] --> model & mux
@@ -18,6 +19,8 @@ flowchart LR
   mux[internal/mux] --> model & agentstate
   agentstate[internal/agentstate]
   vcs[internal/vcs]
+  assets[internal/assets]
+  shellcmd[internal/shellcmd]
   agent[internal/agent] --> model
   cycle[internal/cycle] --> model
   memory[internal/memory]
@@ -34,15 +37,18 @@ flowchart LR
 | `internal/stats` | `stats`: token use per session from the agent runtime's transcripts, the task cycle's numbers, the agents' task calls (stats.py's JSON and text); reads the notes read-only, `--save` writes through `store` | – | reads transcripts and notes |
 | `internal/mapgraph` | `map render`: layered drawing of the change map in box characters (no graph-easy), work order, legend | `cycle`, `model` | none |
 | `internal/board` | the rows of `status` and `list` (JSON and text) from tasks + a mux snapshot | `model`, `mux` (types) | none |
+| `internal/tui[/…]` | the live screens in Bubble Tea (ADR 0010): the palette, `Cut`, `Trail` (the herdr tab bar's `visual trail`), the `Actions` port (`bashtask/` runs the bash `task`; the cli's adapter runs this binary for a ported command, ADR 0011; `Fake`), `tuitest/` (goldens, keys, a model driven without timers); one subpackage per screen with a pure `Frame` and an `Update` tested by messages: `boardview/` (`board`), `panel/` (the loop the panels share: redraw when the inputs change, the message line, q/r), `cyclepanel/` (`cycle --watch`), `mappanel/` (`map render --watch`), `hub/` (`hub`/`pick`: the rows of tasks, epics and folders, the fuzzy search, the preview, the confirmations and pickers of each key, the `--pane` of an epic) | `model`, `cycle`, `board`, `mapgraph`, `memory` | the terminal (Bubble Tea); actions through the port |
 | `internal/config` | `config.toml` (spaces, mux, roles, limits, watch; `Load`, `Parse`, `Init`) and `Env`: each setting from the environment, else the file, else its default, with its source (ADR 0006) | – | reads the config file; `init` writes it |
 | `internal/preflight` | the checks before the tester starts: the `[[preflight]]` list of `config.toml` (a shell command each, by space, with a timeout) and the GitHub check of the task's first repository (ADR 0009) | `config` | runs the checks (`sh -c`, `gh`) |
 | `internal/store` | notes + state, in either layout (vault or old); `doctor migrate`'s plan and moves | `model`, `cycle`, `memory`, `config` | notes folder |
 | `internal/tracker[/…]` | the port (`Item`, `Start`, `PRLine`); `github/` (gh with the folder's account: PR line, issue, start = assign + linked branch), `azure/` (Boards REST with a token from az, sent in a header, never on a command line), `prcache/` (the PR line cache, the bash's files), `fake/` | `model`, `config` | network via adapters, cache files |
-| `internal/screen` | runs the cycle's effects on the multiplexer (stage tokens, ready notification, role agents parked, started and briefed); hands the rest back to the bash (ADR 0005) | `model`, `cycle`, `board`, `mux`, `agent`, `config` | through the ports; the notes through an interface |
+| `internal/screen` | the task on screen (ADR 0011): where a task lives (`Places`; a workspace per task in its epic's group, or tabs in the epic's workspace without groups), `TaskUp`, park (refused while an agent works or a process runs, unless forced), WIP, `Agent`, the panels and the bg/run tabs, an epic's relayout (`RelayoutPlan`/`Relayout`); and the cycle's effects (stage tokens, ready notification, role agents parked, started and briefed, `exit`, `map-pane`; ADR 0005) | `model`, `cycle`, `board`, `mux`, `agent`, `config` | through the ports; the notes through an interface |
 | `internal/watch` | `baton watch`: the daemon's loop and stamps, the blocked-agent notification, the ship tick; adapters `bash/` (the task commands it still runs: epic sync, autopark, `__cycle-tick`), `launchd/` (macOS) and `systemd/` (Linux, a `systemd --user` unit) for install, uninstall, status (ADR 0009) | `model`, `config`, `memory`, `mux`, `store` | the cache folder (`~/.cache/task`), `task` subprocesses, `plutil`/`launchctl`/`systemctl` |
 | `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `tmux/` (sessions, windows and panes; labels and tokens in `@baton_*` options; the agents from the registry), `none/` (prints the command to start a role and the text to paste; the agents from the registry), `desktop/` (osascript / notify-send), `fake/` (in memory, for tests) (ADR 0009) | `model`, `config`, `agentstate` | processes via adapters |
 | `internal/agentstate` | the agent registry: the status and session of each Claude Code session, from its hooks (`baton hook agent-state`), one JSON file per session under `$XDG_STATE_HOME/baton/agents` (ADR 0009) | – | the registry folder |
 | `internal/vcs[/…]` | the port to git for the life-cycle commands (worktrees: add, remove, dirty count, branch, main clone, default base, the bootstrap script); `git/` (the git CLI), `fake/` (in memory, for tests) | – | processes via `git/` |
+| `internal/assets` | the roles and templates baton ships, embedded (`embed`): the role prompts and `settings-200k.json`, the notes' and folders' templates (`TASK.md`, `EPIC.md`, `CLAUDE-*.md`, `.claude/settings.json`); `<name>` in `~/.config/baton/{roles,templates}/` replaces one, `<name>.local.md` is appended; `Materialize` writes the composed roles to `$XDG_STATE_HOME/baton/roles` for the agents (TASK_ROLES_DIR, when set, wins) | – | reads the override folder, writes the roles' state folder |
+| `internal/shellcmd` | what a shell command an agent ran did, as the PostToolUse hook reads it: a `git push`, a `gh pr create` and its URL, a test run and whether its output shows a failure, the folder it ran in; quoted strings and heredocs never count (ported from `post-tool.sh`) | – | pure |
 | `internal/agent[/…]` | the agent names and the runtime port; `claude/` (Claude Code's command line for a role) | `model`, `config` | builds command lines |
 
 The table is enforced by `internal/archtest`.
@@ -90,6 +96,27 @@ generated Tasks block in the vault. `baton doctor migrate` converts a note in pl
 baton starts role agents through `agent.Runtime` in panes from `mux.Mux`. Agent hooks (session start, stop,
 post-tool) call back into baton to inject context and record milestones, so agents do not have to.
 
+Each task's and epic's `.claude/settings.json` comes from the `settings.json` template (`internal/assets`) and runs
+`baton hook <event>` (stdin: Claude Code's event). The hooks find the note from the session's folder alone, in either
+layout and with a broken config (`store.HookNote`: the vault note its CLAUDE.md names, else TASK.md / EPIC.md, up the
+tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem goes to stderr):
+
+| hook | event | what it does |
+|---|---|---|
+| `session-start` | SessionStart | a task: the epic's title, Goal and Shared decisions (`memory.EpicDigest`) and the cycle line, plus the note after a compaction or when it is in the vault; an epic: its note on the same terms |
+| `post-tool` | PostToolUse (Bash, Edit, Write, MultiEdit) | a Log line for a push, a PR opened or a green test run (`internal/shellcmd`; the same line twice is written once, `.task/autolog.json`); after an edit of the note: rotation, the Next step block, and one line to the agent over the size limit |
+| `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; a broken config said once |
+| `agent-state` | every event | the agents' registry (ADR 0009) |
+
+Until the bash `task` retires (5c) each line falls back to the bash hook when `baton` is not in PATH:
+`sh -c 'command -v baton >/dev/null 2>&1 && baton hook stop || exec bash "$0"' '<dotfiles>/task/hooks/stop-reminder.sh'`.
+`baton doctor hooks [--apply]` brings every task's and vault epic's settings to the template (a dry run by default).
+
+The roles and templates are embedded (`internal/assets`); `~/.config/baton/roles/<name>.md` (or `templates/`)
+replaces one and `<name>.local.md` is appended to it. An agent reads its role from a file, so baton writes the
+composed roles to `$XDG_STATE_HOME/baton/roles/` (only when one changed) and starts the agent with it;
+`TASK_ROLES_DIR`, when set, wins. `baton doctor roles` shows where each comes from.
+
 ## Background work
 `baton watch` (a launchd/systemd user service) syncs epics, parks idle tasks, refreshes PRs and notifies when an
 agent is blocked; nothing depends on a panel being open.
@@ -98,11 +125,19 @@ agent is blocked; nothing depends on a panel being open.
 The bash `task` calls baton for its data and cycle commands (`task/baton.sh` in the dotfiles; `TASK_BATON=0`
 turns it off). A cycle move returns effects that need the multiplexer (relabel a workspace, open or park a role
 agent, brief, notify, close). `internal/screen` runs the ones that find the task already on herdr (relabel,
-notify-ready, say-implementer, park-role, brief, roles; ADR 0005); the rest (exit, start-tester, map-pane, and any
-that would open the task on screen), and every effect after the first that goes back, are appended to the
-`BATON_EFFECTS` file, `["<id>","<kind>",args…]` a line, and the bash runs them after baton exits (ADR 0004).
+notify-ready, say-implementer, park-role, brief, roles; ADR 0005) and, since 5a, the ones that open, park or close
+a task (exit, start-tester, map-pane; ADR 0011). An effect it does not know, and every effect after it, is
+appended to the `BATON_EFFECTS` file, `["<id>","<kind>",args…]` a line, and the bash runs them after baton exits
+(ADR 0004); `TASK_BATON_EFFECTS=bash` sends all of them there.
 `baton watch` is the daemon in place of `task watch`: native loop, stamps, blocked-agent notifications and ship
-tick; `epic sync`, `autopark` and the PR sync run as `task` subprocesses. `internal/cli/host.go` holds what a command takes from the process
+tick; the autopark runs in-process, and the epic sync and the PR tick too once their commands are ported (else
+`task` subprocesses).
+
+The task's life cycle (`open`, `park`, `autopark`, `agent`, `bg`, `run-tab`, `panels`, `doctor relayout`, …) is a
+command each in `internal/cli`, over `internal/screen` (ADR 0011); `internal/cli/onscreen.go` builds the
+`screen.Service` and implements `screen.Desk` (the notes, the Log, the commands a pane runs). The screens of
+`internal/tui` act through `goActions` (`internal/cli/actions.go`): this binary for a command that registered with
+`portedHere`, the bash `task` for the rest and for everything with `TASK_BATON=0`. `internal/cli/host.go` holds what a command takes from the process
 (environment, working folder, clock, the yes/no prompt), so the commands are tested without one.
 
 Every variable below wins over `config.toml` (ADR 0006); `baton config show` prints each setting the file can hold

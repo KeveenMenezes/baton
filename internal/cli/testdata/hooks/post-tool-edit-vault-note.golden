@@ -1,0 +1,23 @@
+== run 1 ==
+== vault/tasks/t2/t2.md ==
+---
+title: "t2"
+stage: check
+epic: "[[e2]]"
+tags: [task]
+---
+# t2
+
+## Context
+A vault task.
+
+## Next step
+Review.
+
+<!-- auto:start: written by task from .task/ (stage, criteria, findings, PR); write your own line above it -->
+- stage check · check: review
+<!-- auto:end -->
+
+
+## Log
+- YYYY-MM-DD hh:mm created

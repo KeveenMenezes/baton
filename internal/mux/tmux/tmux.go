@@ -127,11 +127,8 @@ func (m Mux) rows(ctx context.Context) ([]row, error) {
 	return rs, nil
 }
 
-// shells are the commands of a pane at its prompt: no agent runs there.
-var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "fish": true, "nu": true, "dash": true,
-	"ksh": true, "mksh": true, "tcsh": true, "csh": true, "elvish": true, "xonsh": true, "pwsh": true, "login": true}
-
-func atShell(command string) bool { return shells[strings.TrimPrefix(command, "-")] }
+// atShell says whether a pane's command is a shell at its prompt: no agent runs there.
+func atShell(command string) bool { return mux.Shell(command) }
 
 // view is the server as baton sees it: the rows and the agents found in them.
 type view struct {
@@ -566,6 +563,121 @@ func (m Mux) Prompt(ctx context.Context, name, text string) error {
 func (m Mux) RenameAgent(ctx context.Context, pane, name string) error {
 	_, err := m.cmd(ctx, "", "set-option", "-p", "-t", pane, "@baton_agent", name)
 	return err
+}
+
+// Groups implements mux.Mux: tmux has no groups, so a session keeps its group in @baton_group (always available).
+func (Mux) Groups(context.Context) bool { return true }
+
+// sessionName is a tmux session name for a label: tmux does not take "." or ":" in one.
+func sessionName(label string) string { return strings.NewReplacer(".", "_", ":", "_").Replace(label) }
+
+// CreateWorkspace implements mux.Mux: a detached session named after the label (tmux's own name when that one is
+// taken), the label in @baton_label and the group in @baton_group.
+func (m Mux) CreateWorkspace(ctx context.Context, dir, label, group string) (string, string, string, error) {
+	format := "#{session_id}" + sep + "#{window_id}" + sep + "#{pane_id}"
+	out, err := m.cmd(ctx, "", "new-session", "-d", "-s", sessionName(label), "-c", dir, "-P", "-F", format)
+	if err != nil && strings.Contains(err.Error(), "duplicate session") {
+		out, err = m.cmd(ctx, "", "new-session", "-d", "-c", dir, "-P", "-F", format)
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	f, err := fields(out, 3)
+	if err != nil {
+		return "", "", "", err
+	}
+	args := []string{"set-option", "-t", f[0], "@baton_label", label}
+	if group != "" {
+		args = append(args, ";", "set-option", "-t", f[0], "@baton_group", group)
+	}
+	if _, err := m.cmd(ctx, "", args...); err != nil {
+		return f[0], f[1], f[2], err
+	}
+	return f[0], f[1], f[2], nil
+}
+
+// CloseWorkspace implements mux.Mux.
+func (m Mux) CloseWorkspace(ctx context.Context, id string) error {
+	_, err := m.cmd(ctx, "", "kill-session", "-t", id)
+	return err
+}
+
+// RenameWorkspace implements mux.Mux: the label in @baton_label (the session's name stays).
+func (m Mux) RenameWorkspace(ctx context.Context, id, label string) error {
+	_, err := m.cmd(ctx, "", "set-option", "-t", id, "@baton_label", label)
+	return err
+}
+
+// SetGroup implements mux.Mux.
+func (m Mux) SetGroup(ctx context.Context, ws, group string) error {
+	args := []string{"set-option", "-t", ws, "@baton_group", group}
+	if group == "" {
+		args = []string{"set-option", "-u", "-t", ws, "@baton_group"}
+	}
+	_, err := m.cmd(ctx, "", args...)
+	return err
+}
+
+// ReportGroup implements mux.Mux: global options @baton_group_<group>_<key>, for a status line to show.
+func (m Mux) ReportGroup(ctx context.Context, group string, md mux.Metadata) error {
+	var args []string
+	add := func(a ...string) {
+		if len(args) > 0 {
+			args = append(args, ";")
+		}
+		args = append(args, a...)
+	}
+	for _, kv := range md.Set {
+		add("set-option", "-g", optionKey("group_"+group, kv[0]), kv[1])
+	}
+	for _, k := range md.Clear {
+		add("set-option", "-g", "-u", optionKey("group_"+group, k))
+	}
+	if args == nil {
+		return nil
+	}
+	_, err := m.cmd(ctx, "", args...)
+	return err
+}
+
+// CloseTab implements mux.Mux.
+func (m Mux) CloseTab(ctx context.Context, id string) error {
+	_, err := m.cmd(ctx, "", "kill-window", "-t", id)
+	return err
+}
+
+// RenameTab implements mux.Mux.
+func (m Mux) RenameTab(ctx context.Context, id, label string) error {
+	_, err := m.cmd(ctx, "", "rename-window", "-t", id, label)
+	return err
+}
+
+// Run implements mux.Mux: the line typed into the pane, then Enter.
+func (m Mux) Run(ctx context.Context, pane, line string) error {
+	_, err := m.cmd(ctx, "", "send-keys", "-t", pane, "-l", line, ";", "send-keys", "-t", pane, "Enter")
+	return err
+}
+
+// MovePane implements mux.Mux: join-pane, the process keeps running.
+func (m Mux) MovePane(ctx context.Context, pane, beside, direction string) error {
+	flag := "-v"
+	if direction == "right" {
+		flag = "-h"
+	}
+	_, err := m.cmd(ctx, "", "join-pane", "-d", "-s", pane, "-t", beside, flag)
+	return err
+}
+
+// Foreground implements mux.Mux: tmux knows the foreground command only.
+func (m Mux) Foreground(ctx context.Context, pane string) ([]string, error) {
+	out, err := m.cmd(ctx, "", "display-message", "-p", "-t", pane, "#{pane_current_command}")
+	if err != nil {
+		return nil, err
+	}
+	if c := strings.TrimPrefix(strings.TrimSpace(out), "-"); c != "" {
+		return []string{c}, nil
+	}
+	return nil, nil
 }
 
 var _ mux.Mux = Mux{}

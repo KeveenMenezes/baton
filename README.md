@@ -9,14 +9,19 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
 > ([roadmap](docs/roadmap.md)). Today baton holds the task data and the cycle (`log`, `lint`, `rotate`, `next`,
 > `summary`, `accept`, `finding`, `stage`, `ready`, `approve`, `map`), the reads (`status`, `list`, `map render`,
 > `stats`) and the trackers (`tracker`: GitHub and Azure Boards) on the bash tool's folder layout, and the bash tool
-> calls it for those commands. On herdr, baton runs the cycle's screen work itself (stage labels, notifications,
-> role agents parked, started and briefed, the tester's preflight) on herdr, tmux or none, and `baton watch` is the
-> daemon (`baton watch install`: a launchd agent on macOS, a `systemd --user` unit on Linux).
+> calls it for those commands. baton runs the cycle's screen work itself (stage labels, notifications,
+> role agents parked, started and briefed, the tester's preflight) on herdr, tmux or none, and the task's life on
+> screen (`open`, `park`, `autopark`, `agent`, `panels`, `bg`, `run-tab`, `doctor relayout`;
+> [ADR 0011](docs/adr/0011-life-cycle-in-go.md)); the live screens are Bubble Tea (`board`, `hub`, `cycle --watch`).
+> `baton watch` is the daemon (`baton watch install`: a launchd agent on macOS, a `systemd --user` unit on Linux).
+> `baton help` lists the commands in three blocks: yours, the agents', maintenance.
 
 ## Without herdr
-- **tmux:** `mux = "tmux"` in config.toml (`tmux_socket` for another server). A tmux session is a workspace, a
-  window a tab; baton labels them, starts and briefs the agents and notifies (tmux and the desktop).
-- **none:** `mux = "none"`: baton prints the agent's command and briefing for you to run in any terminal.
+- **tmux:** `mux = "tmux"` in config.toml (`tmux_socket` for another server). A tmux session is a workspace (its
+  epic's group in the `@baton_group` option), a window a tab; baton opens and parks tasks, labels them, starts and
+  briefs the agents and notifies (tmux and the desktop).
+- **none:** `mux = "none"`: baton prints the agent's command and briefing for you to run in any terminal; `park`
+  and the tabs need a multiplexer (they say so).
 - **The agents' state** comes from Claude Code's hooks: add `baton hook agent-state` to every event of the
   project's `.claude/settings.json` (SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse,
   Notification, Stop, SessionEnd), and `baton status`/`list`/`watch` show each agent working, idle or blocked
@@ -47,6 +52,10 @@ over ([ADR 0007](docs/adr/0007-notes-move-out-code-stays.md)). A task's `stage:`
 the fields Obsidian queries (`stage`, `epic`, `repos`, `prs`, `parked`, `closed`) are written only by baton, and
 `baton doctor vault --apply` writes the vault's Bases views (`bases/tasks.base`); an epic's note shows its tasks in
 an embedded view ([ADR 0008](docs/adr/0008-front-matter-is-the-query-surface.md)).
+The roles and templates ship inside the binary; `~/.config/baton/roles/<name>.md` (or `templates/<name>`) replaces
+one, `<name>.local.md` adds to it, and `baton doctor roles` shows where each comes from. Every task's
+`.claude/settings.json` runs `baton hook session-start|post-tool|stop|agent-state` (`baton doctor hooks --apply`
+brings them all to the current template).
 An environment variable still wins over the file: the bash `task` passes its roots as `BATON_ROOTS` (colon-separated
 folders holding `<id>/` and `_epics/<id>/`), its vaults as `BATON_NOTES` and its other values; the variables are in
 [docs/architecture.md](docs/architecture.md#the-seam-with-the-bash-task-fase-2), the decision in

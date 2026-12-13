@@ -34,6 +34,7 @@ type Env struct {
 	Screen     Screen
 	Watch      Watch
 	Life       Life // the life-cycle commands' settings per space (lifecycle.go)
+	UI         UI
 	// File is the config file read ("" without one); Sources says where each setting the file can hold came from
 	// (`baton config show`): "env <NAME>", "file" or "default".
 	File    string
@@ -66,12 +67,56 @@ type Watch struct {
 	Home          string
 }
 
+// UI is what the screens (board, hub, the cycle and map panels) take from the environment (the bash names).
+type UI struct {
+	WIPLimit      int    // open tasks the board's WIP counts against: TASK_WIP_LIMIT, default 3
+	WorkName      string // the work account's name in the board's header: TASK_WORK_NAME, default work
+	BoardInterval int    // seconds between the board's reloads: TASK_BOARD_INTERVAL, default 30
+	HubRefresh    int    // seconds between the hub pane's reloads: TASK_HUB_REFRESH, default 30
+	Editor        string // the hub's e: VISUAL, else EDITOR, default vi
+	// HubDirs are the folders whose repositories the hub lists: TASK_HUB_DIRS (colon-separated; the bash task
+	// passes its repos folders and TASK_PROJECT_DIRS), else the spaces' repos.
+	HubDirs []string
+}
+
+func uiEnv(getenv func(string) string, spaces []Space) UI {
+	num := func(name string, def int) int {
+		if n, err := strconv.Atoi(strings.TrimSpace(getenv(name))); err == nil && n > 0 {
+			return n
+		}
+		return def
+	}
+	return UI{
+		WIPLimit: num("TASK_WIP_LIMIT", 3), WorkName: first(getenv("TASK_WORK_NAME"), "work"),
+		BoardInterval: num("TASK_BOARD_INTERVAL", 30), HubRefresh: num("TASK_HUB_REFRESH", 30),
+		Editor: first(getenv("VISUAL"), first(getenv("EDITOR"), "vi")), HubDirs: hubDirs(getenv("TASK_HUB_DIRS"), spaces),
+	}
+}
+
+func hubDirs(v string, spaces []Space) []string {
+	var out []string
+	if v != "" {
+		for _, d := range strings.Split(v, ":") {
+			if d != "" {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+	for _, sp := range spaces {
+		if sp.Repos != "" {
+			out = append(out, sp.Repos)
+		}
+	}
+	return out
+}
+
 // Screen is what the cycle effects baton runs on the multiplexer take from the environment (the bash names).
 type Screen struct {
 	Bash        bool   // TASK_BATON_EFFECTS=bash: every effect goes back to the bash (BATON_EFFECTS), none runs here
 	Notify      bool   // TASK_NOTIFY, notify, default 1: the ready notification
 	Visual      bool   // TASK_VISUAL, visual, default 1: the workspace's stage / needs_you tokens
-	RolesDir    string // TASK_ROLES_DIR, default ${TASK_DOTFILES:-~/dotfiles}/task/roles: <role>.md and settings-200k.json
+	RolesDir    string // TASK_ROLES_DIR (<role>.md and settings-200k.json); "": the embedded roles, which cli writes out (assets.Materialize)
 	AgentKind   string // TASK_AGENT_KIND, runtime, default claude
 	BriefSuffix string // TASK_BRIEF_SUFFIX: appended to every briefing (tests: "reply only OK")
 	// Brief is each role's extra instructions, appended to its part of the briefing: TASK_BRIEF_<role>, else
@@ -81,6 +126,11 @@ type Screen struct {
 	// else [roles.<role>].
 	Model, Effort map[string]string
 	Window1M      map[string]bool
+	// The task's place on screen (Fase 5a: task open, park, autopark).
+	Layout    string // TASK_LAYOUT: auto (workspaces when the multiplexer has groups, else tabs) | tabs
+	WIPLimit  int    // TASK_WIP_LIMIT, default 3: tasks of an epic open at once before task open warns
+	ParkHours int    // TASK_PARK_HOURS, default 8: idle hours before autopark closes a task's screen
+	Panels    bool   // TASK_CYCLE=1: task open adds the cycle and map panels beside the implementer
 }
 
 // Tracker is what the tracker adapters and the PR cache take from the environment (the bash task's names) and the
@@ -212,6 +262,7 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.Screen = screenEnv(s, c)
 	e.Watch = watchEnv(s, c)
 	e.Life = lifeEnv(getenv, spaces, e.Spaces, e.Roots, e.Watch.Dotfiles)
+	e.UI = uiEnv(getenv, spaces)
 	return e
 }
 
@@ -332,13 +383,6 @@ func screenEnv(s sources, c Config) Screen {
 		Window1M:    map[string]bool{},
 		Brief:       map[string]string{},
 	}
-	if sc.RolesDir == "" {
-		dot := getenv("TASK_DOTFILES")
-		if dot == "" {
-			dot = filepath.Join(getenv("HOME"), "dotfiles")
-		}
-		sc.RolesDir = filepath.Join(dot, "task", "roles")
-	}
 	for _, r := range Roles {
 		role := c.Roles[r]
 		if v := s.str("roles."+r+".model", []string{"TASK_MODEL_" + r}, role.Model, ""); v != "" {
@@ -356,6 +400,10 @@ func screenEnv(s sources, c Config) Screen {
 		}
 		sc.Window1M[r] = s.flag("roles."+r+".window_1m", "TASK_1M_"+r, w, false)
 	}
+	sc.Layout = first(getenv("TASK_LAYOUT"), "auto")
+	sc.WIPLimit = s.num("wip_limit", []string{"TASK_WIP_LIMIT"}, 0, 3)
+	sc.ParkHours = s.num("park_hours", []string{"TASK_PARK_HOURS"}, 0, 8)
+	sc.Panels = getenv("TASK_CYCLE") == "1"
 	return sc
 }
 

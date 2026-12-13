@@ -112,6 +112,18 @@ func TaskWorkspace(snap mux.Snapshot, id string) (mux.Workspace, bool) {
 	return mux.Workspace{}, false
 }
 
+// EpicWorkspace finds an epic's control workspace: "controller" in the epic's group (its short name, or the old
+// long label as the group), or a workspace labeled with the old long label. Ported from EPIC_WS_JQ / epic_ws
+// (dotfiles task/lib.sh, task/epic.sh).
+func EpicWorkspace(snap mux.Snapshot, label, short string) (mux.Workspace, bool) {
+	for _, w := range snap.Workspaces {
+		if w.Label == label || (w.Label == "controller" && (w.Group == short || w.Group == label)) {
+			return w, true
+		}
+	}
+	return mux.Workspace{}, false
+}
+
 // sessionStatus is the status of the agent whose session is s ("" when none).
 func sessionStatus(snap mux.Snapshot, s string) string {
 	if s == "" {

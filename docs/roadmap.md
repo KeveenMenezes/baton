@@ -35,3 +35,18 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
 5. **Retire the bash tool**: the task's life cycle in Go (new, open, park, close, agent, pr-body), roles, templates
    and hooks embedded with a user override, a clean Linux account, releases (goreleaser, Homebrew tap); TUI (board,
    hub, cycle panel) in Bubble Tea; the e2e in Go.
+   - 5b, done: the screens in Bubble Tea (`internal/tui`, ADR 0010): `baton board` (`--once`/`--json` byte for byte
+     the bash's), the cycle panel `baton cycle <id> --watch` and `--history [--json]` (loop.py), `baton map <id>
+     render --watch`, `baton hub|pick` (the popup and the epic's hub pane) and `baton visual trail` (the herdr tab
+     bar). Their actions (open, park, close, stage, agent, new, epic, move, relink…) still run the bash `task`
+     through `TASK_BIN` until 5a ports each one; the bash hands each screen to baton (`TASK_BATON=0` keeps its own).
+     Left for 5c: `visual sync` (it renames workspaces and moves them between groups: the mux port needs both),
+     `board --restart` and the hub's `--lines/--act/--preview` entry points the bash still serves.
+   - 5a, done: the life cycle in Go (ADR 0011). The mux port gains workspaces, groups, renames, closes and pane
+     moves (herdr, tmux, none); `internal/screen` holds the layout (`TaskUp`, park/WIP/busy, `Agent`, panels, bg and
+     run tabs, relayout) and runs the `exit` and `map-pane` effects; `open`, `park`, `autopark`, `agent`, `bg`,
+     `run-tab`, `panels` and `doctor relayout` are baton commands, the watch's autopark runs in-process, and the
+     screens' actions run baton for a ported command. Roles and templates are embedded with overrides in
+     `~/.config/baton/{roles,templates}/` (`doctor roles`); the hooks are `baton hook …` with the `.sh` as fallback
+     (`doctor hooks [--apply]`). Left for 5c: the controller's agent with `epic open`, the CLAUDE.md part of
+     `task hooks`, the e2e in Go.

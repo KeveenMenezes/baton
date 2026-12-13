@@ -40,11 +40,12 @@ func TestEffectsRunOnScreen(t *testing.T) {
 		!strings.Contains(string(md), "cycle: build → implementer (tt1-impl) briefed") {
 		t.Errorf("TASK.md\n%s", md)
 	}
-	// an exit is the bash's (close/park), and it ends the run
+	// paused parks the task in baton: its workspace closes, the note says parked (task-v2-lifecycle)
 	m.Calls = nil
 	ok(run("stage", ".", "paused"))
-	if e := strings.Join(effects(t, dir), " "); !strings.Contains(e, `"exit"`) {
-		t.Errorf("exit not handed back: %v (calls %v)", e, m.Calls)
+	md, _ = os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if e := effects(t, dir); len(e) != 0 || !m.Has("close-workspace w1") || !regexp.MustCompile(`(?m)^parked: \d{4}-`).Match(md) {
+		t.Errorf("paused: effects %v calls %v\n%s", e, m.Calls, md)
 	}
 	// BATON_MUX=none: the role's command and briefing are printed; status shows the agent once its hooks ran
 	host.Mux = nil
@@ -61,6 +62,12 @@ func TestEffectsRunOnScreen(t *testing.T) {
 	m2 := regexp.MustCompile(`# start tt1-impl in a terminal:\nsh -c '[^\n]*' sh \S+ tt1-impl claude .*--session-id (\S+)\n# paste into tt1-impl:\nTask t1, build\.`).FindStringSubmatch(errw)
 	if m2 == nil {
 		t.Fatalf("none printed\n%s", errw)
+	}
+	// no TASK_ROLES_DIR: the embedded roles, written out to the state folder
+	if role := filepath.Join(state, "roles", "implementer.md"); !strings.Contains(errw, "--append-system-prompt-file "+role) {
+		t.Errorf("role file not the embedded one written out\n%s", errw)
+	} else if b, err := os.ReadFile(role); err != nil || !strings.Contains(string(b), "Role: task implementer") {
+		t.Errorf("%s: %v\n%s", role, err, b)
 	}
 	host.Stdin = strings.NewReader(`{"hook_event_name":"UserPromptSubmit","session_id":"` + m2[1] + `","cwd":"` + dir + `"}`)
 	ok(run("hook", "agent-state"))

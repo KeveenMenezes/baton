@@ -1,0 +1,23 @@
+== run 1 ==
+== run 2 ==
+The conversation was compacted. Current epic memory ($ROOT/code/_epics/e1/EPIC.md; each task has its own note):
+
+<file path="$ROOT/code/_epics/e1/EPIC.md">
+# e1 · Environment
+
+## Goal
+
+Make every task run in Go,
+with one binary.
+
+Not this paragraph.
+
+## Tasks
+- t1
+
+## Shared decisions
+- 2026-12-01 check = reviewer only.
+
+## Log
+- 2026-12-01 created
+</file>

@@ -4,19 +4,24 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/mapgraph"
 	"github.com/KeveenMenezes/baton/internal/store"
+	"github.com/KeveenMenezes/baton/internal/tui/cyclepanel"
+	"github.com/KeveenMenezes/baton/internal/tui/mappanel"
+	"github.com/KeveenMenezes/baton/internal/tui/panel"
 )
 
 // The change map (.task/map.json); render draws with internal/mapgraph (no graph-easy).
 // Ported from cmd_map (dotfiles task/cycle.sh) and map.py.
 
 func init() {
-	register(Command{Name: "map", Usage: "map <id|.> add-node|add-edge|set|order|show|mermaid …",
+	register(Command{Name: "map", Usage: "map <id|.> add-node|add-edge|set|order|show|mermaid|render [--watch] …",
 		Summary: "the change map: what the change touches and what depends on what", Run: runMap})
 }
 
@@ -201,6 +206,9 @@ func runMap(args []string, out, errw io.Writer) error {
 		_, err = io.WriteString(out, txt)
 		return err
 	case "render":
+		if slices.Contains(args, "--watch") {
+			return e.mapWatch(r)
+		}
 		o, err := renderOptions(args)
 		if err != nil {
 			return e.mapUsageErr(err)
@@ -216,8 +224,7 @@ func runMap(args []string, out, errw io.Writer) error {
 }
 
 // renderOptions parses `map render [--cols N] [--lines N] [--title T] [--no-color]`. The width defaults as
-// Python's shutil.get_terminal_size: COLUMNS, else the terminal on stdout, else 100. --watch (the redrawing panel)
-// stays in the bash task.
+// Python's shutil.get_terminal_size: COLUMNS, else the terminal on stdout, else 100.
 func renderOptions(args []string) (mapgraph.Options, error) {
 	o := mapgraph.Options{Color: true}
 	for i := 0; i < len(args); i++ {
@@ -254,8 +261,6 @@ func renderOptions(args []string) (mapgraph.Options, error) {
 			o.Title, err = take()
 		case "--no-color":
 			o.Color = false
-		case "--watch":
-			err = fmt.Errorf("render --watch: the redrawing panel runs in the bash task")
 		default:
 			err = usageErr{"render", "unrecognized arguments: " + a}
 		}
@@ -273,4 +278,27 @@ func renderOptions(args []string) (mapgraph.Options, error) {
 		}
 	}
 	return o, nil
+}
+
+// mapWatch is `map <id> render --watch`: the map in a panel redrawn when map.json changes and on a resize; ? r q.
+// Ported from map_sig/map_frame/map_key on panel_watch (dotfiles task/cycle.sh).
+func (e *env) mapWatch(r store.Ref) error {
+	title := cyclepanel.Title(r.ID, "map", e.accountOf(r))
+	p := store.Path(r.NoteDir, "map.json")
+	cols, lines := atoiOr(host.Getenv("BOARD_COLS"), 0), atoiOr(host.Getenv("BOARD_LINES"), 0)
+	m := &panel.Model{Key: mappanel.Key, Cols: max(cols, 80), Lines: max(lines, 24), Fixed: cols > 0 && lines > 0,
+		Sig: func() string {
+			if fi, err := os.Stat(p); err == nil {
+				return fmt.Sprintf("%d.%d", fi.ModTime().UnixNano(), fi.Size())
+			}
+			return ""
+		},
+		Frame: func(c, l int) string {
+			mp, _ := e.st.Map(r.NoteDir)
+			return mappanel.Frame(norm(mp), title, c, l)
+		}}
+	if t := host.Getenv("PANEL_TRACE"); t != "" {
+		m.Trace = func(s string) { host.Append(t, s) }
+	}
+	return e.screen(m, "this panel needs a terminal")
 }

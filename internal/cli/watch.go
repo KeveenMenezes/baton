@@ -28,6 +28,48 @@ func init() {
 // watchSteps replaces the bash steps in tests (nil: the task commands).
 var watchSteps watch.Steps
 
+// goSteps run the watch's steps in this binary when they are ported (autopark; epic sync and the ship tick once
+// epicSync and cycleTick are set) and fall back to the bash task's commands for the rest.
+type goSteps struct {
+	e *env
+	bash.Task
+}
+
+// epicSync and cycleTick are the Go epic sync --all (autopark off) and __cycle-tick, set by the commands that port
+// them; nil runs the bash task's.
+var (
+	epicSync  func(ctx context.Context, e *env) error
+	cycleTick func(ctx context.Context, e *env, id string, sync bool) error
+)
+
+func (g goSteps) EpicSync(ctx context.Context) error {
+	if epicSync != nil {
+		return epicSync(ctx, g.e)
+	}
+	return g.Task.EpicSync(ctx)
+}
+
+func (g goSteps) CycleTick(ctx context.Context, id string, sync bool) error {
+	if cycleTick != nil {
+		return cycleTick(ctx, g.e, id, sync)
+	}
+	return g.Task.CycleTick(ctx, id, sync)
+}
+
+// Autopark parks in every epic, as `autopark` does, and returns its lines.
+func (g goSteps) Autopark(ctx context.Context) (string, error) {
+	var b strings.Builder
+	s := g.e.screenOf()
+	s.Info = func(l string) { b.WriteString(l + "\n") } // the kept lines, as the bash printed them
+	for _, id := range g.e.epicIDs() {
+		lines, _ := s.Autopark(ctx, g.e.epicOf(id), false)
+		for _, l := range lines {
+			b.WriteString(l + "\n")
+		}
+	}
+	return b.String(), nil
+}
+
 // launchRun replaces plutil, launchctl and systemctl in tests (nil: the real ones).
 var launchRun func(ctx context.Context, name string, args ...string) (string, error)
 
@@ -140,7 +182,7 @@ func runWatch(args []string, out, errw io.Writer) error {
 	dot, home := e.checkout()
 	steps := watchSteps
 	if steps == nil {
-		steps = bash.Task{Bin: e.taskBin()}
+		steps = goSteps{e: e, Task: bash.Task{Bin: e.taskBin()}}
 	}
 	w := &watch.Watcher{Env: e.Watch, Mux: e.muxOf(io.Discard), Store: e.st, Steps: steps, Home: home, Self: dot,
 		Notify: e.Screen.Notify, Now: host.Now, Out: out}

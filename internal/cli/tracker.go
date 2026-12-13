@@ -282,6 +282,39 @@ var prWait = time.Minute
 // statusPR is status --pr: the PR lines looked up TASK_PR_JOBS at a time in the order the text prints them; the
 // text goes out as each task's lines are in, the JSON at the end with the columns computed from them.
 // Ported from cmd_status --pr (dotfiles task/epic.sh).
+// withPRs looks the PR lines of the rows up (cached) and sets their PR fields, as `status --json --pr` does.
+func (e *env) withPRs(rows []board.StatusRow) { e.withPRsFrom(rows, e.prCache(prTracker(e))) }
+
+// prTracker is the tracker the PR lines are read with.
+func prTracker(e *env) tracker.PRs {
+	_, _, prs := trackers(e)
+	return prs
+}
+
+// withPRsFrom fills the rows' PR lines from c.
+func (e *env) withPRsFrom(rows []board.StatusRow, c prcache.Cache) {
+	var wts []string
+	for _, r := range rows {
+		wts = append(wts, r.Wts...)
+	}
+	fillPRs(rows, prDispatch(context.Background(), c, wts, e.Tracker.PRJobs))
+}
+
+func fillPRs(rows []board.StatusRow, slots map[string]*prSlot) {
+	for i := range rows {
+		rows[i].PRs = []string{}
+		for _, wt := range rows[i].Wts {
+			s := slots[prcache.Key(wt)]
+			<-s.done
+			if l := firstLine(s.line); l != "" {
+				rows[i].PRs = append(rows[i].PRs, l)
+			}
+		}
+		rows[i].Wts = nil
+		rows[i].Flags()
+	}
+}
+
 func (e *env) statusPR(rows []board.StatusRow, asJSON bool) error {
 	_, _, prs := trackers(e)
 	c := e.prCache(prs)
@@ -294,18 +327,7 @@ func (e *env) statusPR(rows []board.StatusRow, asJSON bool) error {
 	}
 	slots := prDispatch(context.Background(), c, wts, e.Tracker.PRJobs)
 	if asJSON {
-		for i := range rows {
-			rows[i].PRs = []string{}
-			for _, wt := range rows[i].Wts {
-				s := slots[prcache.Key(wt)]
-				<-s.done
-				if l := firstLine(s.line); l != "" {
-					rows[i].PRs = append(rows[i].PRs, l)
-				}
-			}
-			rows[i].Wts = nil
-			rows[i].Flags()
-		}
+		fillPRs(rows, slots)
 		s, err := board.JSON(rows)
 		if err != nil {
 			return err

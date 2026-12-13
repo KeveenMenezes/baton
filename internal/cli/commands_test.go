@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/store"
+	"github.com/KeveenMenezes/baton/internal/tui/tuitest"
 )
 
 const taskMD = `---
@@ -47,7 +49,8 @@ func fixture(t *testing.T, env map[string]string) (string, func(args ...string) 
 	// the effects go to the file, as the bash reads them, and nothing reaches a real herdr (screen_test runs them)
 	vars := map[string]string{"BATON_ROOTS": root, "BATON_EFFECTS": filepath.Join(root, "effects"), "BATON_PROG": "task",
 		"TASK_BATON_EFFECTS": "bash", "HERDR_BIN_PATH": filepath.Join(root, "no-herdr"),
-		"BATON_WATCH_SERVICE": "launchd"} // the same on every system (watch_test covers systemd)
+		"BATON_WATCH_SERVICE": "launchd",                    // the same on every system (watch_test covers systemd)
+		"BATON_STATE_DIR":     filepath.Join(root, "state")} // the agents' registry and the roles written out
 	for k, v := range env {
 		vars[k] = v
 	}
@@ -62,6 +65,9 @@ func fixture(t *testing.T, env map[string]string) (string, func(args ...string) 
 		Ask:     func(string, io.Writer) bool { return vars["ANSWER"] == "y" },
 		Cols:    func() int { return 0 },
 		Environ: os.Environ,
+		Screen:  func(tea.Model) (tea.Model, error) { return nil, errNoTerminal },
+		Append:  appendLine,
+		Touch:   touch,
 	}
 	return dir, func(args ...string) (int, string, string) {
 		var out, errw bytes.Buffer
@@ -270,8 +276,25 @@ func TestMapCommand(t *testing.T) {
 	if code, _, errw := run("map", "t1", "render", "--cols", "x"); code != 2 || !strings.Contains(errw, "argument --cols: invalid int value: 'x'") {
 		t.Errorf("render --cols x: %d %q", code, errw)
 	}
-	if code, _, errw := run("map", "t1", "render", "--watch"); code == 0 || !strings.Contains(errw, "bash task") {
-		t.Errorf("render --watch: %d %q", code, errw)
+	if code, _, errw := run("map", "t1", "render", "--watch"); code == 0 || !strings.Contains(errw, "needs a terminal") {
+		t.Errorf("render --watch without a terminal: %d %q", code, errw)
+	}
+	// the panel: the map under the task's title; it redraws when map.json changes; ? shows the legend
+	var first, second, help string
+	host.Screen = func(m tea.Model) (tea.Model, error) {
+		m = tuitest.Drive(m, m.Init())
+		first = m.View().Content
+		ok(run("map", "t1", "set", "api", "doing"))
+		m = tuitest.Send(m, tuitest.Key("r"))
+		second = m.View().Content
+		m = tuitest.Send(m, tuitest.Key("?"))
+		help = m.View().Content
+		return m, nil
+	}
+	ok(run("map", "t1", "render", "--watch"))
+	if !strings.Contains(first, "t1") || !strings.Contains(first, "The API") || first == second ||
+		!strings.Contains(help, "map: A ──> B = A depends on B · r redraw") {
+		t.Errorf("watch:\n%s\n--\n%s\n--\n%s", first, second, help)
 	}
 }
 

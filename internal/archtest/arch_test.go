@@ -31,13 +31,17 @@ var allowed = map[string][]string{
 	"internal/preflight":  {"internal/config"},
 	"internal/agentstate": {},
 	"internal/vcs":        {"internal/vcs"},
+	"internal/assets":     {},
+	"internal/shellcmd":   {},
+	"internal/tui":        {"internal/model", "internal/cycle", "internal/board", "internal/mapgraph", "internal/memory", "internal/tui"},
 	"internal/cli":        {"internal/"},
 	"internal/archtest":   {},
 	"cmd/":                {"internal/cli"},
 }
 
 // pure packages do no I/O of their own: no processes, no network.
-var pure = []string{"internal/model", "internal/cycle", "internal/memory", "internal/board", "internal/mapgraph"}
+var pure = []string{"internal/model", "internal/cycle", "internal/memory", "internal/board", "internal/mapgraph",
+	"internal/shellcmd"}
 var impure = []string{"os/exec", "net", "net/http"}
 
 func rule(pkg string) ([]string, bool) {

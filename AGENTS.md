@@ -25,12 +25,15 @@ internal/store      notes + state on disk, vault or old layout (port: store.Stor
 internal/tracker    upstream work items (port + adapters github/, azure/)
 internal/mux        multiplexer (port + adapters herdr/, tmux/, none/, desktop/ notifications)
 internal/agent      agent runtime (port + adapter claude/)
-internal/screen     runs the cycle's effects on the multiplexer (cycle + mux + agent)
+internal/screen     the task on screen (layout, park, WIP, relayout) and the cycle's effects (cycle + mux + agent)
 internal/watch      baton watch: the daemon (adapters bash/, launchd/, systemd/)
 internal/config     ~/.config/baton/config.toml
 internal/agentstate the agents' registry, fed by Claude's hooks (mux tmux/none)
 internal/preflight  the [[preflight]] checks of config.toml
 internal/vcs        git worktrees for the life-cycle commands (port + adapter git/)
+internal/assets     the embedded roles and templates, with overrides in ~/.config/baton/{roles,templates}/
+internal/shellcmd   what an agent's shell command did (push, PR, green tests), for baton hook post-tool; pure
+internal/tui        the live screens in Bubble Tea (board, cycle panel, map, hub); actions through the Actions port
 ```
 Dependencies point inwards: `cli → store/tracker/mux/agent → cycle/memory → model`. A new package needs a rule in
 `internal/archtest/arch_test.go` and a line in `docs/architecture.md`, or the tests fail.
@@ -58,3 +61,6 @@ Dependencies point inwards: `cli → store/tracker/mux/agent → cycle/memory �
 - New command: `internal/cli/<name>.go` with `register(Command{…})` + a test in `internal/cli`.
 - New stage rule: `internal/cycle` (table test first).
 - New tracker / multiplexer: a subpackage implementing the port, plus its fake-backed tests.
+- Porting a bash `task` command: the command in `internal/cli`, `portedHere("<name>")` in its init (the screens'
+  actions then run baton for it), its place in `baton help`'s blocks (`agentCmds`/`upkeepCmds` in `cli.go`; the
+  rest are the user's), and `baton_on <name>` at the top of the bash function in the dotfiles.

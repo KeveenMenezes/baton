@@ -37,6 +37,7 @@ type Task struct {
 	Dir     string // the code folder: the agents' working folder
 	NoteDir string // the note's folder: Dir in the old layout, the vault's otherwise (ADR 0007)
 	Notes   Notes
+	Epic    Epic // its epic (ID "": none); the tabs layout puts the task in the epic's workspace
 }
 
 // Service runs effects. Warn prints a warning the bash way; NewID makes a session id; Sleep waits between the
@@ -52,6 +53,11 @@ type Service struct {
 	Prog    string // the command name the Log's hints carry ("task" from the bash; "": baton)
 	// Preflight is what only the user can fix before the tester starts, one line each (nil: nothing to check).
 	Preflight func(ctx context.Context, t Task) []string
+	// Desk is the store and the commands the life cycle needs (open, park, the panels); nil: the effects that
+	// would open, park or close a task go back to the bash.
+	Desk Desk
+	Info func(string)     // an info line the bash way (nil: dropped)
+	Now  func() time.Time // the clock of the parked mark (nil: time.Now)
 }
 
 // errHandBack: the effect needs what only the bash does today; it and every effect after it go back.
@@ -110,15 +116,43 @@ func (s *Service) run(ctx context.Context, t Task, kind string, a []string) erro
 	case "roles":
 		return s.roles(ctx, t, model.Stage(arg(a, 0)), model.Stage(arg(a, 1)))
 	case "exit":
-		switch arg(a, 0) {
-		case "done", "discarded", "paused": // close / park: the bash's (Fase 5)
-			return errHandBack
-		}
-		// not an exit stage: cycle_exit does nothing
+		return s.exit(ctx, t, arg(a, 0), arg(a, 1) == "1")
 	case "start-tester":
 		return s.startTester(ctx, t)
-	default: // map-pane, and anything newer: the bash's
+	case "map-pane":
+		if s.Desk == nil {
+			return errHandBack
+		}
+		s.mapPane(ctx, t)
+	default: // anything newer: the bash's
 		return errHandBack
+	}
+	return nil
+}
+
+// exit: done and discarded offer task close (the Desk asks, or closes with yes); paused parks the task.
+// Ported from cycle_exit (dotfiles task/cycle.sh).
+func (s *Service) exit(ctx context.Context, t Task, stage string, yes bool) error {
+	switch stage {
+	case "done", "discarded", "paused":
+	default:
+		return nil // not an exit stage: cycle_exit does nothing
+	}
+	if s.Desk == nil {
+		return errHandBack
+	}
+	if stage == "paused" {
+		if mux.IsHeadless(s.Mux) {
+			return nil
+		}
+		if err := s.Park(ctx, t, "paused", false); err != nil {
+			s.Warn(err.Error())
+			s.Warn(fmt.Sprintf("not parked: %s park %s when its agents are idle", s.prog(), t.ID))
+		}
+		return nil
+	}
+	if err := s.Desk.Exit(ctx, t, stage, yes); err != nil {
+		s.Warn(err.Error())
 	}
 	return nil
 }

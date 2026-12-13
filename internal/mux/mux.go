@@ -135,6 +135,47 @@ type Mux interface {
 	Prompt(ctx context.Context, name, text string) error
 	// RenameAgent names the agent running in pane.
 	RenameAgent(ctx context.Context, pane, name string) error
+
+	// The life cycle's calls (task open, park, close, relayout).
+
+	// Groups says whether workspaces can be put in named groups (the workspace-per-task layout needs them).
+	Groups(ctx context.Context) bool
+	// CreateWorkspace opens a workspace labeled label, its shell in dir, without focus, in group when group is not
+	// "" (and Groups is true); it returns the workspace, its first tab and that tab's pane.
+	CreateWorkspace(ctx context.Context, dir, label, group string) (ws, tab, pane string, err error)
+	CloseWorkspace(ctx context.Context, id string) error
+	RenameWorkspace(ctx context.Context, id, label string) error
+	// SetGroup moves a workspace into group ("" takes it out of its group).
+	SetGroup(ctx context.Context, ws, group string) error
+	// ReportGroup sets and clears a group's sidebar tokens (the WIP count).
+	ReportGroup(ctx context.Context, group string, m Metadata) error
+	CloseTab(ctx context.Context, id string) error
+	RenameTab(ctx context.Context, id, label string) error
+	// Run runs a command line in pane's shell (as typed there, then Enter).
+	Run(ctx context.Context, pane, line string) error
+	// MovePane moves pane next to beside ("right" or "down" of it), into beside's tab; the agent in it keeps running.
+	MovePane(ctx context.Context, pane, beside, direction string) error
+	// Foreground lists the names of the processes in pane's foreground (its shell when nothing else runs), as
+	// basenames without a login shell's "-".
+	Foreground(ctx context.Context, pane string) ([]string, error)
+}
+
+// shells are the commands of a pane at its prompt: nothing runs there that closing the pane would lose.
+// Ported from shell_only (dotfiles task/layout.sh).
+var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "fish": true, "nu": true, "dash": true,
+	"ksh": true, "mksh": true, "tcsh": true, "csh": true, "elvish": true, "xonsh": true, "pwsh": true, "login": true}
+
+// Shell says whether a foreground process name is a shell at its prompt.
+func Shell(name string) bool { return shells[strings.TrimPrefix(name, "-")] }
+
+// ShellOnly says whether every foreground process is a shell (an empty list too).
+func ShellOnly(procs []string) bool {
+	for _, p := range procs {
+		if !Shell(p) {
+			return false
+		}
+	}
+	return true
 }
 
 // Command is the line that starts an agent in its folder, for the user to run in a terminal (mux none): one call of

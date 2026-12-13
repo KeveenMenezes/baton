@@ -267,12 +267,6 @@ func (e *env) tilde(p string) string {
 
 // ── epics ───────────────────────────────────────────────────────────────────
 
-// epicLabel is "SHORT · title". Ported from epic_label (dotfiles task/epic.sh).
-func (e *env) epicLabel(id string) string {
-	t, _ := store.ReadNote(e.st.EpicNote(id))
-	return memory.FrontMatter(t, "short") + " · " + memory.FrontMatter(t, "title")
-}
-
 // epicShort is the epic's short name, else its label. Ported from epic_short (dotfiles task/epic.sh).
 func (e *env) epicShort(id string) string {
 	t, _ := store.ReadNote(e.st.EpicNote(id))
