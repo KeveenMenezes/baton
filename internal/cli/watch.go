@@ -175,10 +175,12 @@ func (e *env) watchInstall(ctx context.Context) error {
 		}
 	}
 	// The timings from the environment (config.sh through BATON_PASS) go too: the daemon does not source config.sh
-	// as the bash task watch did. [watch] in config.toml reaches it by the file itself.
+	// as the bash task watch did. [watch] in config.toml reaches it by the file itself. So do the agent registry's
+	// folder (the hooks write it, the daemon reads it: mux tmux/none) and the multiplexer the environment chose.
 	for _, k := range []string{"TASK_DOTFILES", "TASK_CONFIG", "HERDR_BIN_PATH", "XDG_CACHE_HOME", "TASK_NOTIFY", "TASK_WATCH_LABEL",
 		"TASK_WORK_GH_ORGS", "TASK_PERSONAL_REPOS_DIR", "BATON_SPACES", "BATON_CONFIG", "XDG_CONFIG_HOME",
-		"TASK_WATCH_INTERVAL", "TASK_WATCH_SYNC_EVERY", "TASK_AUTOPARK_EVERY", "TASK_PR_CACHE_TTL"} {
+		"TASK_WATCH_INTERVAL", "TASK_WATCH_SYNC_EVERY", "TASK_AUTOPARK_EVERY", "TASK_PR_CACHE_TTL",
+		"XDG_STATE_HOME", "BATON_STATE_DIR", "BATON_MUX", "BATON_TMUX_SOCKET"} {
 		if v := host.Getenv(k); v != "" {
 			env[k] = v
 		}

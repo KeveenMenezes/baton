@@ -198,8 +198,9 @@ func TestWatchSystemd(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
 	bin := filepath.Join(dot, "bin", "task")
 	_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
+	state := filepath.Join(home, "state")
 	_, run := fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "BATON_WATCH_SERVICE": "systemd",
-		"PATH": "/usr/bin:/bin"})
+		"PATH": "/usr/bin:/bin", "XDG_STATE_HOME": state, "BATON_STATE_DIR": filepath.Join(home, "agents-state")})
 	var calls []string
 	launchRun = func(_ context.Context, name string, args ...string) (string, error) {
 		calls = append(calls, name+" "+strings.Join(args, " "))
@@ -213,11 +214,14 @@ func TestWatchSystemd(t *testing.T) {
 	errw := ok(run("watch", "install"))
 	unit := filepath.Join(home, ".config", "systemd", "user", "dev.task.watch.service")
 	b, err := os.ReadFile(unit)
-	if err != nil || !strings.Contains(errw, "task watch: installed ("+unit+"); log in ~/.local/state/baton/watch.log") {
+	if err != nil || !strings.Contains(errw, "task watch: installed ("+unit+"); log in ~/state/baton/watch.log") {
 		t.Fatalf("install: %q %v", errw, err)
 	}
+	// the hooks write the agent registry where the shell's state folders say; the daemon reads it there too
 	if !strings.Contains(string(b), `" "watch"`+"\n") || !strings.Contains(string(b), `Environment="TASK_BIN=`+bin+`"`) ||
-		!strings.Contains(string(b), "StandardOutput=append:"+home+"/.local/state/baton/watch.log") {
+		!strings.Contains(string(b), `Environment="XDG_STATE_HOME=`+state+`"`) ||
+		!strings.Contains(string(b), `Environment="BATON_STATE_DIR=`+home+`/agents-state"`) ||
+		!strings.Contains(string(b), "StandardOutput=append:"+home+"/state/baton/watch.log") {
 		t.Errorf("unit\n%s", b)
 	}
 	if errw := ok(run("watch", "status")); !strings.Contains(errw, "installed") {
