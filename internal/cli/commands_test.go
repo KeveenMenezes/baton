@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
@@ -62,6 +63,9 @@ func fixture(t *testing.T, env map[string]string) (string, func(args ...string) 
 		Ask:     func(string, io.Writer) bool { return vars["ANSWER"] == "y" },
 		Cols:    func() int { return 0 },
 		Environ: os.Environ,
+		Screen:  func(tea.Model) (tea.Model, error) { return nil, errNoTerminal },
+		Append:  appendLine,
+		Touch:   touch,
 	}
 	return dir, func(args ...string) (int, string, string) {
 		var out, errw bytes.Buffer

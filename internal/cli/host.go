@@ -2,15 +2,19 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"golang.org/x/term"
 
 	"github.com/KeveenMenezes/baton/internal/mux"
+	"github.com/KeveenMenezes/baton/internal/tui"
 )
 
 // Host is what commands take from the process besides their arguments and out/err: the environment, the working
@@ -32,9 +36,45 @@ type Host struct {
 	Mux mux.Mux
 	// Preflight replaces the preflight checks of a task (tests); nil in main.
 	Preflight func(id string) []string
+	// Screen runs a full-screen model on the terminal until it quits (tests: drive it with messages).
+	Screen func(m tea.Model) (tea.Model, error)
+	// Append adds a line to a file (BOARD_TRACE); Touch sets a stamp's time, creating it.
+	Append func(path, line string)
+	Touch  func(path string, at time.Time)
 }
 
-var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols, Environ: os.Environ}
+var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols,
+	Environ: os.Environ, Screen: ttyScreen, Append: appendLine, Touch: touch}
+
+// errNoTerminal: a live screen started without a terminal (an agent's shell, a pipe).
+var errNoTerminal = errors.New("needs a terminal")
+
+// ttyScreen runs m on the terminal (/dev/tty), as the bash screens read their keys from it.
+func ttyScreen(m tea.Model) (tea.Model, error) {
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return nil, errNoTerminal
+	}
+	defer func() { _ = tty.Close() }()
+	return tui.Program(m, tty, os.Stdout).Run()
+}
+
+func appendLine(path, line string) {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	_, _ = fmt.Fprintln(f, line)
+	_ = f.Close()
+}
+
+func touch(path string, at time.Time) {
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+		_ = f.Close()
+	}
+	_ = os.Chtimes(path, at, at)
+}
 
 func ttyCols() int {
 	w, _, err := term.GetSize(int(os.Stdout.Fd()))
