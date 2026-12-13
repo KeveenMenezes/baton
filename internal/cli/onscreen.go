@@ -223,11 +223,10 @@ func (d desk) Exit(_ context.Context, t screen.Task, _ string, yes bool) error {
 	if err != nil {
 		return err
 	}
-	if closeTask != nil {
-		ask := !yes && host.Tty != nil && host.Tty() && host.Ask != nil
-		if yes || ask && host.Ask("close "+board.Label(t.ID)+" now (task close: checks, worktrees go, branches stay)?", d.e.errw) {
-			return closeTask(d.e, r, true)
-		}
+	// --yes (no question) only says how to close it, as the bash: the close itself is always the user's answer
+	if closeTask != nil && !yes && host.Tty != nil && host.Tty() && host.Ask != nil &&
+		host.Ask("close "+board.Label(t.ID)+" now (task close: checks, worktrees go, branches stay)?", d.e.errw) {
+		return closeTask(d.e, r, true)
 	}
 	d.e.info("to close it: " + d.e.Prog + " close " + t.ID + " (the branches stay)")
 	return nil

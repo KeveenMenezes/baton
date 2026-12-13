@@ -48,7 +48,8 @@ type Desk interface {
 	HasMap(t Task) bool
 	// Refresh rewrites the epic's generated block (a task parked).
 	Refresh(epic string)
-	// Exit is what the exit effect does for done and discarded: offer task close (yes: the user already said so).
+	// Exit is what the exit effect does for done and discarded: offer task close (yes: no question, only how to
+	// close it). Ported from cycle_exit (dotfiles task/cycle.sh).
 	Exit(ctx context.Context, t Task, stage string, yes bool) error
 	// EpicLog adds a line to the epic note's Log.
 	EpicLog(epic, text string)
