@@ -17,7 +17,7 @@ case "$*" in
 "api -X DELETE repos/me/old/issues/2/sub_issue -F sub_issue_id=9912") echo '{}' ;;
 "api repos/me/tool/issues/12 --jq .id") echo 9912 ;;
 "api -X POST repos/me/epics/issues/1/sub_issues -F sub_issue_id=9912") echo '{}' ;;
-"api repos/me/epics/issues/1/sub_issues"*) printf '%s\n' '{"ref":"me/tool#12","state":"open","labels":"qa","assignees":"me"}' '{"ref":"me/tool#13","state":"closed","labels":"","assignees":""}' ;;
+"api repos/me/epics/issues/1/sub_issues"*) printf 'me/tool#12\x1fopen\x1fqa\x1fme\nme/tool#13\x1fclosed\x1f\x1f\n' ;;
 "pr view feat/5/x --json url,number,state,isDraft,mergedAt,reviews,comments")
     case ${FAKE_GH_MODE:-} in
     nopr) echo 'no pull requests found for branch "x"' >&2; exit 1 ;;

@@ -101,20 +101,23 @@ func (g *GitHub) SubIssues(ctx context.Context, ref string) ([]tracker.Sub, erro
 	if err != nil {
 		return nil, err
 	}
+	// the bash's jq: fields split by \x1f (an empty labels field stays a field), one sub-issue a line
 	out, err := g.gh(ctx, g.token(ctx, repo), "api", "repos/"+repo+"/issues/"+n+"/sub_issues", "--paginate", "--jq",
-		`.[] | {ref: ((.repository_url | split("/") | .[-2:] | join("/")) + "#" + (.number | tostring)), state,
-		labels: ([.labels[]?.name] | join(",")), assignees: ([.assignees[]?.login] | join(","))}`)
+		`.[] | [(.repository_url | split("/") | .[-2:] | join("/")) + "#" + (.number | tostring), .state,
+                ([.labels[]?.name] | join(",")), ([.assignees[]?.login] | join(","))] | join("\u001f")`)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the sub-issues of %s", ref)
 	}
 	var subs []tracker.Sub
-	dec := json.NewDecoder(strings.NewReader(string(out)))
-	for dec.More() {
-		var s tracker.Sub
-		if err := dec.Decode(&s); err != nil {
-			return subs, fmt.Errorf("read the sub-issues of %s: %w", ref, err)
+	for _, l := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		f := strings.Split(l, "\x1f")
+		if len(f) < 2 || f[0] == "" {
+			continue
 		}
-		subs = append(subs, s)
+		for len(f) < 4 {
+			f = append(f, "")
+		}
+		subs = append(subs, tracker.Sub{Ref: f[0], State: f[1], Labels: f[2], Assignees: f[3]})
 	}
 	return subs, nil
 }
