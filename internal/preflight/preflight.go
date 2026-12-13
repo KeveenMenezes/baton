@@ -1,7 +1,8 @@
 // Package preflight runs the checks a task's environment must pass before the tester starts: the user's own, from
 // config.toml's [[preflight]] (a VPN, a database tunnel: what only one place has never goes into the code), and the
-// one every task needs, GitHub reachable from its first repository. A failed check is a problem only the user can
-// fix: the cycle shows it as "blocked: env" and the tester waits (ADR 0009).
+// one every task needs, GitHub reachable from its first repository (when that repository has a GitHub remote). A
+// failed check is a problem only the user can fix: the cycle shows it as "blocked: env" and the tester waits (ADR
+// 0009).
 // Ported from preflight (dotfiles task/cycle.sh).
 package preflight
 
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/KeveenMenezes/baton/internal/config"
@@ -139,8 +141,13 @@ func Shell(ctx context.Context, dir string, env []string, command string) error 
 }
 
 // GH asks GitHub for the repository of the folder (gh repo view), with the folder's account through direnv when on.
+// A repository with no GitHub remote (a local one, or another host) has nothing to reach there: no problem (the bash
+// asked gh anyway, and a local task's tester waited forever on "blocked: env").
 // Ported from gh_in (dotfiles task/epic.sh).
 func GH(ctx context.Context, bin string, direnv bool, repo string) error {
+	if !OnGitHub(ctx, repo) {
+		return nil
+	}
 	if bin == "" {
 		bin = "gh"
 	}
@@ -161,4 +168,15 @@ func GH(ctx context.Context, bin string, direnv bool, repo string) error {
 		return errors.New("timed out")
 	}
 	return nil
+}
+
+// OnGitHub says whether a remote of the repository is on GitHub (git remote -v names github.com, an SSH host alias
+// such as github.com-work included). When git cannot tell, it says yes: the check runs as before.
+func OnGitHub(ctx context.Context, repo string) bool {
+	cmd := exec.CommandContext(ctx, "git", "-C", repo, "remote", "-v")
+	out, err := cmd.Output()
+	if err != nil {
+		return true
+	}
+	return strings.Contains(string(out), "github.com")
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -104,5 +105,43 @@ func TestTimeoutFromConfig(t *testing.T) {
 	r.Problems(context.Background(), Task{Dir: t.TempDir()})
 	if got != 3*time.Second {
 		t.Errorf("deadline %v", got)
+	}
+}
+
+// A local repository (no remote) or one on another host has nothing to ask GitHub; one with a GitHub remote does,
+// an SSH host alias included. Found by the clean Linux account (test/linux-clean): its local task's tester waited on
+// "GitHub not reachable".
+func TestOnGitHub(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := func(remote string) string {
+		d := t.TempDir()
+		for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", remote}} {
+			if remote == "" && args[0] == "remote" {
+				continue
+			}
+			if out, err := exec.Command("git", append([]string{"-C", d}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v %s", args, err, out)
+			}
+		}
+		return d
+	}
+	ctx := context.Background()
+	for remote, want := range map[string]bool{
+		"":                                  false,
+		"https://gitlab.com/me/x.git":       false,
+		"https://github.com/me/x.git":       true,
+		"git@github.com-work:company/x.git": true,
+	} {
+		if got := OnGitHub(ctx, repo(remote)); got != want {
+			t.Errorf("remote %q: %v, want %v", remote, got, want)
+		}
+	}
+	if !OnGitHub(ctx, t.TempDir()) { // not a repository: git cannot tell, the check runs
+		t.Error("not a repository: want the check to run")
+	}
+	if err := GH(ctx, "/nonexistent/gh", false, repo("")); err != nil { // never asks gh
+		t.Errorf("a local repository asked GitHub: %v", err)
 	}
 }
