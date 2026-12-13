@@ -651,9 +651,10 @@ func (s *Service) Autopark(ctx context.Context, e Epic, dry bool) ([]string, int
 	return lines, n
 }
 
-// ClosePlaces closes the places; the one holding the self pane goes last (closing it ends this process).
+// ClosePlaces closes the places but the one holding the self pane, which it returns (nil when none): closing it would
+// end this process mid-call, so the caller closes it from a detached one (ClosePlace).
 // Ported from close_places (dotfiles bin/task).
-func (s *Service) ClosePlaces(ctx context.Context, ps []Place, self string) {
+func (s *Service) ClosePlaces(ctx context.Context, ps []Place, self string) *Place {
 	var meWS, meTab string
 	if self != "" {
 		if p, err := s.Mux.Pane(ctx, self); err == nil {
@@ -668,10 +669,11 @@ func (s *Service) ClosePlaces(ctx context.Context, ps []Place, self string) {
 		}
 		_ = s.closePlace(ctx, p)
 	}
-	if own != nil {
-		_ = s.closePlace(ctx, *own)
-	}
+	return own
 }
+
+// ClosePlace closes one workspace or tab.
+func (s *Service) ClosePlace(ctx context.Context, p Place) error { return s.closePlace(ctx, p) }
 
 // Bg is the root pane of the task's bg tab ("bg" in its own workspace, "<label> · bg" in the epic's), made when
 // missing; ErrNotOpen when the task is not on screen. Ported from task_bg (dotfiles task/layout.sh).

@@ -77,7 +77,25 @@ func TestOpenParkOnScreen(t *testing.T) {
 	if !m.Has("report-group ENV wip=1/3 -wip_over") {
 		t.Errorf("wip: %q", m.Calls)
 	}
-	e.closeOnScreen(e.placesOnScreen(r), "")
+	// close from the task's own workspace: that workspace is left to a detached __close-place, which closes it
+	// after closeDelay, so the command is not killed mid-call (review f8)
+	ps := e.placesOnScreen(r)
+	var me string
+	for _, p := range m.PaneList {
+		if p.WorkspaceID == ps[0].ID {
+			me = p.ID
+		}
+	}
+	var spawned []string
+	sl, sd := life, closeDelay
+	t.Cleanup(func() { life, closeDelay = sl, sd })
+	life.Spawn = func(_ string, args ...string) error { spawned = append(spawned, strings.Join(args, " ")); return nil }
+	closeDelay = 0
+	e.closeOnScreen(ps, me)
+	if want := "__close-place workspace " + ps[0].ID; len(spawned) != 1 || spawned[0] != want || len(e.placesOnScreen(r)) != 1 {
+		t.Fatalf("own workspace: spawned %q, want %q; %q", spawned, want, m.Calls)
+	}
+	ok(run(strings.Fields(spawned[0])...))
 	if len(e.placesOnScreen(r)) != 0 {
 		t.Errorf("closed: %q", m.Calls)
 	}

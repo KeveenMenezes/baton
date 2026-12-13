@@ -286,11 +286,7 @@ func (e *env) trackerStartBg(r store.Ref, ticket, space string) {
 	if !e.Life.Tracking || !tracked {
 		return
 	}
-	state := host.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		state = filepath.Join(e.Tracker.Home, ".local", "state")
-	}
-	if err := life.Spawn(filepath.Join(state, "task", "tracker.log"), "tracker", "start", r.ID); err != nil {
+	if err := life.Spawn(filepath.Join(stateHome(e), "task", "tracker.log"), "tracker", "start", r.ID); err != nil {
 		e.warn("tracker: " + err.Error())
 	}
 }
@@ -564,4 +560,12 @@ func (e *env) wizard(ctx context.Context, o newOpts) error {
 	o.Ticket, o.Slug, o.Title, o.Space = ticket, title, title, e.space(i)
 	_, err := e.newTask(ctx, o)
 	return err
+}
+
+// stateHome is $XDG_STATE_HOME, else ~/.local/state: the detached commands' logs go under its task/.
+func stateHome(e *env) string {
+	if s := host.Getenv("XDG_STATE_HOME"); s != "" {
+		return s
+	}
+	return filepath.Join(e.Tracker.Home, ".local", "state")
 }

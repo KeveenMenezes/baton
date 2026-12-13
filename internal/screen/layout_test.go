@@ -318,9 +318,13 @@ func TestBgRunTabClosePlaces(t *testing.T) {
 		t.Errorf("RunTab tabs = %q %q", ws, l)
 	}
 	ps, _ := s.Places(ctx, task(n))
-	s.ClosePlaces(ctx, ps, "w1:p1")
-	if !reflect.DeepEqual(m.Calls, []string{"close-tab w1:t2", "close-tab w1:t1"}) {
-		t.Errorf("close order %q", m.Calls)
+	// the place holding the self pane is returned, not closed: closing it would kill this process (review f8)
+	own := s.ClosePlaces(ctx, ps, "w1:p1")
+	if !reflect.DeepEqual(m.Calls, []string{"close-tab w1:t2"}) || own == nil || *own != (Place{"tab", "w1:t1"}) {
+		t.Errorf("close: %q, own %v", m.Calls, own)
+	}
+	if own := s.ClosePlaces(ctx, []Place{{"tab", "w1:t1"}}, ""); own != nil || !m.Has("close-tab w1:t1") {
+		t.Errorf("no self pane: own %v, %q", own, m.Calls)
 	}
 }
 

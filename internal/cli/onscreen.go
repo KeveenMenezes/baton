@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"strings"
 	"time"
@@ -119,13 +120,39 @@ func (e *env) placesOnScreen(r store.Ref) []place {
 	return ps
 }
 
-// closeOnScreen closes places; the one holding the self pane goes last (closing it ends this one).
-// Ported from close_places (dotfiles bin/task).
+// closeOnScreen closes places; the one holding the self pane is closed last, from a detached process after
+// closeDelay (closing it inline would end this command mid-call; the pane's SIGHUP does not reach a process in its
+// own session). Ported from close_places (dotfiles bin/task).
 func (e *env) closeOnScreen(ps []place, self string) {
 	if len(ps) == 0 {
 		return
 	}
-	e.screenOf().ClosePlaces(context.Background(), ps, self)
+	s := e.screenOf()
+	own := s.ClosePlaces(context.Background(), ps, self)
+	if own == nil {
+		return
+	}
+	if err := life.Spawn(filepath.Join(stateHome(e), "task", "close.log"), "__close-place", own.Kind, own.ID); err != nil {
+		e.warn("close " + own.Kind + " " + own.ID + ": " + err.Error())
+		_ = s.ClosePlace(context.Background(), *own)
+	}
+}
+
+// closeDelay is how long __close-place waits before closing: the command that spawned it ends first.
+var closeDelay = 500 * time.Millisecond
+
+func init() {
+	register(Command{Name: "__close-place", Usage: "__close-place workspace|tab <id>", Run: func(args []string, out, errw io.Writer) error {
+		e, err := newEnv(out, errw)
+		if err != nil {
+			return err
+		}
+		if len(args) != 2 || args[0] != "workspace" && args[0] != "tab" {
+			return e.usage("__close-place workspace|tab <id>")
+		}
+		time.Sleep(closeDelay)
+		return e.screenOf().ClosePlace(context.Background(), place{Kind: args[0], ID: args[1]})
+	}})
 }
 
 // wipOnScreen refreshes the epic's WIP token on screen (visual_wip, dotfiles task/visual.sh).
