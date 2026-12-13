@@ -44,11 +44,6 @@ func (e *env) openEpicOnScreen(epic string, agent, focus, board bool) error {
 	return nil
 }
 
-// relayoutOnScreen moves the epic's tasks on screen to the current layout. Ported from epic_relayout.
-func (e *env) relayoutOnScreen(epic string) error {
-	return e.relayout(e.out, epic, true)
-}
-
 // epicOnScreen says whether the epic has its workspace on screen ("" when not) and its agents' status there.
 // Ported from the workspace part of epic_list (dotfiles task/epic.sh).
 func (e *env) epicOnScreen(epic string) (workspace, agents string) {

@@ -50,18 +50,14 @@ func runEpic(args []string, out, errw io.Writer) error {
 		return e.epicSyncCmd(ctx, rest)
 	case "new":
 		return e.epicNew(ctx, rest)
-	case "relayout":
-		if len(rest) != 1 {
-			return e.usage("epic relayout <epic>")
+	case "relayout": // doctor relayout: a dry run unless --apply
+		switch {
+		case len(rest) == 1:
+			return e.relayout(e.out, rest[0], false)
+		case len(rest) == 2 && rest[1] == "--apply":
+			return e.relayout(e.out, rest[0], true)
 		}
-		_, id, ok := e.st.Epic(rest[0])
-		if !ok {
-			return fmt.Errorf("epic not found: %s", rest[0])
-		}
-		if err := e.relayoutOnScreen(id); err != nil {
-			return fmt.Errorf("relayout %s: %w", id, err)
-		}
-		return nil
+		return e.usage("epic relayout <epic> [--apply]")
 	case "close":
 		return e.epicClose(ctx, rest)
 	case "__dir", "__note":
