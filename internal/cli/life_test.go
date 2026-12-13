@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/KeveenMenezes/baton/internal/agentstate"
+	"github.com/KeveenMenezes/baton/internal/board"
 	"github.com/KeveenMenezes/baton/internal/memory"
+	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tracker"
 	tfake "github.com/KeveenMenezes/baton/internal/tracker/fake"
@@ -502,7 +504,8 @@ func TestNewEpicOfTheSpaceAsked(t *testing.T) {
 		return get(k)
 	}
 	ok := must(t)
-	block := "# 0-loose\n\n## Tasks\n" + memory.TasksStart + "\n" + memory.TasksEnd + "\n"
+	block := "---\nshort: Loose\ntitle: Tasks without an epic\n---\n# 0-loose\n\n## Tasks\n" + memory.TasksStart + "\n" +
+		memory.TasksEnd + "\n"
 	for _, r := range []string{w.root, root2} {
 		if err := os.MkdirAll(filepath.Join(r, "_epics", "0-loose"), 0o755); err != nil {
 			t.Fatal(err)
@@ -539,6 +542,26 @@ func TestNewEpicOfTheSpaceAsked(t *testing.T) {
 	}
 	if n := len(e.allEpics()); n != 2 {
 		t.Errorf("every epic of every space: %d, want both 0-loose", n)
+	}
+	// the two 0-loose are made alike: on screen (found by its names) the later space's has its own
+	if ep.Short != "Loose (personal)" || ep.Label != "Loose (personal) · Tasks without an epic" {
+		t.Errorf("personal 0-loose on screen = %q / %q", ep.Short, ep.Label)
+	}
+	work := e.epicIn(0, "0-loose")
+	if work.Short != "Loose" || work.Label != "Loose · Tasks without an epic" {
+		t.Errorf("work 0-loose on screen = %q / %q", work.Short, work.Label)
+	}
+	snap := mux.Snapshot{Workspaces: []mux.Workspace{{ID: "w1", Label: "controller", Group: "Loose"}}}
+	if _, ok := board.EpicWorkspace(snap, ep.Label, ep.Short); ok {
+		t.Error("the personal 0-loose found the work one's workspace")
+	}
+	if _, ok := board.EpicWorkspace(snap, work.Label, work.Short); !ok {
+		t.Error("the work 0-loose lost its workspace")
+	}
+	for _, h := range e.hubEpics(snap) {
+		if h.ID == "0-loose" && h.Workspace != (h.Label == work.Label) {
+			t.Errorf("hub: %s workspace=%v", h.Label, h.Workspace)
+		}
 	}
 	// with no space asked, the folder's space (the fixture's cwd is in the work root)
 	ok(w.run("new", "-", "here", "--repo", "api", "--epic", "0-loose", "--no-open"))

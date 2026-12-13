@@ -12,7 +12,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tracker/prcache"
@@ -43,11 +42,7 @@ func (e *env) hubEpics(snap mux.Snapshot) []hub.Epic {
 	var out []hub.Epic
 	for _, n := range e.st.Epics() {
 		text, _ := store.ReadNote(n)
-		label := memory.FrontMatter(text, "short") + " · " + memory.FrontMatter(text, "title")
-		short := memory.FrontMatter(text, "short")
-		if short == "" {
-			short = label
-		}
+		label, short := e.epicNames(e.st.RootOf(n), filepath.Base(filepath.Dir(n)), text) // the screen's names
 		ws := false
 		for _, w := range snap.Workspaces {
 			ws = ws || w.Label == label || (w.Label == "controller" && (w.Group == short || w.Group == label))

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -114,12 +115,27 @@ func (e *env) epicRoot(ep screen.Epic) int {
 // Ported from epic_label / epic_short / epic_dir (dotfiles task/epic.sh).
 func (e *env) screenEpic(i int, id string) screen.Epic {
 	text, _ := store.ReadNote(e.st.EpicNoteIn(i, id))
+	label, short := e.epicNames(i, id, text)
+	return screen.Epic{ID: id, Dir: filepath.Join(e.st.Roots[i], "_epics", id), Label: label, Short: short}
+}
+
+// epicNames are the label ("short · title") and the short name (the group) of epic id of root i on screen, from
+// its note's text. Two spaces may share an epic's id (each has its 0-loose, made alike): the workspace is found by
+// these names, so the epic of a later space gets its space's name after the short one ("Loose (personal)"), or
+// the two would be one workspace and one WIP token.
+func (e *env) epicNames(i int, id, text string) (label, short string) {
 	short, title := memory.FrontMatter(text, "short"), memory.FrontMatter(text, "title")
-	ep := screen.Epic{ID: id, Dir: filepath.Join(e.st.Roots[i], "_epics", id), Label: short + " · " + title, Short: short}
-	if ep.Short == "" {
-		ep.Short = ep.Label
+	for j := 0; j < i; j++ {
+		if e.st.EpicNoteIn(j, id) != "" {
+			short = or(short, title) + " (" + or(e.space(i), strconv.Itoa(i+1)) + ")"
+			break
+		}
 	}
-	return ep
+	label = short + " · " + title
+	if short == "" {
+		short = label
+	}
+	return label, short
 }
 
 // selfPane is the pane this command runs in: never counted busy, closed last.

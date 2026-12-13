@@ -78,7 +78,9 @@ from one to the other (`store.PlanAll`, `PlanEach`, `Migrate`; each space planne
 share, like their 0-loose epics, moves to each one's vault). An id found by name (a task, an epic) is looked
 for in the space of the folder the command runs in first (`Store.Prefer`, set by the cli), then in the others; a
 task's epic is looked for in the task's own space first (`Store.EpicIn`, `EpicNoteIn`), whatever the folder, so the
-screen, the WIP count and the epic's Tasks block of a personal task are the personal 0-loose's even from a work folder. A `store.Ref` carries `Dir` (the code folder),
+screen, the WIP count and the epic's Tasks block of a personal task are the personal 0-loose's even from a work folder. On
+screen an epic's workspace is found by its names, so the epic of a later space whose id an earlier space has too
+gets its space's name after the short one (`Loose (personal)`, `env.epicNames`; the hub uses the same names). A `store.Ref` carries `Dir` (the code folder),
 `NoteDir` (where `.task/`, `analises/` and the log are) and `Note` (the note file). An agent of a vault task starts
 with `--add-dir <NoteDir>` (`agent.Spec.Dirs`), and its CLAUDE.md names the note instead of importing it. The
 cycle files' and notes' locks re-resolve the task by its id when the folder moved (`lockCycle`, `lockNote`), so a
