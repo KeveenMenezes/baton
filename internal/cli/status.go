@@ -43,7 +43,9 @@ func (e *env) muxOf(w io.Writer) mux.Mux {
 		m.Forget = func(session string) { _ = reg.Forget(session) }
 		return m
 	}
-	return herdr.New(e.Herdr)
+	m := herdr.New(e.Herdr)
+	m.Grouped = e.HerdrGroups
+	return m
 }
 
 func (e *env) registry() agentstate.Registry {

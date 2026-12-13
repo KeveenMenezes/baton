@@ -173,9 +173,17 @@ func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role,
 	if t.NoteDir != "" && t.NoteDir != t.Dir { // the note is in the vault
 		dirs = []string{t.NoteDir}
 	}
+	resume := t.Notes.SessionExists(uuid)
+	if s.Info != nil {
+		if resume {
+			s.Info(name + ": resuming session " + uuid)
+		} else {
+			s.Info(name + ": new session " + uuid)
+		}
+	}
 	args := s.Runtime.Args(agent.Spec{
 		Role: r, Label: board.Label(t.ID), RolesDir: s.Env.RolesDir, Session: uuid,
-		Resume: t.Notes.SessionExists(uuid), Model: s.Env.Model[string(r)], Effort: effort,
+		Resume: resume, Model: s.Env.Model[string(r)], Effort: effort,
 		Window1M: s.Env.Window1M[string(r)], Dirs: dirs,
 	})
 	if focus && !p.headless {

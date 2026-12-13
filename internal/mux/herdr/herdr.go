@@ -18,6 +18,8 @@ import (
 // Mux runs Bin (the bash TASK_HERDR: $HERDR_BIN_PATH, else herdr).
 type Mux struct {
 	Bin string
+	// Grouped answers Groups without asking herdr: "1" yes, "0" no, "" ask (HERDR_GROUPS, as the bash).
+	Grouped string
 	// run runs one herdr command: its stdout, and its stderr only when it fails (tests swap it).
 	run func(ctx context.Context, args []string) (out, errOut []byte, err error)
 }
@@ -315,6 +317,9 @@ func (m Mux) RenameAgent(ctx context.Context, pane, name string) error {
 // Groups implements mux.Mux: the running herdr has workspace groups when `workspace create` takes --group.
 // Ported from herdr_groups (dotfiles task/layout.sh).
 func (m Mux) Groups(ctx context.Context) bool {
+	if m.Grouped != "" {
+		return m.Grouped == "1"
+	}
 	out, errOut, _ := m.do(ctx, []string{"workspace", "create", "--help"})
 	return bytes.Contains(out, []byte("--group")) || bytes.Contains(errOut, []byte("--group"))
 }

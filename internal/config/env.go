@@ -24,17 +24,18 @@ type Env struct {
 	CycleOff bool   // TASK_CYCLE_ROLES=0: no role effects (tests)
 	// Spaces names the roots, in their order: BATON_SPACES (colon-separated); else the config's spaces, or with
 	// BATON_ROOTS "work" and "personal" (the order the bash task passes them), then the root's folder name.
-	Spaces     []string
-	ClaudeDirs []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), claude_dirs, default ~/.claude and $CLAUDE_CONFIG_DIR
-	Herdr      string   // the herdr binary: HERDR_BIN_PATH, default herdr
-	Mux        string   // BATON_MUX, mux: herdr (default while the bash task calls) | tmux | none
-	TmuxSocket string   // BATON_TMUX_SOCKET, tmux_socket: the tmux server's socket name (tmux -L); "" the default
-	Preflight  Preflight
-	Tracker    Tracker
-	Screen     Screen
-	Watch      Watch
-	Life       Life // the life-cycle commands' settings per space (lifecycle.go)
-	UI         UI
+	Spaces      []string
+	ClaudeDirs  []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), claude_dirs, default ~/.claude and $CLAUDE_CONFIG_DIR
+	Herdr       string   // the herdr binary: HERDR_BIN_PATH, default herdr
+	HerdrGroups string   // HERDR_GROUPS: 1 or 0 says whether herdr has workspace groups without asking it
+	Mux         string   // BATON_MUX, mux: herdr (default while the bash task calls) | tmux | none
+	TmuxSocket  string   // BATON_TMUX_SOCKET, tmux_socket: the tmux server's socket name (tmux -L); "" the default
+	Preflight   Preflight
+	Tracker     Tracker
+	Screen      Screen
+	Watch       Watch
+	Life        Life // the life-cycle commands' settings per space (lifecycle.go)
+	UI          UI
 	// File is the config file read ("" without one); Sources says where each setting the file can hold came from
 	// (`baton config show`): "env <NAME>", "file" or "default".
 	File    string
@@ -255,6 +256,7 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	}
 	e.ClaudeDirs = strings.Fields(s.str("claude_dirs", []string{"TASK_CLAUDE_DIRS"}, strings.Join(c.ClaudeDirs, " "), strings.Join(defDirs, " ")))
 	e.Herdr = first(getenv("HERDR_BIN_PATH"), "herdr")
+	e.HerdrGroups = getenv("HERDR_GROUPS")
 	e.Mux = s.str("mux", []string{"BATON_MUX"}, c.Mux, "herdr")
 	e.TmuxSocket = s.str("tmux_socket", []string{"BATON_TMUX_SOCKET"}, c.TmuxSocket, "")
 	e.Preflight = Preflight{Checks: c.Preflight, Off: getenv("TASK_PREFLIGHT") == "off", Fail: getenv("TASK_PREFLIGHT_FAIL")}
