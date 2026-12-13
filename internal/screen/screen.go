@@ -32,9 +32,10 @@ type Notes interface {
 
 // Task is the task the effects are for.
 type Task struct {
-	ID    string
-	Dir   string
-	Notes Notes
+	ID      string
+	Dir     string // the code folder: the agents' working folder
+	NoteDir string // the note's folder: Dir in the old layout, the vault's otherwise (ADR 0007)
+	Notes   Notes
 }
 
 // Service runs effects. Warn prints a warning the bash way; NewID makes a session id; Sleep waits between the

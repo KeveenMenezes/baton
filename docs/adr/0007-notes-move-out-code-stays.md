@@ -28,12 +28,14 @@ cheaper half of the same split.
   `|label`), so the two forms read the same.
 - **The note reaches the agent through the SessionStart hook**, on every start (startup, resume, clear, compact),
   not through `@import`: Claude asks to approve an import from outside the folder, once per folder, which would stop
-  every reviewer and tester. The code folder's `.claude/settings.json` lists the note's folder in
-  `permissions.additionalDirectories`, so the agent reads and edits the note without a prompt; the hooks find the
-  note from there with no config.
+  every reviewer and tester. The agent is started with `--add-dir <the note's folder>`, so it reads and edits the
+  note without a prompt. Not `permissions.additionalDirectories` in the code folder's `.claude/settings.json`: a
+  folder whose project settings add directories makes Claude ask the trust question again, in every new task folder,
+  even under a trusted parent (seen in the end-to-end test). The hooks find the note with no config from the line
+  in CLAUDE.md that names it.
 - **`baton doctor migrate [<id>…|--all] [--apply]`** (`task doctor migrate`): a dry run unless `--apply`; under the
   task's lock it moves the note, its log, `.task/` and `analises/` (a rename; copy and remove across disks),
-  converts `epic:`, rewrites CLAUDE.md and settings.json, and logs it. Idempotent: a migrated task is skipped and a
+  converts `epic:`, rewrites CLAUDE.md to name the note, and logs it. Idempotent: a migrated task is skipped and a
   migration cut short finishes on the next run. It refuses, changing nothing, while one of the task's agents is
   working or waiting on the user (the multiplexer's snapshot; an unreadable multiplexer refuses too). Anything else
   in the folder (qa/, inputs, credential files) stays with the code: nothing sensitive goes to the vault.

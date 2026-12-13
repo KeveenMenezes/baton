@@ -60,7 +60,7 @@ func TestMigrateTask(t *testing.T) {
 	for _, mv := range m.Moves {
 		whats = append(whats, mv.What)
 	}
-	if strings.Join(whats, " ") != "log state analises note claude settings" {
+	if strings.Join(whats, " ") != "log state analises note claude" {
 		t.Errorf("steps: %v", whats)
 	}
 	if !exists(filepath.Join(dir, "TASK.md")) || exists(filepath.Join(vault, "tasks")) {
@@ -93,9 +93,8 @@ func TestMigrateTask(t *testing.T) {
 	if strings.Contains(c, "@TASK.md") || !strings.Contains(c, filepath.Join(nd, "t1.md")) {
 		t.Errorf("CLAUDE.md:\n%s", c)
 	}
-	j, _ := ReadNote(filepath.Join(dir, ".claude", "settings.json"))
-	if !strings.Contains(j, `"additionalDirectories": ["`+nd+`"]`) {
-		t.Errorf("settings:\n%s", j)
+	if j, _ := ReadNote(filepath.Join(dir, ".claude", "settings.json")); j != settings {
+		t.Errorf("settings changed:\n%s", j)
 	}
 	r, err := s.Task(".", filepath.Join(dir, "repo"))
 	if err != nil || r.NoteDir != nd || !HasState(r.NoteDir) {
@@ -158,16 +157,5 @@ func TestNoteForVault(t *testing.T) {
 		if got := NoteForVault(in, "/v/tasks/t/t.md"); got != want {
 			t.Errorf("%q → %q", in, got)
 		}
-	}
-}
-
-func TestSettingsForVaultJSON(t *testing.T) {
-	out, err := settingsForVault([]byte(`{"hooks":{"x":1}}`), "/v/tasks/t")
-	if err != nil || !strings.Contains(string(out), `"additionalDirectories": [`) || !strings.Contains(string(out), `"x": 1`) {
-		t.Errorf("%s %v", out, err)
-	}
-	again, _ := settingsForVault(out, "/v/tasks/t")
-	if string(again) != string(out) {
-		t.Error("idempotent")
 	}
 }

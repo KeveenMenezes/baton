@@ -71,5 +71,5 @@ func (e *env) runEffects(r store.Ref, effs []cycle.Effect) []cycle.Effect {
 		Mux: e.muxOf(), Runtime: claude.Runtime{}, Env: e.Screen, Roles: !e.CycleOff,
 		Warn: e.warn, NewID: newSession,
 	}
-	return s.Run(context.Background(), screen.Task{ID: r.ID, Dir: r.Dir, Notes: taskNotes{e, r}}, effs)
+	return s.Run(context.Background(), screen.Task{ID: r.ID, Dir: r.Dir, NoteDir: r.NoteDir, Notes: taskNotes{e, r}}, effs)
 }

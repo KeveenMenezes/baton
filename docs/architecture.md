@@ -61,7 +61,8 @@ The old layout, for a space without a vault and for the notes not migrated yet, 
 `<root>/<id>/TASK.md`, `LOG.md`, `.task/`, `analises/` beside the worktrees, `<root>/_epics/<id>/EPIC.md`. `store`
 resolves the vault first, then the old layout, so both work at once; `baton doctor migrate` moves a task or an epic
 from one to the other (`store.PlanTask`, `PlanEpic`, `Migrate`). A `store.Ref` carries `Dir` (the code folder),
-`NoteDir` (where `.task/`, `analises/` and the log are) and `Note` (the note file).
+`NoteDir` (where `.task/`, `analises/` and the log are) and `Note` (the note file). An agent of a vault task starts
+with `--add-dir <NoteDir>` (`agent.Spec.Dirs`), and its CLAUDE.md names the note instead of importing it.
 
 A task is named by its id, `.` (the current folder: the code folder or anything under it, or the note's folder) or a
 folder. While the bash still writes these files the store takes the bash's locks and formats and keeps unknown keys

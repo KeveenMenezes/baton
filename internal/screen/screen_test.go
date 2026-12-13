@@ -243,6 +243,23 @@ func TestReviewerEffortHigh(t *testing.T) {
 	}
 }
 
+func TestVaultNoteFolderAdded(t *testing.T) { // ADR 0007: the note's folder on the command line, not in settings.json
+	for _, c := range []struct {
+		name, noteDir string
+		want          bool
+	}{{"old layout", "/t", false}, {"no note folder", "", false}, {"vault", "/v/tasks/x", true}} {
+		m, warns := open(), []string{}
+		s := service(m, &warns)
+		n := newNotes(model.State{})
+		task := Task{ID: id, Dir: "/t", NoteDir: c.noteDir, Notes: n}
+		p, _ := s.place(context.Background(), task)
+		_, _ = s.roleUp(context.Background(), task, p, model.RoleImplementer, false)
+		if got := strings.Contains(m.Calls[len(m.Calls)-1], "--add-dir /v/tasks/x"); got != c.want {
+			t.Errorf("%s: %s", c.name, m.Calls[len(m.Calls)-1])
+		}
+	}
+}
+
 // Ported cases from cycle_roles / cycle_fresh_reviewer (dotfiles task/cycle.sh).
 func TestRolesFreshReviewer(t *testing.T) {
 	ctx := context.Background()

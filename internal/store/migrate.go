@@ -1,7 +1,6 @@
 package store
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,13 +14,14 @@ import (
 )
 
 // Migration moves a task's or an epic's note out of its code folder into the vault (ADR 0007): the note, its log
-// file, .task/ and analises/ move; the repositories, CLAUDE.md and .claude/ stay, CLAUDE.md and settings.json
-// rewritten to point at the note. Every step is idempotent: a step whose source is gone and whose target is there is
+// file, .task/ and analises/ move; the repositories, CLAUDE.md and .claude/ stay, CLAUDE.md rewritten to name
+// the note (.claude/settings.json is left as it is: permissions.additionalDirectories there would bring back Claude's
+// trust prompt in every task folder; the agent gets the note's folder with --add-dir instead). Every step is idempotent: a step whose source is gone and whose target is there is
 // done, so a migration cut short finishes on the next run.
 
 // Move is one step of a migration: a file or folder that moves (To != "") or a file rewritten in place (To == "").
 type Move struct {
-	What     string // note, log, state, analises, claude, settings
+	What     string // note, log, state, analises, claude
 	From, To string
 }
 
@@ -117,19 +117,12 @@ func plan(kind, id, dir, nd, noteName string, state bool) Migration {
 			m.Moves = append(m.Moves, Move{What: "claude", From: c})
 		}
 	}
-	if c := filepath.Join(dir, ".claude", "settings.json"); isFile(c) {
-		if b, err := os.ReadFile(c); err == nil {
-			if out, err := settingsForVault(b, nd); err == nil && string(out) != string(b) {
-				m.Moves = append(m.Moves, Move{What: "settings", From: c})
-			}
-		}
-	}
 	m.Done = len(m.Moves) == 0
 	return m
 }
 
 // Migrate runs a migration under the note's lock (and the state's, for a task): the moves in order, the note
-// rewritten on its way (epic as a wikilink, the Log pointer to the new log file), then CLAUDE.md and settings.json.
+// rewritten on its way (epic as a wikilink, the Log pointer to the new log file), then CLAUDE.md.
 func (s *Store) Migrate(m Migration) error {
 	if m.Conflict != "" {
 		return fmt.Errorf("%s %s: %s", m.Kind, m.ID, m.Conflict)
@@ -162,8 +155,6 @@ func (s *Store) Migrate(m Migration) error {
 			err = moveNote(mv.From, mv.To)
 		case "claude":
 			err = rewrite(mv.From, func(b []byte) ([]byte, error) { return []byte(claudeForVault(string(b), m.Kind, note)), nil })
-		case "settings":
-			err = rewrite(mv.From, func(b []byte) ([]byte, error) { return settingsForVault(b, m.NoteDir) })
 		default:
 			err = move(mv.From, mv.To)
 		}
@@ -220,37 +211,6 @@ func claudeForVault(text, kind, note string) string {
 func VaultPointer(note string) string {
 	return "The note is `" + note + "` (in the notes vault, outside this folder): the SessionStart hook brings it in at\n" +
 		"every start; read and edit it there."
-}
-
-// settingsForVault adds the note's folder to permissions.additionalDirectories, so the agent edits it without a
-// prompt. The rendered file's deny line gets it appended in place (as the bash template renders it); any other file
-// is rewritten as JSON.
-func settingsForVault(b []byte, noteDir string) ([]byte, error) {
-	var v map[string]any
-	if err := json.Unmarshal(b, &v); err != nil {
-		return nil, err
-	}
-	perms, _ := v["permissions"].(map[string]any)
-	if dirs, _ := perms["additionalDirectories"].([]any); len(dirs) > 0 {
-		for _, d := range dirs {
-			if d == noteDir {
-				return b, nil
-			}
-		}
-	}
-	q, _ := json.Marshal(noteDir)
-	const deny = `"deny": ["Bash(task close:*)"]`
-	if _, has := perms["additionalDirectories"]; !has && strings.Count(string(b), deny) == 1 {
-		return []byte(strings.Replace(string(b), deny, deny+",\n    \"additionalDirectories\": ["+string(q)+"]", 1)), nil
-	}
-	if perms == nil {
-		perms = map[string]any{}
-		v["permissions"] = perms
-	}
-	dirs, _ := perms["additionalDirectories"].([]any)
-	perms["additionalDirectories"] = append(dirs, noteDir)
-	out, err := json.MarshalIndent(v, "", "  ")
-	return append(out, '\n'), err
 }
 
 func rewrite(path string, fn func([]byte) ([]byte, error)) error {

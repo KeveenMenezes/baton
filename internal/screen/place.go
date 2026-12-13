@@ -159,10 +159,14 @@ func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role,
 	if effort == "" && r == model.RoleReviewer {
 		effort = "high" // cycle_brief_role: the reviewer runs with effort high
 	}
+	var dirs []string
+	if t.NoteDir != "" && t.NoteDir != t.Dir { // the note is in the vault
+		dirs = []string{t.NoteDir}
+	}
 	args := s.Runtime.Args(agent.Spec{
 		Role: r, Label: board.Label(t.ID), RolesDir: s.Env.RolesDir, Session: uuid,
 		Resume: t.Notes.SessionExists(uuid), Model: s.Env.Model[string(r)], Effort: effort,
-		Window1M: s.Env.Window1M[string(r)],
+		Window1M: s.Env.Window1M[string(r)], Dirs: dirs,
 	})
 	if focus {
 		_ = s.Mux.Focus(ctx, mux.Focus{Workspace: p.ws, Tab: tab})
