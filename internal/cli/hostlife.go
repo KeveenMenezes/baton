@@ -21,9 +21,34 @@ type Life struct {
 	Line func(question string, errw io.Writer) (string, bool)
 	// Spawn runs this binary with args in its own session, stdin from /dev/null, its output appended to log.
 	Spawn func(log string, args ...string) error
+	// Clip copies text to the clipboard (the PR nudge, which the user sends).
+	Clip func(text string) error
 }
 
-var life = Life{TTY: func() bool { return isTerminal(os.Stdin) }, Line: ttyLine, Spawn: spawnSelf}
+var life = Life{TTY: func() bool { return isTerminal(os.Stdin) }, Line: ttyLine, Spawn: spawnSelf, Clip: clip}
+
+// clip pipes text to TASK_CLIP (a command line), else to the system's clipboard tool: pbcopy (macOS), wl-copy
+// (Wayland) or xclip. Ported from pr_drafts' ${TASK_CLIP:-pbcopy} (dotfiles task/cycle.sh).
+func clip(text string) error {
+	argv := strings.Fields(os.Getenv("TASK_CLIP"))
+	if len(argv) == 0 {
+		for _, c := range [][]string{{"pbcopy"}, {"wl-copy"}, {"xclip", "-selection", "clipboard"}} {
+			if _, err := exec.LookPath(c[0]); err == nil && (c[0] != "wl-copy" || os.Getenv("WAYLAND_DISPLAY") != "") {
+				argv = c
+				break
+			}
+		}
+	}
+	if len(argv) == 0 {
+		return fmt.Errorf("no clipboard tool (set TASK_CLIP)")
+	}
+	c := exec.Command(argv[0], argv[1:]...)
+	c.Stdin = strings.NewReader(text)
+	if out, err := c.CombinedOutput(); err != nil {
+		return fmt.Errorf("%s: %w %s", argv[0], err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
 
 func ttyLine(q string, errw io.Writer) (string, bool) {
 	tty, err := os.Open("/dev/tty")
