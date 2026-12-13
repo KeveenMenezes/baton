@@ -92,11 +92,15 @@ const (
 
 // paneFormat is one line per pane, tab-separated. #{@baton_label} in a pane's line is its session's (tmux looks an
 // option up in the pane, then the window, then the session); only sessions set it.
+// sep parts the fields of a -F format: printable ASCII, since tmux before 3.4 prints a tab (any control character)
+// as "_".
+const sep = "|~|"
+
 var paneFormat = strings.Join([]string{
 	"#{session_id}", "#{session_name}", "#{@baton_label}", "#{@baton_group}", "#{window_id}", "#{window_name}",
 	"#{pane_id}", "#{@baton_pane}", "#{@baton_agent}", "#{pane_current_command}", "#{pane_current_path}",
 	"#{socket_path},#{pid}",
-}, "\t")
+}, sep)
 
 type row [nFields]string
 
@@ -108,7 +112,7 @@ func (m Mux) rows(ctx context.Context) ([]row, error) {
 	}
 	var rs []row
 	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
-		f := strings.Split(line, "\t")
+		f := strings.Split(line, sep)
 		if len(f) != nFields {
 			continue
 		}
@@ -293,7 +297,7 @@ func (m Mux) Pane(ctx context.Context, id string) (mux.Pane, error) {
 }
 
 func fields(out string, n int) ([]string, error) {
-	f := strings.Split(strings.TrimSpace(out), "\t")
+	f := strings.Split(strings.TrimSpace(out), sep)
 	if len(f) != n || f[0] == "" {
 		return nil, fmt.Errorf("tmux: unexpected output %q", out)
 	}
@@ -302,7 +306,7 @@ func fields(out string, n int) ([]string, error) {
 
 // CreateTab implements mux.Mux: a new window, in the background, named label (tmux stops renaming it).
 func (m Mux) CreateTab(ctx context.Context, ws, dir, label string) (string, string, error) {
-	out, err := m.cmd(ctx, "", "new-window", "-d", "-t", ws+":", "-c", dir, "-n", label, "-P", "-F", "#{window_id}\t#{pane_id}")
+	out, err := m.cmd(ctx, "", "new-window", "-d", "-t", ws+":", "-c", dir, "-n", label, "-P", "-F", "#{window_id}"+sep+"#{pane_id}")
 	if err != nil {
 		return "", "", err
 	}

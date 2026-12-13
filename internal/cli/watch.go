@@ -16,6 +16,7 @@ import (
 	"github.com/KeveenMenezes/baton/internal/watch"
 	"github.com/KeveenMenezes/baton/internal/watch/bash"
 	"github.com/KeveenMenezes/baton/internal/watch/launchd"
+	"github.com/KeveenMenezes/baton/internal/watch/systemd"
 )
 
 func init() {
@@ -27,7 +28,7 @@ func init() {
 // watchSteps replaces the bash steps in tests (nil: the task commands).
 var watchSteps watch.Steps
 
-// launchRun replaces plutil and launchctl in tests (nil: the real ones).
+// launchRun replaces plutil, launchctl and systemctl in tests (nil: the real ones).
 var launchRun func(ctx context.Context, name string, args ...string) (string, error)
 
 // taskBin is the bash task the watch's bash steps run with, as an absolute path when it can be found.
@@ -69,6 +70,27 @@ func (e *env) agent() launchd.Agent {
 	return launchd.Agent{Label: e.Watch.Label, Dir: e.Watch.LaunchAgents, Launchctl: e.Watch.Launchctl, Run: launchRun}
 }
 
+func (e *env) unit() systemd.Agent {
+	return systemd.Agent{Name: e.Watch.Label, Dir: e.Watch.SystemdUser, Systemctl: e.Watch.Launchctl, Run: launchRun}
+}
+
+// watchService is the service watch install writes: a launchd agent (macOS) or a systemd user unit (Linux).
+type watchService interface {
+	Path() string
+	Uninstall(ctx context.Context) error
+	Status(ctx context.Context) (installed bool, lines []string, loaded bool)
+}
+
+func (e *env) service() (watchService, error) {
+	switch e.Watch.Service {
+	case "launchd":
+		return e.agent(), nil
+	case "systemd":
+		return e.unit(), nil
+	}
+	return nil, fmt.Errorf("BATON_WATCH_SERVICE=%q: launchd or systemd", e.Watch.Service)
+}
+
 func runWatch(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
@@ -80,7 +102,11 @@ func runWatch(args []string, out, errw io.Writer) error {
 		case "install":
 			return e.watchInstall(ctx)
 		case "uninstall":
-			if err := e.agent().Uninstall(ctx); err != nil {
+			svc, err := e.service()
+			if err != nil {
+				return err
+			}
+			if err := svc.Uninstall(ctx); err != nil {
 				return err
 			}
 			e.info(e.Prog + " watch: uninstalled")
@@ -127,7 +153,7 @@ func runWatch(args []string, out, errw io.Writer) error {
 	return nil
 }
 
-// watchInstall renders the launchd agent for this baton, with the roots (when the environment gave them; else the
+// watchInstall renders the service (launchd agent or systemd user unit) for this baton, with the roots (when the environment gave them; else the
 // config file's path), the task binary and the PATH of the shell that installed it. Ported from cmd_watch install (dotfiles task/watch.sh).
 func (e *env) watchInstall(ctx context.Context) error {
 	dot, home := e.checkout()
@@ -157,26 +183,40 @@ func (e *env) watchInstall(ctx context.Context) error {
 			env[k] = v
 		}
 	}
-	p := launchd.Plist{Label: e.Watch.Label, Program: realDir(self), Args: []string{"watch"}, Env: env,
-		Home: e.Watch.Home, Log: e.Watch.Log}
-	a := e.agent()
-	if err := a.Install(ctx, launchd.Render(p)); err != nil {
+	svc, err := e.service()
+	if err != nil {
 		return err
 	}
-	e.info(fmt.Sprintf("%s watch: installed (%s); log in %s", e.Prog, a.Path(), e.shown(e.Watch.Log)))
+	switch a := svc.(type) {
+	case launchd.Agent:
+		p := launchd.Plist{Label: e.Watch.Label, Program: realDir(self), Args: []string{"watch"}, Env: env,
+			Home: e.Watch.Home, Log: e.Watch.Log}
+		err = a.Install(ctx, launchd.Render(p))
+	case systemd.Agent:
+		u := systemd.Unit{Description: e.Prog + " watch (baton): the task cycle's daemon", Program: realDir(self),
+			Args: []string{"watch"}, Env: env, Home: e.Watch.Home, Log: e.Watch.Log}
+		err = a.Install(ctx, systemd.Render(u), e.Watch.Log)
+	}
+	if err != nil {
+		return err
+	}
+	e.info(fmt.Sprintf("%s watch: installed (%s); log in %s", e.Prog, svc.Path(), e.shown(e.Watch.Log)))
 	return nil
 }
 
-// watchStatus says whether the agent is installed and what launchd says of it.
+// watchStatus says whether the service is installed and what launchd or systemd says of it.
 func (e *env) watchStatus(ctx context.Context) error {
-	a := e.agent()
+	a, err := e.service()
+	if err != nil {
+		return err
+	}
 	installed, lines, loaded := a.Status(ctx)
 	if !installed {
 		e.info(fmt.Sprintf("%s watch: not installed (%s watch install)", e.Prog, e.Prog))
 		return nil
 	}
 	e.info(fmt.Sprintf("%s watch: installed (%s)", e.Prog, a.Path()))
-	if b, err := os.ReadFile(a.Path()); err == nil {
+	if b, err := os.ReadFile(a.Path()); err == nil && e.Watch.Service == "launchd" {
 		if prog := launchd.Program(string(b)); len(prog) > 0 && filepath.Base(prog[0]) != "baton" {
 			e.warn("it runs the bash task watch (" + strings.Join(prog, " ") + "); baton watch install replaces it")
 		}

@@ -23,11 +23,13 @@ internal/cycle      the build → check → ship state machine; pure (reference 
 internal/memory     Log rotation and size limits of notes; pure (text in, text out)
 internal/store      notes + state on disk, vault or old layout (port: store.Store); the only package that touches the notes
 internal/tracker    upstream work items (port + adapters github/, azure/)
-internal/mux        multiplexer (port + adapters herdr/, tmux/, none/)
+internal/mux        multiplexer (port + adapters herdr/, tmux/, none/, desktop/ notifications)
 internal/agent      agent runtime (port + adapter claude/)
 internal/screen     runs the cycle's effects on the multiplexer (cycle + mux + agent)
-internal/watch      baton watch: the daemon (adapters bash/, launchd/)
+internal/watch      baton watch: the daemon (adapters bash/, launchd/, systemd/)
 internal/config     ~/.config/baton/config.toml
+internal/agentstate the agents' registry, fed by Claude's hooks (mux tmux/none)
+internal/preflight  the [[preflight]] checks of config.toml
 ```
 Dependencies point inwards: `cli → store/tracker/mux/agent → cycle/memory → model`. A new package needs a rule in
 `internal/archtest/arch_test.go` and a line in `docs/architecture.md`, or the tests fail.
@@ -45,8 +47,8 @@ Dependencies point inwards: `cli → store/tracker/mux/agent → cycle/memory �
 - **Docs move with the code.** A behaviour change updates `docs/`; a decision that constrains future work gets an
   ADR in `docs/adr/` (next number, the template in `docs/adr/0000-template.md`).
 - **Small changes.** One concern per commit, Conventional Commits (`feat(cycle): …`).
-- **Portable.** macOS and Linux; no `date -v`, `stat -f`, hard-coded `/opt/homebrew`, or company-specific values
-  in code (those are config).
+- **Portable.** macOS and Linux; no `date -v`, `stat -f`, `scutil`, hard-coded `/opt/homebrew`, or company-specific
+  values in code (those are config); `launchctl`/`osascript` only in their adapters (`internal/archtest/portable_test.go`).
 
 ## Definition of done
 `make check` green · tests for the new behaviour · docs/ADR updated · `baton help` shows any new command.

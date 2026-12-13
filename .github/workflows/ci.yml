@@ -15,6 +15,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: tmux (the tmux adapter's integration test)
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -qq && sudo apt-get install -y -qq tmux; else brew install tmux; fi
+          tmux -V
       - run: make fmt vet test
       - if: matrix.os == 'ubuntu-latest'
         uses: golangci/golangci-lint-action@v8

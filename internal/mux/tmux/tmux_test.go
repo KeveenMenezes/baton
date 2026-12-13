@@ -41,7 +41,7 @@ const server = "/tmp/tmux-501/default,42"
 
 func line(session, label, window, wname, pane, plabel, agent, command string) string {
 	return strings.Join([]string{session, "s" + session[1:], label, "", window, wname, pane, plabel, agent, command,
-		"/t/" + pane[1:], server}, "\t")
+		"/t/" + pane[1:], server}, sep)
 }
 
 func newMux(f *fake, entries ...agentstate.Entry) (Mux, *[]string) {
@@ -111,7 +111,7 @@ func TestStartedNotHooked(t *testing.T) {
 
 func TestCommands(t *testing.T) {
 	ctx := context.Background()
-	f := &fake{out: map[string]string{"new-window": "@5\t%9\n", "split-window": "%10\n"}}
+	f := &fake{out: map[string]string{"new-window": "@5" + sep + "%9\n", "split-window": "%10\n"}}
 	m, _ := newMux(f)
 	m.Socket = "baton"
 	tab, pane, err := m.CreateTab(ctx, "$1", "/t", "build")
@@ -130,7 +130,7 @@ func TestCommands(t *testing.T) {
 	_ = m.ClosePane(ctx, "%2")
 	_ = m.RenameAgent(ctx, "%9", "t1-impl")
 	want := [][]string{
-		{"-L", "baton", "new-window", "-d", "-t", "$1:", "-c", "/t", "-n", "build", "-P", "-F", "#{window_id}\t#{pane_id}"},
+		{"-L", "baton", "new-window", "-d", "-t", "$1:", "-c", "/t", "-n", "build", "-P", "-F", "#{window_id}|~|#{pane_id}"},
 		{"-L", "baton", "split-window", "-d", "-t", "%9", "-h", "-c", "/t", "-l", "40%", "-P", "-F", "#{pane_id}"},
 		{"-S", "/run/x.sock", "split-window", "-d", "-t", "%1", "-v", "-c", "/", "-P", "-F", "#{pane_id}"},
 		{"-S", "/run/x.sock", "set-option", "-p", "-t", "%9", "@baton_pane", "implementer", ";", "select-pane", "-t", "%9", "-T", "implementer"},

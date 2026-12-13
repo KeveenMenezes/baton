@@ -190,3 +190,51 @@ func TestWatchConfigTimings(t *testing.T) {
 		}
 	}
 }
+
+// On Linux watch install writes a systemd user unit and enables it.
+func TestWatchSystemd(t *testing.T) {
+	home := t.TempDir()
+	dot := filepath.Join(home, "dotfiles")
+	_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
+	bin := filepath.Join(dot, "bin", "task")
+	_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
+	_, run := fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "BATON_WATCH_SERVICE": "systemd",
+		"PATH": "/usr/bin:/bin"})
+	var calls []string
+	launchRun = func(_ context.Context, name string, args ...string) (string, error) {
+		calls = append(calls, name+" "+strings.Join(args, " "))
+		if len(args) > 1 && args[1] == "show" {
+			return "LoadState=loaded\nActiveState=active\n", nil
+		}
+		return "", nil
+	}
+	t.Cleanup(func() { launchRun = nil })
+	ok := must(t)
+	errw := ok(run("watch", "install"))
+	unit := filepath.Join(home, ".config", "systemd", "user", "dev.task.watch.service")
+	b, err := os.ReadFile(unit)
+	if err != nil || !strings.Contains(errw, "task watch: installed ("+unit+"); log in ~/.local/state/baton/watch.log") {
+		t.Fatalf("install: %q %v", errw, err)
+	}
+	if !strings.Contains(string(b), `" "watch"`+"\n") || !strings.Contains(string(b), `Environment="TASK_BIN=`+bin+`"`) ||
+		!strings.Contains(string(b), "StandardOutput=append:"+home+"/.local/state/baton/watch.log") {
+		t.Errorf("unit\n%s", b)
+	}
+	if errw := ok(run("watch", "status")); !strings.Contains(errw, "installed") {
+		t.Errorf("status %q", errw)
+	}
+	if _, out, _ := run("watch", "status"); !strings.Contains(out, "ActiveState=active") {
+		t.Errorf("status lines %q", out)
+	}
+	ok(run("watch", "uninstall"))
+	if _, err := os.Stat(unit); !os.IsNotExist(err) {
+		t.Errorf("unit left: %v", err)
+	}
+	if !strings.Contains(strings.Join(calls, ","), "systemctl --user enable dev.task.watch.service") {
+		t.Errorf("calls %q", calls)
+	}
+	_, run = fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "BATON_WATCH_SERVICE": "cron"})
+	if code, _, errw := run("watch", "install"); code == 0 || !strings.Contains(errw, "launchd or systemd") {
+		t.Errorf("bad service: %d %q", code, errw)
+	}
+}

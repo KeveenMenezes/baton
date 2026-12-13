@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -52,13 +53,15 @@ type Watch struct {
 	SyncEvery     int    // epic sync --all: TASK_WATCH_SYNC_EVERY, default 900
 	AutoparkEvery int    // autopark: TASK_AUTOPARK_EVERY, default 900
 	PRTTL         int    // a ship task's PR state is refreshed this old: TASK_PR_CACHE_TTL, default 300
-	Label         string // the launchd label: TASK_WATCH_LABEL, default dev.task.watch
+	Label         string // the service's name (launchd label, systemd unit): TASK_WATCH_LABEL, default dev.task.watch
+	Service       string // what watch install writes: BATON_WATCH_SERVICE, default launchd on macOS, systemd elsewhere
 	LaunchAgents  string // TASK_LAUNCHAGENTS, default ~/Library/LaunchAgents
-	Launchctl     bool   // TASK_WATCH_LAUNCHCTL, default 1: install/uninstall load and unload the agent
+	Launchctl     bool   // TASK_WATCH_LAUNCHCTL, default 1: install/uninstall load and unload the agent (launchctl, systemctl)
+	SystemdUser   string // BATON_SYSTEMD_USER, default ${XDG_CONFIG_HOME:-~/.config}/systemd/user
 	Dotfiles      string // the home checkout, the only one that may epic sync: TASK_DOTFILES, default ~/dotfiles
 	Task          string // the bash task the steps it still owns run with: TASK_BIN, default task (in PATH)
 	Cache         string // ${XDG_CACHE_HOME:-~/.cache}/task: the stamps and watch-blocked.json
-	Log           string // the launchd agent's log: ~/Library/Logs/task-watch.log
+	Log           string // the service's log: ~/Library/Logs/task-watch.log (launchd), ${XDG_STATE_HOME:-~/.local/state}/baton/watch.log (systemd)
 	Home          string
 }
 
@@ -101,6 +104,7 @@ type Tracker struct {
 type sources struct {
 	getenv func(string) string
 	m      map[string]string
+	goos   string // runtime.GOOS: the defaults that depend on the system
 }
 
 // str is the first env name set, else the file's value, else def.
@@ -152,7 +156,7 @@ func (s sources) flag(key, env string, file *bool, def bool) bool {
 // FromEnv resolves Env with getenv (the host's in main; a map in tests) over the config c (Load's; Config{} for no
 // file and no default space).
 func FromEnv(getenv func(string) string, c Config) Env {
-	s := sources{getenv: getenv, m: map[string]string{}}
+	s := sources{getenv: getenv, m: map[string]string{}, goos: runtime.GOOS}
 	e := Env{Prog: "baton", StageBy: "user", File: c.File, Sources: s.m}
 	// The spaces are all or nothing: with BATON_ROOTS (the bash task) the file's spaces, and what comes from them
 	// (gh_orgs, repos, azure), are left out, so roots from one place never mix with accounts from another.
@@ -273,9 +277,26 @@ func (e Env) Settings() []Setting {
 func watchEnv(s sources, c Config) Watch {
 	getenv := s.getenv
 	home := getenv("HOME")
+	xdg := func(k, def string) string {
+		if d := getenv(k); filepath.IsAbs(d) {
+			return d
+		}
+		return filepath.Join(home, def)
+	}
 	cache := getenv("XDG_CACHE_HOME")
 	if cache == "" {
 		cache = filepath.Join(home, ".cache")
+	}
+	service := getenv("BATON_WATCH_SERVICE")
+	if service == "" {
+		service = "systemd"
+		if s.goos == "darwin" {
+			service = "launchd"
+		}
+	}
+	log := filepath.Join(home, "Library", "Logs", "task-watch.log")
+	if service == "systemd" {
+		log = filepath.Join(xdg("XDG_STATE_HOME", ".local/state"), "baton", "watch.log")
 	}
 	return Watch{
 		Interval:      s.num("watch.interval", []string{"TASK_WATCH_INTERVAL"}, c.Watch.Interval, 60),
@@ -283,12 +304,14 @@ func watchEnv(s sources, c Config) Watch {
 		AutoparkEvery: s.num("watch.autopark_every", []string{"TASK_AUTOPARK_EVERY"}, c.Watch.AutoparkEvery, 900),
 		PRTTL:         s.num("watch.pr_cache_ttl", []string{"TASK_PR_CACHE_TTL"}, c.Watch.PRCacheTTL, 300),
 		Label:         first(getenv("TASK_WATCH_LABEL"), "dev.task.watch"),
+		Service:       service,
 		LaunchAgents:  first(getenv("TASK_LAUNCHAGENTS"), filepath.Join(home, "Library", "LaunchAgents")),
+		SystemdUser:   first(getenv("BATON_SYSTEMD_USER"), filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "systemd", "user")),
 		Launchctl:     first(getenv("TASK_WATCH_LAUNCHCTL"), "1") == "1",
 		Dotfiles:      first(getenv("TASK_DOTFILES"), filepath.Join(home, "dotfiles")),
 		Task:          first(getenv("TASK_BIN"), "task"),
 		Cache:         filepath.Join(cache, "task"),
-		Log:           filepath.Join(home, "Library", "Logs", "task-watch.log"),
+		Log:           log,
 		Home:          home,
 	}
 }

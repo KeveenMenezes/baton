@@ -27,6 +27,9 @@ func repo(t *testing.T) string {
 
 func fake(t *testing.T, env ...string) (*GitHub, string) {
 	t.Helper()
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("the fake gh needs jq")
+	}
 	bin, _ := filepath.Abs("testdata/gh")
 	log := filepath.Join(t.TempDir(), "gh.log")
 	base := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "FAKE_GH_LOG=" + log}
