@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -93,12 +94,28 @@ func TestBoardLive(t *testing.T) {
 	if !strings.HasPrefix(string(tr), "reload\nreload\n") || !strings.Contains(string(tr), "write") {
 		t.Errorf("trace %q", tr)
 	}
-	// a fresh stamp (baton watch runs the auto-park): the board leaves it alone
+	// the board's run stamps its epic only: baton watch's all-epics stamp stays as it was, so the watch still parks
+	// the other epics on its tick
+	all, mine := filepath.Join(root, "task", "autopark.stamp"), filepath.Join(root, "task", "autopark-env.stamp")
+	if _, err := os.Stat(all); err == nil {
+		t.Error("the board's auto-park of one epic touched the all-epics stamp")
+	}
+	// a fresh stamp of its own (it ran this period): the board leaves it alone
 	_ = os.Remove(calls)
 	if code, _, _ := run("board", "env"); code != 0 {
 		t.Fatal(code)
 	}
 	if b, _ := os.ReadFile(calls); string(b) != "park t1\n" {
-		t.Errorf("with a fresh stamp: calls %q", b)
+		t.Errorf("with a fresh epic stamp: calls %q", b)
+	}
+	// a fresh all-epics stamp (baton watch parked every epic): left alone too
+	_ = os.Remove(calls)
+	_ = os.Remove(mine)
+	touch(all, time.Now())
+	if code, _, _ := run("board", "env"); code != 0 {
+		t.Fatal(code)
+	}
+	if b, _ := os.ReadFile(calls); string(b) != "park t1\n" {
+		t.Errorf("with a fresh watch stamp: calls %q", b)
 	}
 }

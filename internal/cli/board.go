@@ -56,17 +56,26 @@ func (e *env) account(epic string) string {
 }
 
 // autoparker runs the auto-park of an epic (every epic when "") for the board and the hub pane, through the bash
-// task. It skips while baton watch keeps the stamp fresh (the watch already does it) unless forced (a), and
-// touches the stamp, so neither runs it twice in a period.
+// task. It skips while the all-epics stamp is fresh (baton watch or the hub popup did every epic) or, for one epic,
+// while that epic's own stamp is, unless forced (a). It touches only the stamp of what it runs: an epic's run must
+// not make the watch skip the other epics for a period.
 func (e *env) autoparker(epic string) func(ctx context.Context, force bool) string {
-	stamp := filepath.Join(e.Watch.Cache, "autopark.stamp")
+	all := filepath.Join(e.Watch.Cache, "autopark.stamp")
+	mine := all
+	if epic != "" {
+		mine = filepath.Join(e.Watch.Cache, "autopark-"+epic+".stamp")
+	}
 	every := time.Duration(e.Watch.AutoparkEvery) * time.Second
+	fresh := func(stamp string) bool {
+		m := store.MTime(stamp)
+		return m > 0 && host.Now().Sub(time.Unix(m, 0)) < every
+	}
 	act := e.actions()
 	return func(ctx context.Context, force bool) string {
-		if m := store.MTime(stamp); !force && m > 0 && host.Now().Sub(time.Unix(m, 0)) < every {
+		if !force && (fresh(all) || fresh(mine)) {
 			return ""
 		}
-		host.Touch(stamp, host.Now())
+		host.Touch(mine, host.Now())
 		args := []string{"autopark"}
 		if epic != "" {
 			args = append(args, epic)
