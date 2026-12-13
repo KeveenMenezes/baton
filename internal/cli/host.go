@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"golang.org/x/term"
 )
 
 // Host is what commands take from the process besides their arguments and out/err: the environment, the working
@@ -24,8 +26,11 @@ type Host struct {
 
 var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk}
 
+// isTerminal says whether f is a terminal (isatty, as the bash `-t 0`): /dev/null is a character device but not one.
+func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
+
 func ttyAsk(q string, errw io.Writer) bool {
-	if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+	if !isTerminal(os.Stdin) {
 		return true
 	}
 	tty, err := os.Open("/dev/tty")
