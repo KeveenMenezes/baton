@@ -40,81 +40,116 @@ type Migration struct {
 
 var errNoVault = errors.New("no notes vault for this space (config.toml notes, or BATON_NOTES)")
 
-// PlanTask is the migration of the task id (its root's vault must be set).
-func (s *Store) PlanTask(id string) (Migration, error) {
-	for i, r := range s.Roots {
-		if !isFile(OldTask(r, id)) && (s.Vault(i) == "" || !isFile(VaultTask(s.Vault(i), id))) {
-			continue
+// PlanTask is the migration of the task id, in the first space that has it (its root's vault must be set).
+func (s *Store) PlanTask(id string) (Migration, error) { return s.planFirst("task", id) }
+
+// PlanEpic is the migration of the epic id, in the first space that has it.
+func (s *Store) PlanEpic(id string) (Migration, error) { return s.planFirst("epic", id) }
+
+func (s *Store) planFirst(kind, id string) (Migration, error) {
+	for i := range s.Roots {
+		if m, ok, err := s.planIn(kind, i, id); ok {
+			return m, err
 		}
-		v := s.Vault(i)
-		if v == "" {
-			return Migration{}, fmt.Errorf("%s: %w", id, errNoVault)
-		}
-		dir := filepath.Join(r, id)
-		nd := filepath.Join(v, "tasks", id)
-		return plan("task", id, dir, nd, "TASK.md", true), nil
 	}
-	return Migration{}, fmt.Errorf("task not found: %s", id)
+	return Migration{}, fmt.Errorf("%s not found: %s", kind, id)
 }
 
-// PlanEpic is the migration of the epic id.
-func (s *Store) PlanEpic(id string) (Migration, error) {
-	for i, r := range s.Roots {
-		if !isFile(OldEpic(r, id)) && (s.Vault(i) == "" || !isFile(VaultEpic(s.Vault(i), id))) {
-			continue
-		}
-		v := s.Vault(i)
-		if v == "" {
-			return Migration{}, fmt.Errorf("%s: %w", id, errNoVault)
-		}
-		return plan("epic", id, filepath.Join(r, "_epics", id), filepath.Join(v, "epics", id), "EPIC.md", false), nil
-	}
-	return Migration{}, fmt.Errorf("epic not found: %s", id)
-}
-
-// Pending lists the tasks and epics of the roots that have a vault: the old ones (not in the vault yet), then the
-// vault's own (their plan is Done unless their front matter is still in the older format).
-func (s *Store) Pending() (tasks, epics []string) {
-	seen := map[string]bool{}
-	add := func(list *[]string, kind, id string) {
-		if !seen[kind+id] {
-			seen[kind+id] = true
-			*list = append(*list, id)
-		}
-	}
-	for i, r := range s.Roots {
-		v := s.Vault(i)
-		if v == "" {
-			continue
-		}
-		for _, d := range dirs(r) {
-			if id := filepath.Base(d); isFile(OldTask(r, id)) {
-				add(&tasks, "t", id)
+// PlanEach is the migration of id in every space that has it: a task of that name, else an epic. Two spaces may
+// share an id (each has its 0-loose epic), and each copy moves to its own space's vault.
+func (s *Store) PlanEach(id string) ([]Migration, error) {
+	for _, kind := range []string{"task", "epic"} {
+		var plans []Migration
+		for i := range s.Roots {
+			m, ok, err := s.planIn(kind, i, id)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				plans = append(plans, m)
 			}
 		}
+		if len(plans) > 0 {
+			return plans, nil
+		}
+	}
+	return nil, fmt.Errorf("no task or epic %s", id)
+}
+
+// planIn is the migration of the task or epic id of the space i; ok is false when that space has none.
+func (s *Store) planIn(kind string, i int, id string) (Migration, bool, error) {
+	r, v := s.Roots[i], s.Vault(i)
+	old, vault, dir, nd, name := OldTask(r, id), "", filepath.Join(r, id), filepath.Join(v, "tasks", id), "TASK.md"
+	if kind == "epic" {
+		old, dir, nd, name = OldEpic(r, id), filepath.Join(r, "_epics", id), filepath.Join(v, "epics", id), "EPIC.md"
+	}
+	if v != "" {
+		vault = VaultTask(v, id)
+		if kind == "epic" {
+			vault = VaultEpic(v, id)
+		}
+	}
+	if !isFile(old) && (vault == "" || !isFile(vault)) {
+		return Migration{}, false, nil
+	}
+	if v == "" {
+		return Migration{}, true, fmt.Errorf("%s: %w", id, errNoVault)
+	}
+	return plan(kind, id, dir, nd, name, kind == "task"), true, nil
+}
+
+// PlanAll is the migration of every task and epic of the spaces that have a vault, epics first: the old ones (not
+// in the vault yet) and the vault's own (Done unless their front matter is still in the older format). Each space
+// is planned on its own, so an id two spaces share is planned in both.
+func (s *Store) PlanAll() ([]Migration, error) {
+	var epics, tasks []Migration
+	for i, r := range s.Roots {
+		v := s.Vault(i)
+		if v == "" {
+			continue
+		}
+		seen := map[string]bool{}
+		add := func(list *[]Migration, kind, id string) error {
+			if seen[kind+"/"+id] {
+				return nil
+			}
+			seen[kind+"/"+id] = true
+			m, _, err := s.planIn(kind, i, id)
+			*list = append(*list, m)
+			return err
+		}
+		var ids []struct{ kind, id string }
 		for _, d := range dirs(filepath.Join(r, "_epics")) {
 			if id := filepath.Base(d); isFile(OldEpic(r, id)) {
-				add(&epics, "e", id)
-			}
-		}
-	}
-	for i := range s.Roots {
-		v := s.Vault(i)
-		if v == "" {
-			continue
-		}
-		for _, d := range dirs(filepath.Join(v, "tasks")) {
-			if id := filepath.Base(d); isFile(VaultTask(v, id)) {
-				add(&tasks, "t", id)
+				ids = append(ids, struct{ kind, id string }{"epic", id})
 			}
 		}
 		for _, d := range dirs(filepath.Join(v, "epics")) {
 			if id := filepath.Base(d); isFile(VaultEpic(v, id)) {
-				add(&epics, "e", id)
+				ids = append(ids, struct{ kind, id string }{"epic", id})
+			}
+		}
+		for _, d := range dirs(r) {
+			if id := filepath.Base(d); isFile(OldTask(r, id)) {
+				ids = append(ids, struct{ kind, id string }{"task", id})
+			}
+		}
+		for _, d := range dirs(filepath.Join(v, "tasks")) {
+			if id := filepath.Base(d); isFile(VaultTask(v, id)) {
+				ids = append(ids, struct{ kind, id string }{"task", id})
+			}
+		}
+		for _, x := range ids {
+			list := &tasks
+			if x.kind == "epic" {
+				list = &epics
+			}
+			if err := add(list, x.kind, x.id); err != nil {
+				return nil, err
 			}
 		}
 	}
-	return tasks, epics
+	return append(epics, tasks...), nil
 }
 
 func plan(kind, id, dir, nd, noteName string, state bool) Migration {

@@ -110,8 +110,8 @@ func TestMigrateTask(t *testing.T) {
 	if m, err := s.PlanTask("t1"); err != nil || !m.Done || len(m.Moves) != 0 {
 		t.Errorf("idempotent: %+v %v", m, err)
 	}
-	if tasks, _ := s.Pending(); len(tasks) != 1 || tasks[0] != "t1" {
-		t.Errorf("pending: %v (the vault's own task, done)", tasks)
+	if ps, err := s.PlanAll(); err != nil || len(ps) != 1 || ps[0].ID != "t1" || !ps[0].Done {
+		t.Errorf("all: %+v %v (the vault's own task, done)", ps, err)
 	}
 }
 
@@ -128,9 +128,13 @@ func TestMigrateConvert(t *testing.T) {
 	put(t, Path(filepath.Join(vault, "tasks", "t2"), StateFile), `{"stage": "discarded"}`+"\n")
 	put(t, VaultEpic(vault, "e1"), "---\nstatus: active\n---\n# e1\n\n## Tasks\n<!-- tasks:start -->\n- `t1` active\n<!-- tasks:end -->\n\n## Shared decisions\n")
 
-	tasks, epics := s.Pending()
-	if strings.Join(tasks, " ") != "t1 t2" || strings.Join(epics, " ") != "e1" {
-		t.Fatalf("pending: %v %v", tasks, epics)
+	ps, err := s.PlanAll()
+	var ids []string
+	for _, m := range ps {
+		ids = append(ids, m.Kind+" "+m.ID)
+	}
+	if err != nil || strings.Join(ids, ", ") != "epic e1, task t1, task t2" {
+		t.Fatalf("all: %v %v", ids, err)
 	}
 	for _, c := range []struct{ kind, id, steps string }{
 		{"task", "t1", "fields stage"}, {"task", "t2", "fields stage"}, {"epic", "e1", "view"},
@@ -177,14 +181,52 @@ func TestMigrateConvert(t *testing.T) {
 	}
 }
 
+// Two spaces may share an id (each has its 0-loose epic): each copy is planned and moves to its own space's vault.
+func TestMigrateSameIDInTwoSpaces(t *testing.T) {
+	r1, v1, r2, v2 := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	put(t, filepath.Join(r1, "_epics", "0-loose", "EPIC.md"), "# work\n")
+	put(t, filepath.Join(r2, "_epics", "0-loose", "EPIC.md"), "# personal\n")
+	put(t, OldTask(r2, "t1"), "# t1\n")
+	s := New([]string{r1, r2}, v1, v2)
+	ps, err := s.PlanAll()
+	if err != nil || len(ps) != 3 {
+		t.Fatalf("all: %+v %v", ps, err)
+	}
+	if ps[0].NoteDir != filepath.Join(v1, "epics", "0-loose") || ps[1].NoteDir != filepath.Join(v2, "epics", "0-loose") ||
+		ps[2].NoteDir != filepath.Join(v2, "tasks", "t1") {
+		t.Errorf("plans: %s %s %s", ps[0].NoteDir, ps[1].NoteDir, ps[2].NoteDir)
+	}
+	each, err := s.PlanEach("0-loose")
+	if err != nil || len(each) != 2 {
+		t.Fatalf("each: %+v %v", each, err)
+	}
+	for _, m := range each {
+		if err := s.Migrate(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, _ := ReadNote(VaultEpic(v1, "0-loose")); n != "# work\n" {
+		t.Errorf("work: %q", n)
+	}
+	if n, _ := ReadNote(VaultEpic(v2, "0-loose")); n != "# personal\n" {
+		t.Errorf("personal: %q", n)
+	}
+	if ps, _ := s.PlanAll(); !ps[0].Done || !ps[1].Done || ps[2].Done {
+		t.Errorf("again: %+v", ps)
+	}
+	if _, err := s.PlanEach("nope"); err == nil || err.Error() != "no task or epic nope" {
+		t.Errorf("unknown: %v", err)
+	}
+}
+
 func TestMigrateEpicAndConflicts(t *testing.T) {
 	root, vault := t.TempDir(), t.TempDir()
 	ed := filepath.Join(root, "_epics", "e1")
 	put(t, filepath.Join(ed, "EPIC.md"), "---\nref: 9\n---\n# e1\n")
 	put(t, filepath.Join(ed, "CLAUDE.md"), "# Epic\n\n@EPIC.md\n")
 	s := New([]string{root}, vault)
-	if _, e := s.Pending(); len(e) != 1 {
-		t.Errorf("pending epics: %v", e)
+	if ps, err := s.PlanAll(); err != nil || len(ps) != 1 || ps[0].Kind != "epic" {
+		t.Errorf("all: %+v %v", ps, err)
 	}
 	m, err := s.PlanEpic("e1")
 	if err != nil {

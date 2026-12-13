@@ -100,40 +100,31 @@ func runDoctor(args []string, out, errw io.Writer) error {
 	}
 	var plans []store.Migration
 	if all {
-		tasks, epics := e.st.Pending()
-		for _, id := range epics {
-			m, err := e.st.PlanEpic(id)
-			if err != nil {
-				return err
-			}
-			plans = append(plans, m)
+		ps, err := e.st.PlanAll()
+		if err != nil {
+			return err
 		}
-		for _, id := range tasks {
-			m, err := e.st.PlanTask(id)
-			if err != nil {
-				return err
-			}
-			plans = append(plans, m)
-		}
+		plans = ps
 	} else {
 		for _, id := range ids {
-			m, err := e.st.PlanTask(id)
-			if err != nil && strings.HasPrefix(err.Error(), "task not found") {
-				m, err = e.st.PlanEpic(id)
-				if err != nil && strings.HasPrefix(err.Error(), "epic not found") {
-					err = fmt.Errorf("no task or epic %s", id)
-				}
-			}
+			ps, err := e.st.PlanEach(id)
 			if err != nil {
 				return err
 			}
-			plans = append(plans, m)
+			plans = append(plans, ps...)
 		}
+	}
+	n := map[string]int{} // an id two spaces share: its label names the folder
+	for _, m := range plans {
+		n[m.Kind+" "+m.ID]++
 	}
 	snap, serr := e.muxOf(io.Discard).Snapshot(context.Background())
 	var left, restart []string
 	for _, m := range plans {
 		label := m.Kind + " " + m.ID
+		if n[label] > 1 {
+			label += " (" + e.shown(m.Dir) + ")"
+		}
 		switch {
 		case m.Done && all:
 			continue // --all: only what has something to do

@@ -74,7 +74,8 @@ ${XDG_CACHE_HOME:-~/.cache}/task/pr/<worktree, / → _>  the last PR line of a w
 The old layout, for a space without a vault and for the notes not migrated yet, keeps everything in the root:
 `<root>/<id>/TASK.md`, `LOG.md`, `.task/`, `analises/` beside the worktrees, `<root>/_epics/<id>/EPIC.md`. `store`
 resolves the vault first, then the old layout, so both work at once; `baton doctor migrate` moves a task or an epic
-from one to the other (`store.PlanTask`, `PlanEpic`, `Migrate`). A `store.Ref` carries `Dir` (the code folder),
+from one to the other (`store.PlanAll`, `PlanEach`, `Migrate`; each space planned on its own, so an id two spaces
+share, like their 0-loose epics, moves to each one's vault). A `store.Ref` carries `Dir` (the code folder),
 `NoteDir` (where `.task/`, `analises/` and the log are) and `Note` (the note file). An agent of a vault task starts
 with `--add-dir <NoteDir>` (`agent.Spec.Dirs`), and its CLAUDE.md names the note instead of importing it. The
 cycle files' and notes' locks re-resolve the task by its id when the folder moved (`lockCycle`, `lockNote`), so a
