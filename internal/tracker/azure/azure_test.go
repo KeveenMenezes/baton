@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -91,8 +92,8 @@ func TestStart(t *testing.T) {
 
 func TestHTTPErrors(t *testing.T) {
 	a, _, warn := fake(t)
-	if _, err := a.Start(context.Background(), "404", nil); err == nil {
-		t.Fatal("404 gave no error")
+	if _, err := a.Start(context.Background(), "404", nil); !errors.Is(err, ErrWarned) {
+		t.Fatalf("404: %v, want ErrWarned", err)
 	}
 	if !strings.Contains(warn.String(), "/org/My%20Proj/_apis/wit/workitems/404: HTTP 404 TF401232: Work item 404 does not exist.") {
 		t.Errorf("warn %q", warn.String())

@@ -41,6 +41,9 @@ type Azure struct {
 
 var _ tracker.Tracker = (*Azure)(nil)
 
+// ErrWarned marks an error already told on Warn (the bash ado_http's warn): the caller only sets the exit code.
+var ErrWarned = errors.New("warned")
+
 func (a *Azure) warn(format string, v ...any) {
 	if a.Warn != nil {
 		fmt.Fprintf(a.Warn, "\033[38;2;255;192;102m!\033[0m "+format+"\n", v...)
@@ -157,7 +160,7 @@ func (a *Azure) HTTP(ctx context.Context, method, path, body, ct string) ([]byte
 	}
 	if err != nil {
 		a.warn("Azure %s %s: no answer", method, short)
-		return nil, fmt.Errorf("Azure %s %s: no answer", method, short)
+		return nil, fmt.Errorf("%w: Azure %s %s: no answer", ErrWarned, method, short)
 	}
 	if code >= 400 || code <= 0 {
 		var m struct {
@@ -173,7 +176,7 @@ func (a *Azure) HTTP(ctx context.Context, method, path, body, ct string) ([]byte
 			msg = msg[:200]
 		}
 		a.warn("Azure %s %s: HTTP %d %s", method, short, code, msg)
-		return nil, fmt.Errorf("Azure %s %s: HTTP %d", method, short, code)
+		return nil, fmt.Errorf("%w: Azure %s %s: HTTP %d", ErrWarned, method, short, code)
 	}
 	return out, nil
 }

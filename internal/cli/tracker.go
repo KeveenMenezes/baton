@@ -31,8 +31,14 @@ func init() {
 func (e *env) github() *github.GitHub {
 	g := github.New(e.Tracker.GH, e.Tracker.Direnv)
 	g.WorkOrgs, g.PersonalDir, g.Env = e.Tracker.WorkGHOrgs, e.Tracker.PersonalDir, host.Environ()
+	if g.PersonalDir == "" {
+		g.PersonalDir = e.Tracker.Home // ${TASK_PERSONAL_REPOS_DIR:-$HOME}
+	}
 	if len(e.Roots) > 0 {
 		g.WorkDir = e.Roots[0]
+	}
+	if len(e.Roots) < 2 { // gh_space_of_owner: without a personal space every repository is work's
+		g.PersonalDir = g.WorkDir
 	}
 	return g
 }
@@ -64,7 +70,19 @@ func (e *env) spaceOf(dir string) string {
 	return ""
 }
 
+// warned is an Azure error the adapter already told on stderr: only the exit code is left (the bash die).
+func warned(err error) error {
+	if errors.Is(err, azure.ErrWarned) {
+		return exitCode(1)
+	}
+	return err
+}
+
 func runTracker(args []string, out, errw io.Writer) error {
+	return warned(runTrackerSub(args, out, errw))
+}
+
+func runTrackerSub(args []string, out, errw io.Writer) error {
 	if len(args) == 0 {
 		return errors.New("usage: " + prog() + " " + trackerUsage)
 	}
@@ -124,7 +142,7 @@ func runTracker(args []string, out, errw io.Writer) error {
 		}
 		b, err := e.azure().Items(ctx, rest[0], fields)
 		if err != nil {
-			return exitCode(1) // the adapter warned (the bash ado_http)
+			return err
 		}
 		_, err = fmt.Fprintln(out, string(b))
 		return err
@@ -206,7 +224,9 @@ func (e *env) trackerStart(ctx context.Context, gh, az tracker.Tracker, arg stri
 	case e.spaceOf(r.Dir) == "work" && tracker.IsWorkItem(ticket):
 		st, err := az.Start(ctx, ticket, nil)
 		if err != nil {
-			fmt.Fprintf(e.errw, "%s: %v\n", prog(), err)
+			if !errors.Is(err, azure.ErrWarned) {
+				fmt.Fprintf(e.errw, "%s: %v\n", prog(), err)
+			}
 			if lerr := log("tracker: could not update AB#" + ticket + " (see ~/.local/state/task/tracker.log)"); lerr != nil {
 				return lerr
 			}
