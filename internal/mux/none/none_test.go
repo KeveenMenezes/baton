@@ -17,7 +17,7 @@ func TestStartPrintsTheCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), "# start t1-impl in a terminal:\ncd /tmp/t && BATON_AGENT=t1-impl claude --resume x\n") {
+	if !strings.Contains(b.String(), "# start t1-impl in a terminal:\nsh -c 'cd \"$1\" && shift && export BATON_AGENT=\"$1\" && shift && exec \"$@\"' sh /tmp/t t1-impl claude --resume x\n") {
 		t.Fatalf("output: %q", b.String())
 	}
 }

@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/KeveenMenezes/baton/internal/agentstate"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/mux/fake"
 )
@@ -55,7 +58,7 @@ func TestEffectsRunOnScreen(t *testing.T) {
 	if code != 0 || len(effects(t, dir)) != 0 {
 		t.Fatalf("none: %d %v %s", code, effects(t, dir), errw)
 	}
-	m2 := regexp.MustCompile(`# start tt1-impl in a terminal:\ncd \S+ && BATON_AGENT=tt1-impl claude .*--session-id (\S+)\n# paste into tt1-impl:\nTask t1, build\.`).FindStringSubmatch(errw)
+	m2 := regexp.MustCompile(`# start tt1-impl in a terminal:\nsh -c '[^\n]*' sh \S+ tt1-impl claude .*--session-id (\S+)\n# paste into tt1-impl:\nTask t1, build\.`).FindStringSubmatch(errw)
 	if m2 == nil {
 		t.Fatalf("none printed\n%s", errw)
 	}
@@ -63,5 +66,20 @@ func TestEffectsRunOnScreen(t *testing.T) {
 	ok(run("hook", "agent-state"))
 	if _, out, _ := run("list", "--all", "--json"); !strings.Contains(out, `"working"`) {
 		t.Errorf("list after the hook\n%s", out)
+	}
+	// an agent waiting on the user overnight (its last hook 25 h ago) is still known, and not started again
+	f := filepath.Join(agentstate.Dir(host.Getenv), m2[1]+".json")
+	b, err := os.ReadFile(f)
+	var en agentstate.Entry
+	if err != nil || json.Unmarshal(b, &en) != nil {
+		t.Fatalf("entry %s: %v", b, err)
+	}
+	en.Status, en.Updated = "idle", time.Now().Add(-25*time.Hour)
+	b, _ = json.Marshal(en)
+	if err := os.WriteFile(f, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := run("list", "--all", "--json"); !strings.Contains(out, `"implementer": "idle"`) {
+		t.Errorf("list with a 25h-old agent\n%s", out)
 	}
 }

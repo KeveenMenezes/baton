@@ -15,19 +15,30 @@ import (
 	"github.com/KeveenMenezes/baton/internal/mux"
 )
 
-// TestRealTmux drives a tmux server of its own (-L, no config): skipped when tmux is not installed.
+// TestRealTmux drives a tmux server of its own (-L, no config): skipped when tmux is not installed. Its panes run sh,
+// and nu and fish when installed: StartAgent must start the agent from a shell that is not POSIX too.
 func TestRealTmux(t *testing.T) {
 	bin, err := exec.LookPath("tmux")
 	if err != nil {
 		t.Skip("tmux not installed")
 	}
+	for _, sh := range []string{"sh", "nu", "fish"} {
+		path, err := exec.LookPath(sh)
+		if err != nil {
+			continue
+		}
+		t.Run(sh, func(t *testing.T) { realTmux(t, bin, path) })
+	}
+}
+
+func realTmux(t *testing.T, bin, shell string) {
 	ctx := context.Background()
-	sock := fmt.Sprintf("baton-test-%d", os.Getpid())
+	sock := fmt.Sprintf("baton-test-%d-%s", os.Getpid(), filepath.Base(shell))
 	dir := t.TempDir()
 	tm := func(args ...string) string {
 		t.Helper()
 		c := exec.Command(bin, append([]string{"-L", sock, "-f", "/dev/null"}, args...)...)
-		c.Env = append(os.Environ(), "SHELL=/bin/sh", "TMUX=")
+		c.Env = append(os.Environ(), "SHELL="+shell, "TMUX=")
 		out, err := c.CombinedOutput()
 		if err != nil {
 			t.Fatalf("tmux %v: %v\n%s", args, err, out)

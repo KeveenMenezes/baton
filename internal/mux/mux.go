@@ -137,23 +137,44 @@ type Mux interface {
 	RenameAgent(ctx context.Context, pane, name string) error
 }
 
-// Command is the shell line that starts an agent in its folder: `cd 'dir' && BATON_AGENT='name' kind args…`, each
-// word quoted for a POSIX shell (the pane's shell must read that syntax). BATON_AGENT names the agent to the hooks
-// that fill the agent registry.
+// Command is the line that starts an agent in its folder, for the user to run in a terminal (mux none): one call of
+// sh, `sh -c '<script>' sh dir name kind args…`, so it runs the same from any shell (sh, bash, zsh, fish, nu: none
+// of them reads POSIX's `cd … && VAR=… cmd`, nu and fish included). The words are single-quoted, which every one
+// of those shells reads alike while a word holds no ' and no \; one that does makes the line POSIX-only. BATON_AGENT
+// names the agent to the hooks that fill the agent registry.
 func Command(s Start) string {
-	words := make([]string, 0, len(s.Args)+1)
-	words = append(words, Quote(s.Kind))
+	var script, words []string
+	if s.Dir != "" {
+		script, words = append(script, `cd "$1"`, "shift"), append(words, s.Dir)
+	}
+	if s.Name != "" {
+		script, words = append(script, `export BATON_AGENT="$1"`, "shift"), append(words, s.Name)
+	}
+	words = append(append(words, s.Kind), s.Args...)
+	line := []string{"sh", "-c", "'" + strings.Join(append(script, `exec "$@"`), " && ") + "'", "sh"}
+	for _, w := range words {
+		line = append(line, Quote(w))
+	}
+	return strings.Join(line, " ")
+}
+
+// Script is a POSIX script that starts an agent in its folder, with BATON_AGENT set, and removes itself first: the
+// tmux adapter writes it to a file and types only `sh <file>`, which every shell runs alike.
+func Script(s Start) string {
+	var b strings.Builder
+	b.WriteString("#!/bin/sh\n# written by baton: starts " + s.Name + " and removes itself\nrm -f -- \"$0\"\n")
+	if s.Dir != "" {
+		b.WriteString("cd " + Quote(s.Dir) + " || exit 1\n")
+	}
+	if s.Name != "" {
+		b.WriteString("BATON_AGENT=" + Quote(s.Name) + "; export BATON_AGENT\n")
+	}
+	words := []string{Quote(s.Kind)}
 	for _, a := range s.Args {
 		words = append(words, Quote(a))
 	}
-	line := strings.Join(words, " ")
-	if s.Name != "" {
-		line = "BATON_AGENT=" + Quote(s.Name) + " " + line
-	}
-	if s.Dir != "" {
-		line = "cd " + Quote(s.Dir) + " && " + line
-	}
-	return line
+	b.WriteString("exec " + strings.Join(words, " ") + "\n")
+	return b.String()
 }
 
 // Quote quotes a word for a POSIX shell: as it is when it is plain, else in single quotes.

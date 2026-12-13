@@ -3,6 +3,8 @@ package tmux
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -81,7 +83,7 @@ func TestSnapshot(t *testing.T) {
 	if !reflect.DeepEqual(snap, want) {
 		t.Errorf("snapshot\n got %+v\nwant %+v", snap, want)
 	}
-	if !reflect.DeepEqual(*forgot, []string{"gone"}) {
+	if !reflect.DeepEqual(*forgot, []string{"old", "gone"}) {
 		t.Errorf("forgot %v", *forgot)
 	}
 	ps, err := m.Panes(context.Background(), "$1")
@@ -152,6 +154,7 @@ func TestStartAgent(t *testing.T) {
 	f := &fake{rows: []string{line("$1", "", "@1", "w", "%1", "", "", "zsh")}}
 	hooked := false
 	m, _ := newMux(f)
+	m.ScriptDir = t.TempDir()
 	m.Agents = func() []agentstate.Entry {
 		if !hooked {
 			return nil
@@ -161,10 +164,18 @@ func TestStartAgent(t *testing.T) {
 	if err := m.StartAgent(ctx, start); !errors.Is(err, mux.ErrAgentNotReady) {
 		t.Fatalf("no hook: %v", err)
 	}
+	// only `sh <file>` is typed (any shell runs it: nu, fish); the file is the POSIX start script
+	scripts, _ := filepath.Glob(filepath.Join(m.ScriptDir, "baton-start-*.sh"))
+	if len(scripts) != 1 {
+		t.Fatalf("scripts %v", scripts)
+	}
 	want := []string{"set-option", "-p", "-t", "%1", "@baton_agent", "t1-impl", ";", "send-keys", "-t", "%1", "-l",
-		"cd /t && BATON_AGENT=t1-impl claude -n 'a b'", ";", "send-keys", "-t", "%1", "Enter"}
+		"sh " + scripts[0], ";", "send-keys", "-t", "%1", "Enter"}
 	if !reflect.DeepEqual(f.calls[1], want) {
 		t.Errorf("start\n got %q\nwant %q", f.calls[1], want)
+	}
+	if b, _ := os.ReadFile(scripts[0]); string(b) != mux.Script(start) {
+		t.Errorf("script %q", b)
 	}
 	// the agent is up and its hook ran
 	f.rows = []string{line("$1", "", "@1", "w", "%1", "", "t1-impl", "claude")}
@@ -214,5 +225,30 @@ func TestNotifyFocus(t *testing.T) {
 func TestOptionKey(t *testing.T) {
 	if k := optionKey("task", "pr.url-x"); k != "@baton_task_pr_url_x" {
 		t.Errorf("optionKey = %q", k)
+	}
+}
+
+// An agent waiting on the user for days keeps its session: tmux checks an entry by its pane, never by its age; an
+// older session of the same pane (a newer one runs there now) is dropped.
+func TestOldEntries(t *testing.T) {
+	ctx := context.Background()
+	f := &fake{rows: []string{line("$1", "", "@1", "w", "%1", "", "t1-impl", "claude")}}
+	m, _ := newMux(f)
+	old := time.Now().Add(-25 * time.Hour)
+	var forgot []string
+	m.Forget = func(s string) { forgot = append(forgot, s) }
+	m.Agents = func() []agentstate.Entry {
+		return []agentstate.Entry{{Session: "u2", Status: "idle", Pane: "%1", Tmux: server, Updated: old},
+			{Session: "u1", Status: "working", Pane: "%1", Tmux: server, Updated: old.Add(-time.Hour)}}
+	}
+	snap, err := m.Snapshot(ctx)
+	if err != nil || len(snap.Agents) != 1 || snap.Agents[0].Session != "u2" || snap.Agents[0].Status != "idle" {
+		t.Fatalf("snapshot %+v %v", snap.Agents, err)
+	}
+	if !reflect.DeepEqual(forgot, []string{"u1"}) {
+		t.Errorf("forgot %v", forgot)
+	}
+	if err := m.Prompt(ctx, "t1-impl", "Task 1, check."); err != nil {
+		t.Fatalf("prompt to an agent idle for 25h: %v", err)
 	}
 }

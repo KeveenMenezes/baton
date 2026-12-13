@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -91,6 +92,8 @@ func Next(ev Event, prev string) (string, Change) {
 type Registry struct {
 	Dir string
 	Now func() time.Time
+	// Alive says whether a process runs (nil: a signal 0 to it): Prune drops the entries of a tmux server that is gone.
+	Alive func(pid int) bool
 }
 
 // Dir is the registry's folder: $BATON_STATE_DIR/agents, else $XDG_STATE_HOME/baton/agents, else
@@ -232,10 +235,23 @@ func (r Registry) List() ([]Entry, error) {
 	return out, nil
 }
 
-// Prune removes the entries not updated for maxAge: sessions that ended without their SessionEnd hook.
+// Prune removes the entries of sessions that ended without their SessionEnd hook: in tmux the ones whose server is
+// gone (a live server's panes are checked by the tmux adapter, whatever the entry's age: an agent may wait on the
+// user for days); elsewhere (mux none: nothing to check them against) the ones not updated for maxAge. A session
+// still running writes its entry again at its next event.
 func (r Registry) Prune(maxAge time.Duration) {
 	es, _ := r.List()
+	alive := r.Alive
+	if alive == nil {
+		alive = processAlive
+	}
 	for _, e := range es {
+		if e.Tmux != "" { // tmux: its pane says (the adapter); here only a server that is gone
+			if pid, err := strconv.Atoi(e.Tmux[strings.LastIndex(e.Tmux, ",")+1:]); err == nil && pid > 0 && !alive(pid) {
+				_ = r.Forget(e.Session)
+			}
+			continue
+		}
 		if r.now().Sub(e.Updated) > maxAge {
 			_ = r.Forget(e.Session)
 		}
@@ -253,14 +269,3 @@ func (r Registry) Forget(session string) error {
 	return nil
 }
 
-// Fresh drops the entries older than maxAge: an agent killed without its SessionEnd hook (a closed terminal) stays
-// in the registry until then. Entries in tmux are checked against their pane instead (the tmux adapter).
-func Fresh(es []Entry, now time.Time, maxAge time.Duration) []Entry {
-	out := es[:0:0]
-	for _, e := range es {
-		if now.Sub(e.Updated) <= maxAge {
-			out = append(out, e)
-		}
-	}
-	return out
-}

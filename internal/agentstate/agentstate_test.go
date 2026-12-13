@@ -159,14 +159,6 @@ func TestListSkipsJunk(t *testing.T) {
 	}
 }
 
-func TestFresh(t *testing.T) {
-	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
-	es := []Entry{{Session: "new", Updated: now.Add(-time.Hour)}, {Session: "old", Updated: now.Add(-48 * time.Hour)}}
-	got := Fresh(es, now, 24*time.Hour)
-	if len(got) != 1 || got[0].Session != "new" || len(es) != 2 || es[1].Session != "old" {
-		t.Fatalf("Fresh: %+v (input %+v)", got, es)
-	}
-}
 
 func TestNoRegistry(t *testing.T) {
 	r := Registry{}
@@ -187,5 +179,21 @@ func TestPrune(t *testing.T) {
 	r.Prune(7 * 24 * time.Hour)
 	if es, _ := r.List(); len(es) != 1 || es[0].Session != "new" {
 		t.Fatalf("after prune: %+v", es)
+	}
+}
+
+// In tmux age does not count (an agent waits on the user for days): only a server that is gone.
+func TestPruneTmux(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	r := Registry{Dir: t.TempDir(), Now: func() time.Time { return now }, Alive: func(pid int) bool { return pid == 10 }}
+	_ = r.Apply(Event{Name: "SessionStart", Session: "live"}, Where{Pane: "%1", Tmux: "/tmp/tmux-1/default,10"})
+	_ = r.Apply(Event{Name: "SessionStart", Session: "gone"}, Where{Pane: "%1", Tmux: "/tmp/tmux-1/other,11"})
+	now = now.Add(30 * 24 * time.Hour)
+	r.Prune(7 * 24 * time.Hour)
+	if es, _ := r.List(); len(es) != 1 || es[0].Session != "live" {
+		t.Fatalf("after prune: %+v", es)
+	}
+	if !processAlive(os.Getpid()) || processAlive(1<<22+12345) {
+		t.Error("processAlive")
 	}
 }

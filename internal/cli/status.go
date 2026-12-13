@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"github.com/KeveenMenezes/baton/internal/agentstate"
 	"github.com/KeveenMenezes/baton/internal/board"
@@ -51,13 +50,12 @@ func (e *env) registry() agentstate.Registry {
 	return agentstate.Registry{Dir: agentstate.Dir(host.Getenv)}
 }
 
-// agentAge: an entry of the registry older than this is an agent that died without its SessionEnd hook.
-const agentAge = 24 * time.Hour
-
-// agents are the registry's live agents, newest first.
+// agents are the registry's agents, newest first, whatever their age: an agent may wait on the user for days. tmux
+// checks each against its pane; a session that ended without its SessionEnd hook leaves at the next SessionStart
+// (Prune: its tmux server gone, or a week old elsewhere).
 func (e *env) agents() []agentstate.Entry {
 	es, _ := e.registry().List() // an unreadable registry: no agent known
-	return agentstate.Fresh(es, host.Now(), agentAge)
+	return es
 }
 
 func (e *env) snapshotMux() mux.Snapshot {

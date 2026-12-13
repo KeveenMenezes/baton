@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -32,6 +34,8 @@ type Mux struct {
 	// Wait is how long StartAgent and Prompt wait for the agent's first hook (0: 30 s); Sleep waits between looks.
 	Wait  time.Duration
 	Sleep func(time.Duration)
+	// ScriptDir holds the start scripts StartAgent writes ("": the system's temporary folder).
+	ScriptDir string
 
 	run func(ctx context.Context, stdin string, args []string) (string, error)
 }
@@ -166,7 +170,10 @@ func (m Mux) look(ctx context.Context) (view, error) {
 			}
 			continue
 		}
-		if seen[e.Pane] {
+		if seen[e.Pane] { // an older session of this pane: a newer one runs there now
+			if m.Forget != nil {
+				m.Forget(e.Session)
+			}
 			continue
 		}
 		seen[e.Pane] = true
@@ -464,8 +471,10 @@ func (m Mux) hooked(ctx context.Context, pane string) bool {
 	}
 }
 
-// StartAgent implements mux.Mux: the command typed into the pane's shell (mux.Command: its folder, BATON_AGENT,
-// the runtime's arguments), the agent's name in @baton_agent; then a wait for its first hook. A pane whose
+// StartAgent implements mux.Mux: a start script (mux.Script: its folder, BATON_AGENT, the runtime's arguments) in a
+// file, and only `sh <file>` typed into the pane's shell, which any shell runs alike (the user's may be nu or fish,
+// which do not read POSIX's `cd … && VAR=… cmd`) and which hands the agent the shell's environment (direnv's too);
+// the agent's name in @baton_agent; then a wait for its first hook. A pane whose
 // foreground is not a shell yet (an rc file still running) gives mux.ErrShellLoading; an agent whose hook does not
 // come (the folder's trust prompt, the first time) gives mux.ErrAgentNotReady.
 func (m Mux) StartAgent(ctx context.Context, s mux.Start) error {
@@ -479,14 +488,40 @@ func (m Mux) StartAgent(ctx context.Context, s mux.Start) error {
 		}
 		return mux.ErrShellLoading
 	}
+	f, err := m.script(s)
+	if err != nil {
+		return err
+	}
 	if _, err := m.cmd(ctx, "", "set-option", "-p", "-t", s.Pane, "@baton_agent", s.Name, ";",
-		"send-keys", "-t", s.Pane, "-l", mux.Command(s), ";", "send-keys", "-t", s.Pane, "Enter"); err != nil {
+		"send-keys", "-t", s.Pane, "-l", "sh "+mux.Quote(f), ";", "send-keys", "-t", s.Pane, "Enter"); err != nil {
+		_ = os.Remove(f)
 		return err
 	}
 	if !m.hooked(ctx, s.Pane) {
 		return mux.ErrAgentNotReady
 	}
 	return nil
+}
+
+// script writes the start script (it removes itself when it runs). Its path must read the same in every shell: no
+// quote, no backslash.
+func (m Mux) script(s mux.Start) (string, error) {
+	f, err := os.CreateTemp(m.ScriptDir, "baton-start-*.sh")
+	if err != nil {
+		return "", fmt.Errorf("tmux: start script: %w", err)
+	}
+	_, werr := f.WriteString(mux.Script(s))
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr == nil && strings.ContainsAny(f.Name(), `'\`) {
+		werr = fmt.Errorf("its folder %s has a quote or a backslash (set TMPDIR)", filepath.Dir(f.Name()))
+	}
+	if werr != nil {
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("tmux: start script: %w", werr)
+	}
+	return f.Name(), nil
 }
 
 func (m Mux) paneRow(ctx context.Context, id string) (row, error) {

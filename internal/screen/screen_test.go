@@ -446,7 +446,7 @@ func TestHeadless(t *testing.T) {
 		t.Fatalf("rest %v", rest)
 	}
 	out := b.String()
-	if !strings.Contains(out, "# start t8880-migracao-plataforma-impl in a terminal:\ncd /t/x && BATON_AGENT=t8880-migracao-plataforma-impl claude --append-system-prompt-file /r/implementer.md -n '8880 · migracao-plataforma · implementer'") ||
+	if !strings.Contains(out, "# start t8880-migracao-plataforma-impl in a terminal:\nsh -c 'cd \"$1\" && shift && export BATON_AGENT=\"$1\" && shift && exec \"$@\"' sh /t/x t8880-migracao-plataforma-impl claude --append-system-prompt-file /r/implementer.md -n '8880 · migracao-plataforma · implementer'") ||
 		!strings.Contains(out, "--session-id uuid-1\n# paste into t8880-migracao-plataforma-impl:\nTask "+id+", build. Your part: write the plan") ||
 		!strings.Contains(out, "8880 ready: check: 8880 migracao-plataforma") {
 		t.Errorf("output\n%s", out)
