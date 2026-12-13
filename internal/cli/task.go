@@ -122,18 +122,31 @@ func (e *env) facts(dir string) (cycle.Facts, error) {
 	return cycle.FactsOf(acc, rev), nil
 }
 
-// apply writes what a transition did besides its state: the Log, the effects (run on screen, the rest for the bash
-// side), the warnings and the messages on the way (the closing message is the caller's).
+// apply writes what a transition did besides its state: the Log, the effects (run on screen), the warnings and the
+// messages on the way (the closing message is the caller's).
 func (e *env) apply(r store.Ref, o cycle.Outcome) {
 	e.logTask(r, o.Log...)
-	if err := store.AppendEffects(e.Effects, r.ID, e.runEffects(r, o.Effects)); err != nil {
-		e.warn(err.Error())
-	}
+	e.effects(r, o.Effects)
 	for _, w := range o.Warnings {
 		e.warn(cycle.Label(r.ID) + ": " + w)
 	}
 	for _, i := range o.Infos {
 		e.info(cycle.Label(r.ID) + ": " + i)
+	}
+}
+
+// effects runs effs on screen. What could not run is appended to $BATON_EFFECTS when it is set (the tests record
+// there, BATON_EFFECTS_ONLY=1); without it, each one left is a warning: nothing else would run it.
+func (e *env) effects(r store.Ref, effs []cycle.Effect) {
+	rest := e.runEffects(r, effs)
+	if e.Effects == "" {
+		for _, x := range rest {
+			e.warn(cycle.Label(r.ID) + ": not run: " + strings.Join(x, " "))
+		}
+		return
+	}
+	if err := store.AppendEffects(e.Effects, r.ID, rest); err != nil {
+		e.warn(err.Error())
 	}
 }
 

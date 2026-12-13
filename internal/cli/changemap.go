@@ -158,9 +158,7 @@ func runMap(args []string, out, errw io.Writer) error {
 		}); err != nil {
 			return err
 		}
-		if err := store.AppendEffects(e.Effects, r.ID, []cycle.Effect{{"map-pane"}}); err != nil {
-			e.warn(err.Error())
-		}
+		e.effects(r, []cycle.Effect{{"map-pane"}}) // the map pane under the cycle panel, once the map has a node
 		return nil
 	case "add-edge":
 		if err := positional(sub, args, "from", "to"); err != nil {
