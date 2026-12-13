@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -80,14 +79,7 @@ func tsOf(raw json.RawMessage) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	s = strings.ReplaceAll(s, "Z", "+00:00")
-	for _, layout := range []string{"2006-01-02T15:04:05.999999999-07:00", "2006-01-02T15:04:05-07:00",
-		"2006-01-02 15:04:05.999999999-07:00", "2006-01-02T15:04:05.999999999", "2006-01-02T15:04:05"} {
-		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
-			return float64(t.UnixMicro()) / 1e6, true
-		}
-	}
-	return 0, false
+	return pyISOTimestamp(strings.ReplaceAll(s, "Z", "+00:00"))
 }
 
 func num(raw json.RawMessage) int64 {
