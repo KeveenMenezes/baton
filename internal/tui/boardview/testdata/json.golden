@@ -1,0 +1,16 @@
+{
+  "planned": [
+    "t-plan"
+  ],
+  "in progress": [
+    "t-prog"
+  ],
+  "review": [
+    "t-rev"
+  ],
+  "test": [
+    "t-test",
+    "t-test2"
+  ],
+  "done": []
+}

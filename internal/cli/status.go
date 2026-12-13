@@ -157,6 +157,33 @@ func runList(args []string, out, errw io.Writer) error {
 	return err
 }
 
+// statusRows are the rows of `status [epic] [--all]` (with prs, the worktrees the PR lines are looked up in) and
+// the epic's id ("" for every epic).
+func (e *env) statusRows(want string, all, prs bool) ([]board.StatusRow, string, error) {
+	only := -1
+	if want != "" {
+		i, id, ok := e.st.Epic(want)
+		if !ok {
+			return nil, "", fmt.Errorf("epic not found: %s (%s epic list)", want, e.Prog)
+		}
+		only, want = i, id
+	}
+	snap := e.snapshotMux()
+	tasks := e.tasksOf(only, func(text string) bool {
+		switch board.Active(memory.TaskStatus(text)) {
+		case "active":
+		case "done":
+			if !all {
+				return false
+			}
+		default:
+			return false
+		}
+		return want == "" || memory.FrontMatter(text, "epic") == want
+	}, prs)
+	return board.Status(tasks, snap), want, nil
+}
+
 // runStatus is `status`. Ported from cmd_status (dotfiles task/epic.sh).
 func runStatus(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
@@ -177,28 +204,10 @@ func runStatus(args []string, out, errw io.Writer) error {
 			want = a
 		}
 	}
-	only := -1
-	if want != "" {
-		i, id, ok := e.st.Epic(want)
-		if !ok {
-			return fmt.Errorf("epic not found: %s (%s epic list)", want, e.Prog)
-		}
-		only, want = i, id
+	rows, _, err := e.statusRows(want, all, pr)
+	if err != nil {
+		return err
 	}
-	snap := e.snapshotMux()
-	tasks := e.tasksOf(only, func(text string) bool {
-		switch board.Active(memory.TaskStatus(text)) {
-		case "active":
-		case "done":
-			if !all {
-				return false
-			}
-		default:
-			return false
-		}
-		return want == "" || memory.FrontMatter(text, "epic") == want
-	}, pr)
-	rows := board.Status(tasks, snap)
 	if len(rows) == 0 {
 		if json {
 			_, err = fmt.Fprintln(out, "[]")

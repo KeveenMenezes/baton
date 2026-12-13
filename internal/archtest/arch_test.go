@@ -32,6 +32,7 @@ var allowed = map[string][]string{
 	"internal/agentstate": {},
 	"internal/assets":     {},
 	"internal/shellcmd":   {},
+	"internal/tui":        {"internal/model", "internal/cycle", "internal/board", "internal/mapgraph", "internal/memory", "internal/tui"},
 	"internal/cli":        {"internal/"},
 	"internal/archtest":   {},
 	"cmd/":                {"internal/cli"},

@@ -1,0 +1,11 @@
+[1mt-check[0m[38;2;107;107;107m  cycle[0m  [38;2;255;192;102mwiipo[0m
+
+[38;2;41;184;219m✓ build[0m[38;2;107;107;107m ─ [0m[1m[38;2;255;192;102m▶ check[0m[38;2;107;107;107m ─ [0m[38;2;107;107;107m· ship[0m
+[38;2;107;107;107min check since Sun 13 Dec 13:59 · review ✓ → test · round 2[0m
+
+[38;2;107;107;107macceptance: 1/2 passing[0m
+
+[1mwaiting on you[0m
+  [38;2;255;192;102mblocked: env[0m dev db down  [38;2;107;107;107m(task preflight t-check when fixed)[0m
+
+[38;2;107;107;107m13:49 · → build  13:59 build → check[0m
