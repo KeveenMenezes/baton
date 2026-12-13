@@ -160,3 +160,17 @@ func TestOpenWithoutEpicGoesLoose(t *testing.T) {
 		t.Errorf("not in the loose epic's group: %q", m.Calls)
 	}
 }
+
+// Ported from task_up (dotfiles task/layout.sh): an epic: naming an epic whose note is gone goes loose too (f10).
+func TestOpenWithAGoneEpicGoesLoose(t *testing.T) {
+	dir, run := fixture(t, map[string]string{"TASK_BATON_EFFECTS": ""})
+	md := strings.Replace(taskMD, "tags: [task]", "tags: [task]\nepic: 70-gone", 1)
+	must0(t, os.WriteFile(filepath.Join(dir, "TASK.md"), []byte(md), 0o644))
+	m := &fake.Mux{}
+	host.Mux = m
+	must(t)(run("open", "t1", "--no-agent"))
+	got, _ := os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if !strings.Contains(string(got), "epic: 0-loose") || strings.Contains(string(got), "70-gone") || !m.Has("workspace t1 Loose") {
+		t.Errorf("gone epic: not moved to the loose one\n%s\n%q", got, m.Calls)
+	}
+}
