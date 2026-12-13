@@ -9,6 +9,9 @@ func TestFrontMatter(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", k, got, want)
 		}
 	}
+	if got := FrontMatter("---\nepic: \"[[e1]]\"\n---\n", "epic"); got != "e1" {
+		t.Errorf("a wikilink: %q", got)
+	}
 	if got := FrontMatter("# no front matter\ntitle: x\n", "title"); got != "" {
 		t.Errorf("no front matter: got %q", got)
 	}

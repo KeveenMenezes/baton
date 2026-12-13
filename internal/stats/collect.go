@@ -23,10 +23,11 @@ const (
 	targetController = 100_000
 )
 
-// Options is what one run reads: the roots (TASK_ROOTS), the runtime's folders (TASK_CLAUDE_DIRS), the window
+// Options is what one run reads: the roots (TASK_ROOTS) and their vaults by position (BATON_NOTES), the runtime's folders (TASK_CLAUDE_DIRS), the window
 // (--days; Days stays an int in the JSON unless it was given, as argparse leaves its default alone) and the clock.
 type Options struct {
 	Roots      []string
+	Vaults     []string
 	ClaudeDirs []string
 	Home       string
 	Days       float64
@@ -77,6 +78,71 @@ func globDirs(dir, name string) []string {
 		}
 	}
 	return out
+}
+
+// note is a task's or an epic's note: its id, the folder its sessions run in (the task folder, or the code folder of
+// a note in a vault), the note and the folder of its .task/.
+type note struct{ id, dir, md, noteDir string }
+
+// vaultOf is the vault of root i ("" when none).
+func (o Options) vaultOf(i int) string {
+	if i < len(o.Vaults) {
+		return o.Vaults[i]
+	}
+	return ""
+}
+
+// tasksIn lists the tasks of a root: the vault's notes (<vault>/tasks/<id>/<id>.md), then the old task folders
+// (<root>/<id>/TASK.md, links included) not in the vault (ADR 0007).
+func tasksIn(root, vault string) []note {
+	var out []note
+	seen := map[string]bool{}
+	if vault != "" {
+		for _, d := range glob(filepath.Join(vault, "tasks")) {
+			id := filepath.Base(d)
+			if md := filepath.Join(d, id+".md"); isRegular(md) {
+				out = append(out, note{id, filepath.Join(root, id), md, d})
+				seen[id] = true
+			}
+		}
+	}
+	for _, d := range globDirs(root, "TASK.md") {
+		if id := filepath.Base(d); !seen[id] {
+			out = append(out, note{id, d, filepath.Join(d, "TASK.md"), d})
+		}
+	}
+	return out
+}
+
+// epicsIn is tasksIn for epics: <vault>/epics/<id>/<id>.md, then <root>/_epics/<id>/EPIC.md.
+func epicsIn(root, vault string) []note {
+	var out []note
+	seen := map[string]bool{}
+	if vault != "" {
+		for _, d := range glob(filepath.Join(vault, "epics")) {
+			id := filepath.Base(d)
+			if md := filepath.Join(d, id+".md"); isRegular(md) {
+				out = append(out, note{id, filepath.Join(root, "_epics", id), md, d})
+				seen[id] = true
+			}
+		}
+	}
+	for _, d := range globDirs(filepath.Join(root, "_epics"), "EPIC.md") {
+		if id := filepath.Base(d); !seen[id] {
+			out = append(out, note{id, d, filepath.Join(d, "EPIC.md"), d})
+		}
+	}
+	return out
+}
+
+func isRegular(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.Mode().IsRegular()
+}
+
+func exists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
 }
 
 func isLink(p string) bool {
@@ -137,17 +203,16 @@ type role struct{ kind, id, role string }
 type place struct{ dir, kind, id string }
 
 // indexRoles is index_roles: session uuid → role; folder → (kind, id), in glob order.
-func indexRoles(roots []string) (map[string]role, []place) {
+func indexRoles(o Options) (map[string]role, []place) {
 	bySession := map[string]role{}
 	var byDir []place
-	for _, root := range roots {
-		for _, d := range globDirs(root, "TASK.md") {
-			if isLink(d) { // an old name left by task relink --rename
+	for i, root := range o.Roots {
+		for _, t := range tasksIn(root, o.vaultOf(i)) {
+			if isLink(t.dir) { // an old name left by task relink --rename
 				continue
 			}
-			tid := filepath.Base(d)
-			byDir = append(byDir, place{d, "task", tid})
-			md := filepath.Join(d, "TASK.md")
+			tid, md := t.id, t.md
+			byDir = append(byDir, place{t.dir, "task", tid})
 			fm := frontMatter(md)
 			for _, k := range fmKeys(md) {
 				for _, prefix := range []string{"session_", "previous_"} {
@@ -159,10 +224,10 @@ func indexRoles(roots []string) (map[string]role, []place) {
 				}
 			}
 		}
-		for _, d := range globDirs(filepath.Join(root, "_epics"), "EPIC.md") {
-			eid := filepath.Base(d)
-			byDir = append(byDir, place{d, "epic", eid})
-			fm := frontMatter(filepath.Join(d, "EPIC.md"))
+		for _, ep := range epicsIn(root, o.vaultOf(i)) {
+			eid := ep.id
+			byDir = append(byDir, place{ep.dir, "epic", eid})
+			fm := frontMatter(ep.md)
 			var ids []string
 			for _, k := range []string{"session_controller", "previous_controller"} {
 				if fm[k] != "" {

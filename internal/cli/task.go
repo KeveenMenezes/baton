@@ -30,7 +30,7 @@ func newEnv(out, errw io.Writer) (*env, error) {
 	if err != nil {
 		return nil, fmt.Errorf("working folder: %w", err)
 	}
-	return &env{Env: e, st: store.New(e.Roots), out: out, errw: errw, cwd: cwd}, nil
+	return &env{Env: e, st: store.New(e.Roots, e.Notes...), out: out, errw: errw, cwd: cwd}, nil
 }
 
 // exitCode ends a command with a code and no message (lint over the limit).
@@ -58,21 +58,29 @@ func (e *env) task(arg string) (store.Ref, error) {
 	return e.st.Task(arg, e.cwd)
 }
 
-// dirOf is a task folder given as a path (the hooks pass one) or as an id / ".".
+// dirOf is the folder of a task's cycle files (.task/), the task given as a path (the hooks pass one: a folder with
+// .task/, or any folder of a task) or as an id / ".".
 func (e *env) dirOf(arg string) (string, error) {
 	if strings.Contains(arg, "/") {
 		if !filepath.IsAbs(arg) {
 			arg = filepath.Join(e.cwd, arg)
 		}
-		return filepath.Clean(arg), nil
+		arg = filepath.Clean(arg)
+		if store.HasState(arg) {
+			return arg, nil
+		}
+		if r, err := e.st.Task(".", arg); err == nil {
+			return r.NoteDir, nil
+		}
+		return arg, nil
 	}
 	r, err := e.task(arg)
-	return r.Dir, err
+	return r.NoteDir, err
 }
 
-func note(r store.Ref) string { return filepath.Join(r.Dir, "TASK.md") }
+func note(r store.Ref) string { return r.Note }
 
-// logTask writes Log entries in the task's TASK.md, then refreshes the block under Next step.
+// logTask writes Log entries in the task's note, then refreshes the block under Next step.
 // Ported from task_log (dotfiles task/cycle.sh).
 func (e *env) logTask(r store.Ref, lines ...string) {
 	for _, l := range lines {
@@ -80,7 +88,7 @@ func (e *env) logTask(r store.Ref, lines ...string) {
 			e.warn("could not write the log of " + note(r) + ": " + err.Error())
 		}
 	}
-	e.refresh(r.Dir)
+	e.refresh(r)
 }
 
 // snapshot reads what the summary shows; an unreadable file counts as empty, as in cycle-summary.sh.
@@ -93,13 +101,13 @@ func (e *env) snapshot(dir string) cycle.Snapshot {
 	return s
 }
 
-// refresh rewrites the generated block under TASK.md's "## Next step" (only for a task with a cycle state).
+// refresh rewrites the generated block under the note's "## Next step" (only for a task with a cycle state).
 // Ported from next_refresh (dotfiles task/cycle.sh).
-func (e *env) refresh(dir string) {
-	if !store.HasState(dir) {
+func (e *env) refresh(r store.Ref) {
+	if !store.HasState(r.NoteDir) {
 		return
 	}
-	_ = e.st.Next(filepath.Join(dir, "TASK.md"), e.snapshot(dir).Block())
+	_ = e.st.Next(r.Note, e.snapshot(r.NoteDir).Block())
 }
 
 func (e *env) facts(dir string) (cycle.Facts, error) {
@@ -154,7 +162,7 @@ func (e *env) stateOut(r store.Ref, json bool, msg string) error {
 		e.info(cycle.Label(r.ID) + ": " + msg)
 		return nil
 	}
-	s, err := e.st.StateJSON(r.Dir, r.ID)
+	s, err := e.st.StateJSON(r.NoteDir, r.ID)
 	if err != nil {
 		return err
 	}

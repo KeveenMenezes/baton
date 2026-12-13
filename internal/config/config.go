@@ -24,9 +24,9 @@ import (
 // gh_orgs are the work account's organizations; the second space's repos folder holds the personal account.
 type Space struct {
 	Name         string   `toml:"name"`          // default by position: work, personal, then the root's folder
-	Root         string   `toml:"root"`          // the notes folder (one folder per task)
+	Root         string   `toml:"root"`          // one folder per task: its worktrees, the agents' working folder (and its note until it moves to notes)
 	Repos        string   `toml:"repos"`         // where the main clones live (its .envrc picks the account)
-	Worktrees    string   `toml:"worktrees"`     // where repositories are checked out apart from the notes (Fase 3; not read yet)
+	Notes        string   `toml:"notes"`         // the notes vault (tasks/<id>/<id>.md, epics/<id>/<id>.md); "" keeps the notes in root (ADR 0007)
 	Tracker      string   `toml:"tracker"`       // github | azure | none
 	BranchPrefix string   `toml:"branch_prefix"` // the branch task new creates: <prefix>/<ticket>/<slug>
 	GHOrgs       []string `toml:"gh_orgs"`       // GitHub organizations of this space's account
@@ -114,8 +114,8 @@ func Init(path string) error {
 // Default is what baton uses without a config file: one space under ~/baton.
 func Default(home string) Config {
 	return Config{Spaces: []Space{{
-		Name: "default", Root: filepath.Join(home, "baton", "notes"),
-		Worktrees: filepath.Join(home, "baton", "worktrees"), Tracker: "none", BranchPrefix: "feature",
+		Name: "default", Root: filepath.Join(home, "baton", "tasks"),
+		Notes: filepath.Join(home, "baton", "notes"), Tracker: "none", BranchPrefix: "feature",
 	}}}
 }
 
@@ -182,7 +182,7 @@ func Parse(b []byte, file string, getenv func(string) string) (Config, error) {
 	for i := range c.Spaces {
 		s := &c.Spaces[i]
 		at := fmt.Sprintf("spaces[%d].", i)
-		s.Root, s.Repos, s.Worktrees = exp(at+"root", s.Root), exp(at+"repos", s.Repos), exp(at+"worktrees", s.Worktrees)
+		s.Root, s.Repos, s.Notes = exp(at+"root", s.Root), exp(at+"repos", s.Repos), exp(at+"notes", s.Notes)
 		if s.Name == "" {
 			s.Name = positional(i, s.Root)
 		}
@@ -250,6 +250,17 @@ func (c Config) validate() error {
 			return fmt.Errorf("%s: root %s is another space's", at, s.Root)
 		}
 		seen[s.Name], roots[filepath.Clean(s.Root)] = true, true
+		if s.Notes != "" {
+			// the vault holds notes only: code under it would be indexed, notes under root mix with the worktrees
+			n, r := filepath.Clean(s.Notes), filepath.Clean(s.Root)
+			if n == r || within(n, r) || within(r, n) {
+				return fmt.Errorf("%s: notes %s and root %s must be apart (neither inside the other)", at, s.Notes, s.Root)
+			}
+			if roots[n] {
+				return fmt.Errorf("%s: notes %s is another space's", at, s.Notes)
+			}
+			roots[n] = true
+		}
 		if err := oneOf(at+": tracker", s.Tracker, "github", "azure", "none"); err != nil {
 			return err
 		}
@@ -268,6 +279,12 @@ func (c Config) validate() error {
 		azure = s.Name
 	}
 	return nil
+}
+
+// within says whether path p is inside folder dir.
+func within(p, dir string) bool {
+	rel, err := filepath.Rel(dir, p)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, "../")
 }
 
 // positional is a space's name when the file or BATON_SPACES gives none: the order the bash task passes the roots.

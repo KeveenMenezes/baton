@@ -29,7 +29,7 @@ func runStats(args []string, out, errw io.Writer) error {
 		fmt.Fprintf(errw, "usage: %s %s\n%s: error: %s\n", prog, statsUsage, prog, msg)
 		return exitCode(2)
 	}
-	o := stats.Options{Roots: e.st.Roots, ClaudeDirs: e.ClaudeDirs, Days: 7, Now: host.Now()}
+	o := stats.Options{Roots: e.st.Roots, Vaults: e.st.Vaults, ClaudeDirs: e.ClaudeDirs, Days: 7, Now: host.Now()}
 	o.Home = host.Getenv("HOME") // os.path.expanduser
 	var asJSON, save bool
 	for i := 0; i < len(args); i++ {

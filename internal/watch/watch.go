@@ -182,17 +182,17 @@ func (w *Watcher) ship(ctx context.Context) int {
 	var wg sync.WaitGroup
 	n := 0
 	for _, r := range w.Store.Tasks() {
-		st, err := w.Store.State(r.Dir)
-		if err != nil || st.Stage != model.StageShip || !active(r.Dir) {
+		st, err := w.Store.State(r.NoteDir)
+		if err != nil || st.Stage != model.StageShip || !active(r.Note) {
 			continue
 		}
 		n++
 		sync := false
 		var unlock func()
-		if store.PRSyncDue(r.Dir, time.Duration(w.Env.PRTTL)*time.Second, w.Now()) {
-			unlock, sync = store.LockPRSync(r.Dir, w.Now())
+		if store.PRSyncDue(r.NoteDir, time.Duration(w.Env.PRTTL)*time.Second, w.Now()) {
+			unlock, sync = store.LockPRSync(r.NoteDir, w.Now())
 		}
-		if !sync && !store.NudgePending(r.Dir) {
+		if !sync && !store.NudgePending(r.NoteDir) {
 			continue
 		}
 		wg.Add(1)
@@ -208,8 +208,8 @@ func (w *Watcher) ship(ctx context.Context) int {
 	return n
 }
 
-func active(dir string) bool {
-	txt, err := store.ReadNote(filepath.Join(dir, "TASK.md"))
+func active(note string) bool {
+	txt, err := store.ReadNote(note)
 	if err != nil {
 		return false
 	}

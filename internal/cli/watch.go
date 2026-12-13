@@ -144,6 +144,9 @@ func (e *env) watchInstall(ctx context.Context) error {
 	// along), so its spaces keep their names and accounts and a later edit of the file reaches it.
 	if strings.HasPrefix(e.Sources["spaces"], "env") {
 		env["BATON_ROOTS"] = strings.Join(e.st.Roots, ":")
+		if strings.Join(e.st.Vaults, "") != "" {
+			env["BATON_NOTES"] = strings.Join(e.st.Vaults, ":")
+		}
 	}
 	// The timings from the environment (config.sh through BATON_PASS) go too: the daemon does not source config.sh
 	// as the bash task watch did. [watch] in config.toml reaches it by the file itself.

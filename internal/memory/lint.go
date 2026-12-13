@@ -57,13 +57,13 @@ const (
 	LintBrief
 )
 
-// Lint checks one note against its limit (the epic limit for a file named EPIC.md) and returns what to print
+// Lint checks one note against its limit (the epic limit for an epic's note: EPIC.md, or epics/<id>/<id>.md) and returns what to print
 // ("" when nothing) and whether it is over.
 // Ported from cmd_lint (dotfiles task/memory.py).
 func Lint(path, text string, taskKB, epicKB int, mode LintMode) (string, bool) {
 	size := len(text)
 	limit := taskKB * 1024
-	if filepath.Base(path) == "EPIC.md" {
+	if IsEpicNote(filepath.ToSlash(path)) {
 		limit = epicKB * 1024
 	}
 	kb := float64(size) / 1024

@@ -10,14 +10,17 @@ import (
 // Env is the settings baton runs with: each one from the environment (the bash task's names), else the config file,
 // else its default (ADR 0006).
 type Env struct {
-	Roots    []string // BATON_ROOTS (colon-separated); else every space's root
-	LogKeep  int      // newest Log entries a note keeps: BATON_LOG_KEEP / TASK_LOG_KEEP, limits.log_keep, default 8
-	TaskKB   int      // TASK.md size limit: TASK_MD_MAX_KB, limits.task_kb, default 12
-	EpicKB   int      // EPIC.md size limit: EPIC_MD_MAX_KB, limits.epic_kb, default 10
-	Prog     string   // the name errors carry: BATON_PROG (the bash task sets "task"), default "baton"
-	Effects  string   // BATON_EFFECTS: file the transitions' effects are appended to (one JSON array a line: id, kind, arguments)
-	StageBy  string   // who moves a stage: TASK_STAGE_BY, default "user"
-	CycleOff bool     // TASK_CYCLE_ROLES=0: no role effects (tests)
+	Roots []string // BATON_ROOTS (colon-separated); else every space's root
+	// Notes is each root's notes vault, in the order of Roots ("" for a root that keeps its notes): BATON_NOTES
+	// (colon-separated, by position) with BATON_ROOTS; else every space's notes (ADR 0007).
+	Notes    []string
+	LogKeep  int    // newest Log entries a note keeps: BATON_LOG_KEEP / TASK_LOG_KEEP, limits.log_keep, default 8
+	TaskKB   int    // TASK.md size limit: TASK_MD_MAX_KB, limits.task_kb, default 12
+	EpicKB   int    // EPIC.md size limit: EPIC_MD_MAX_KB, limits.epic_kb, default 10
+	Prog     string // the name errors carry: BATON_PROG (the bash task sets "task"), default "baton"
+	Effects  string // BATON_EFFECTS: file the transitions' effects are appended to (one JSON array a line: id, kind, arguments)
+	StageBy  string // who moves a stage: TASK_STAGE_BY, default "user"
+	CycleOff bool   // TASK_CYCLE_ROLES=0: no role effects (tests)
 	// Spaces names the roots, in their order: BATON_SPACES (colon-separated); else the config's spaces, or with
 	// BATON_ROOTS "work" and "personal" (the order the bash task passes them), then the root's folder name.
 	Spaces     []string
@@ -142,9 +145,11 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	// (gh_orgs, repos, azure), are left out, so roots from one place never mix with accounts from another.
 	var spaces []Space
 	if r := getenv("BATON_ROOTS"); r != "" {
-		for _, p := range filepath.SplitList(r) {
+		notes := strings.Split(getenv("BATON_NOTES"), ":") // by position: a root without a vault has ""
+		for i, p := range strings.Split(r, ":") {
 			if p != "" {
 				e.Roots = append(e.Roots, p)
+				e.Notes = append(e.Notes, at(notes, i))
 			}
 		}
 		s.m["spaces"] = "env BATON_ROOTS"
@@ -152,6 +157,7 @@ func FromEnv(getenv func(string) string, c Config) Env {
 		spaces = c.Spaces
 		for _, sp := range spaces {
 			e.Roots = append(e.Roots, sp.Root)
+			e.Notes = append(e.Notes, sp.Notes)
 			e.Spaces = append(e.Spaces, sp.Name)
 		}
 		s.m["spaces"] = "file"
@@ -185,6 +191,14 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	return e
 }
 
+// at is list[i], "" past its end.
+func at(list []string, i int) string {
+	if i < len(list) {
+		return list[i]
+	}
+	return ""
+}
+
 // Setting is one line of `baton config show`.
 type Setting struct{ Key, Value, Source string }
 
@@ -193,15 +207,16 @@ func (e Env) Settings() []Setting {
 	src := func(k string) string { return first(e.Sources[k], "default") }
 	var out []Setting
 	add := func(k string, v any) { out = append(out, Setting{k, fmt.Sprint(v), src(k)}) }
-	sp := make([]string, len(e.Roots))
+	sp, nt := make([]string, len(e.Roots)), []string{}
 	for i, r := range e.Roots {
-		name := ""
-		if i < len(e.Spaces) {
-			name = e.Spaces[i]
-		}
+		name := at(e.Spaces, i)
 		sp[i] = name + "=" + r
+		if n := at(e.Notes, i); n != "" {
+			nt = append(nt, name+"="+n)
+		}
 	}
 	add("spaces", strings.Join(sp, " "))
+	out = append(out, Setting{"notes", strings.Join(nt, " "), src("spaces")})
 	add("mux", e.Mux)
 	add("runtime", e.Screen.AgentKind)
 	add("claude_dirs", strings.Join(e.ClaudeDirs, " "))

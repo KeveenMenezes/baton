@@ -3,8 +3,8 @@ package memory
 import "strings"
 
 // FrontMatter is the value of key in the note's front matter ("" when the note has none or not that key): the
-// first line must be "---"; a line "key: value" counts, the spaces after the colon and one pair of surrounding
-// quotes dropped.
+// first line must be "---"; a line "key: value" counts, the spaces after the colon, one pair of surrounding
+// quotes and a wikilink's brackets dropped (a vault note's epic is "[[<id>]]", ADR 0007).
 // Ported from fm_get (dotfiles bin/task).
 func FrontMatter(text, key string) string {
 	lines := strings.Split(text, "\n")
@@ -19,7 +19,7 @@ func FrontMatter(text, key string) string {
 		if strings.HasPrefix(l, k) {
 			v := strings.TrimLeft(l[len(key)+1:], " ")
 			v = strings.TrimPrefix(v, `"`)
-			return strings.TrimSuffix(v, `"`)
+			return Unlink(strings.TrimSuffix(v, `"`))
 		}
 	}
 	return ""

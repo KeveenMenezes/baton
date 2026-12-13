@@ -55,7 +55,7 @@ func runStage(args []string, out, errw io.Writer) error {
 		if err != nil {
 			return err
 		}
-		o, err := e.update(r.Dir, func(st model.State) (cycle.Outcome, error) {
+		o, err := e.update(r.NoteDir, func(st model.State) (cycle.Outcome, error) {
 			return cycle.SetCheck(st, v, why, e.StageBy), nil
 		})
 		if err != nil {
@@ -68,7 +68,7 @@ func runStage(args []string, out, errw io.Writer) error {
 		if !cycle.Valid(ns) {
 			return cycle.InvalidStage(ns)
 		}
-		cur, err := e.st.State(r.Dir)
+		cur, err := e.st.State(r.NoteDir)
 		if err != nil {
 			return err
 		}
@@ -80,11 +80,11 @@ func runStage(args []string, out, errw io.Writer) error {
 				return nil
 			}
 		}
-		f, err := e.facts(r.Dir)
+		f, err := e.facts(r.NoteDir)
 		if err != nil {
 			return err
 		}
-		o, err := e.update(r.Dir, func(st model.State) (cycle.Outcome, error) {
+		o, err := e.update(r.NoteDir, func(st model.State) (cycle.Outcome, error) {
 			return cycle.SetStage(st, r.ID, ns, e.StageBy, yes, f, at), nil
 		})
 		if err != nil {
@@ -92,7 +92,7 @@ func runStage(args []string, out, errw io.Writer) error {
 		}
 		e.apply(r, o)
 	}
-	st, err := e.st.State(r.Dir)
+	st, err := e.st.State(r.NoteDir)
 	if err != nil {
 		return err
 	}
@@ -141,12 +141,12 @@ func runReady(args []string, out, errw io.Writer) error {
 			return err
 		}
 	}
-	f, err := e.facts(r.Dir)
+	f, err := e.facts(r.NoteDir)
 	if err != nil {
 		return err
 	}
 	at := host.Now()
-	o, err := e.update(r.Dir, func(st model.State) (cycle.Outcome, error) {
+	o, err := e.update(r.NoteDir, func(st model.State) (cycle.Outcome, error) {
 		return cycle.Ready(st, r.ID, n, note, v, why, f, at), nil
 	})
 	if err != nil {
@@ -175,7 +175,7 @@ func runApprove(args []string, out, errw io.Writer) error {
 		return err
 	}
 	var v, why string
-	o, err := e.update(r.Dir, func(st model.State) (cycle.Outcome, error) {
+	o, err := e.update(r.NoteDir, func(st model.State) (cycle.Outcome, error) {
 		if st.Stage != model.StageBuild { // checked before --check, as the bash does
 			return cycle.Outcome{}, cycle.ErrNotInBuild{ID: r.ID}
 		}

@@ -116,17 +116,17 @@ func (s *Store) AcceptCount(dir string) string {
 	return strconv.Itoa(n) + "/" + strconv.Itoa(len(acc))
 }
 
-// Epic finds an epic by its id or its upstream ref (the EPIC.md front matter's ref): the root index and the id.
+// Epic finds an epic by its id or its upstream ref (the epic note's front matter ref): the root index and the id.
 // Ported from require_epic (dotfiles task/epic.sh).
 func (s *Store) Epic(want string) (int, string, bool) {
 	for i, r := range s.Roots {
-		if isFile(filepath.Join(r, "_epics", want, "EPIC.md")) {
+		if v := s.Vault(i); (v != "" && isFile(VaultEpic(v, want))) || isFile(OldEpic(r, want)) {
 			return i, want, true
 		}
 	}
-	for i, r := range s.Roots {
-		m, _ := filepath.Glob(filepath.Join(r, "_epics", "*", "EPIC.md"))
-		for _, f := range m {
+	for i := range s.Roots {
+		one := &Store{Roots: s.Roots[i : i+1], Vaults: []string{s.Vault(i)}}
+		for _, f := range one.Epics() {
 			if b, err := os.ReadFile(f); err == nil && memory.FrontMatter(string(b), "ref") == want {
 				return i, filepath.Base(filepath.Dir(f)), true
 			}

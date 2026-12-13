@@ -21,9 +21,10 @@ func ReadNote(path string) (string, error) {
 	return string(b), nil
 }
 
-func logPath(note string) string { return filepath.Join(filepath.Dir(note), memory.LogFile) }
+// LogPath is the note's log file: LOG.md beside a TASK.md or EPIC.md, <id>.log.md beside a vault note.
+func LogPath(note string) string { return filepath.Join(filepath.Dir(note), memory.LogName(note)) }
 
-// Log adds an entry to the note's Log and rotates the oldest to LOG.md, keeping keep.
+// Log adds an entry to the note's Log and rotates the oldest to the log file (LOG.md, or <id>.log.md in a vault), keeping keep.
 // Ported from cmd_log (dotfiles task/memory.py).
 func (s *Store) Log(note, text string, at time.Time, keep int) error {
 	unlock, err := s.lockNote(note)
@@ -35,7 +36,7 @@ func (s *Store) Log(note, text string, at time.Time, keep int) error {
 	if err != nil {
 		return err
 	}
-	txt := memory.Append(old, text, at, exists(logPath(note)))
+	txt := memory.AppendLog(old, text, at, memory.LogRef(note), exists(LogPath(note)))
 	if err := writeInPlace(note, txt); err != nil {
 		return err
 	}
@@ -64,8 +65,8 @@ func (s *Store) Rotate(note string, keep int, dry bool) (RotateResult, error) {
 }
 
 func (s *Store) rotateLocked(note, txt string, keep int, dry bool) (RotateResult, error) {
-	lp := logPath(note)
-	r := memory.Rotate(txt, keep, exists(lp))
+	lp := LogPath(note)
+	r := memory.RotateLog(txt, keep, memory.LogRef(note), exists(lp))
 	res := RotateResult{Before: len(txt), After: len(r.Text), Moved: r.Count}
 	if dry {
 		return res, nil

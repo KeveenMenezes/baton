@@ -94,15 +94,16 @@ func get(m map[string]any, k string, def any) any {
 }
 
 // cycle reads the task cycle of every task with a stage: hours per stage, rounds and one row per task.
-func cycleOf(roots []string, now float64, tokensByTask map[string]int64) (int, obj, []any, []taskRow) {
+func cycleOf(o Options, now float64, tokensByTask map[string]int64) (int, obj, []any, []taskRow) {
 	cycTasks := 0
 	perStage := obj{}
 	idx := map[string]int{}
 	var rounds []any
 	var rows []taskRow
-	for _, root := range roots {
-		for _, tdir := range globDirs(root, filepath.Join(".task", "state.json")) {
-			if isLink(tdir) {
+	for i, root := range o.Roots {
+		for _, t := range tasksIn(root, o.vaultOf(i)) {
+			tdir := t.noteDir
+			if isLink(t.dir) || !exists(filepath.Join(tdir, ".task", "state.json")) {
 				continue
 			}
 			var st map[string]any
@@ -123,7 +124,7 @@ func cycleOf(roots []string, now float64, tokensByTask map[string]int64) (int, o
 			if !has {
 				continue
 			}
-			tid := filepath.Base(tdir)
+			tid := t.id
 			cycTasks++
 			r := get(st, "rounds", jsonNumber("0"))
 			rounds = append(rounds, r)
@@ -168,7 +169,7 @@ func cycleOf(roots []string, now float64, tokensByTask map[string]int64) (int, o
 				}
 				perStage[idx[s]].v = perStage[idx[s]].v.(float64) + math.Max(end-ts, 0)
 			}
-			text, err := readText(filepath.Join(tdir, "TASK.md"))
+			text, err := readText(t.md)
 			approvals := 0
 			if err == nil {
 				approvals = strings.Count(text, "plan approved by the user")
@@ -204,7 +205,7 @@ func cycleOf(roots []string, now float64, tokensByTask map[string]int64) (int, o
 func Collect(o Options) Report {
 	now := float64(o.Now.UnixNano()) / 1e9
 	cutoff := now - o.Days*86400
-	bySession, byDir := indexRoles(o.Roots)
+	bySession, byDir := indexRoles(o)
 	ss, subCtx := sessions(o, cutoff, bySession, byDir)
 
 	var total, calls int64
@@ -250,9 +251,9 @@ func Collect(o Options) Report {
 	}
 
 	var withNext, active int
-	for _, root := range o.Roots {
-		for _, d := range globDirs(root, "TASK.md") {
-			md := filepath.Join(d, "TASK.md")
+	for i, root := range o.Roots {
+		for _, t := range tasksIn(root, o.vaultOf(i)) {
+			md := t.md
 			if !fmStatus[frontMatter(md)["status"]] {
 				continue
 			}
@@ -264,7 +265,7 @@ func Collect(o Options) Report {
 		}
 	}
 
-	cycTasks, perStage, rounds, rows := cycleOf(o.Roots, now, tokensByTask)
+	cycTasks, perStage, rounds, rows := cycleOf(o, now, tokensByTask)
 	var avgRounds any = 0
 	if len(rounds) > 0 {
 		var sum float64

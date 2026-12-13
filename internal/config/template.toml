@@ -16,12 +16,15 @@
 # notify = true
 # visual = true
 
-# Spaces: where tasks live. One folder per task under root (TASK.md + one worktree per repository).
+# Spaces: where tasks live. One folder per task under root (one worktree per repository; the agents run there).
+# notes is the notes vault (an Obsidian vault: tasks/<id>/<id>.md, epics/<id>/<id>.md); without it the notes stay
+# in root (TASK.md beside the worktrees). `baton doctor migrate` moves them.
 # The first space is the work one: its gh_orgs are the organizations of the work GitHub account; the second space's
-# repos folder is where the personal account's direnv applies. Without any space: ~/baton/notes.
+# repos folder is where the personal account's direnv applies. Without any space: ~/baton/tasks, notes in ~/baton/notes.
 [[spaces]]
 name = "work"
 root = "~/Documents/work/tasks"
+notes = "~/Documents/work/notes"
 repos = "~/Documents/work/projects"
 tracker = "github"        # github | azure | none
 branch_prefix = "feature"
@@ -32,6 +35,7 @@ branch_prefix = "feature"
 # [[spaces]]
 # name = "personal"
 # root = "~/Documents/personal/tasks"
+# notes = "~/Documents/personal/notes"
 # repos = "~/Documents/personal/projects"
 # tracker = "github"
 # branch_prefix = "feat"

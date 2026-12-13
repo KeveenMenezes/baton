@@ -234,7 +234,7 @@ func TestResolve(t *testing.T) {
 			t.Errorf("Note(%s) = %s %v", where, got, err)
 		}
 	}
-	if _, err := s.Note("zz", dir); err == nil || err.Error() != "no TASK.md or EPIC.md for zz" {
+	if _, err := s.Note("zz", dir); err == nil || err.Error() != "no task or epic note for zz" {
 		t.Error(err)
 	}
 	if got := s.Notes(); len(got) != 2 {
@@ -389,5 +389,94 @@ func TestSetAndDelField(t *testing.T) {
 	}
 	if got := mustRead(t, note); got != "---\nticket: \nprevious_reviewer: u1\n---\n# x\n" {
 		t.Errorf("note %q", got)
+	}
+}
+
+// Both layouts side by side (ADR 0007): a migrated task (note in the vault, code in the root), an old one, a task in
+// both (the vault wins), a migrated epic and an old one.
+func TestVaultLayout(t *testing.T) {
+	root, vault := t.TempDir(), t.TempDir()
+	write := func(p, txt string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(txt), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(VaultTask(vault, "new"), "# new\n")
+	write(filepath.Join(root, "new", "repo", "go.mod"), "module x\n")
+	write(OldTask(root, "old"), "# old\n")
+	write(VaultTask(vault, "both"), "# both (vault)\n")
+	write(OldTask(root, "both"), "# both (old)\n")
+	write(VaultEpic(vault, "ve"), "---\nref: 77\n---\n# ve\n")
+	write(OldEpic(root, "oe"), "# oe\n")
+	write(filepath.Join(root, "_epics", "ve", "CLAUDE.md"), "x\n")
+	s := New([]string{root}, vault)
+
+	newRef := Ref{ID: "new", Dir: filepath.Join(root, "new"), NoteDir: filepath.Join(vault, "tasks", "new"), Note: VaultTask(vault, "new")}
+	oldRef := Ref{ID: "old", Dir: filepath.Join(root, "old"), NoteDir: filepath.Join(root, "old"), Note: OldTask(root, "old")}
+	for _, tc := range []struct {
+		arg, cwd string
+		want     Ref
+	}{
+		{"new", root, newRef},
+		{".", filepath.Join(root, "new", "repo"), newRef},   // the agent's working folder: the code folder
+		{".", filepath.Join(root, "new"), newRef},           // its root
+		{".", filepath.Join(vault, "tasks", "new"), newRef}, // the note's folder
+		{".", filepath.Join(root, "old"), oldRef},           // an old task
+		{"both", root, Ref{ID: "both", Dir: filepath.Join(root, "both"), NoteDir: filepath.Join(vault, "tasks", "both"), Note: VaultTask(vault, "both")}},
+	} {
+		if r, err := s.Task(tc.arg, tc.cwd); err != nil || r != tc.want {
+			t.Errorf("Task(%s, %s) = %+v %v", tc.arg, tc.cwd, r, err)
+		}
+	}
+	if !newRef.Migrated() || oldRef.Migrated() {
+		t.Error("Migrated")
+	}
+	for _, cwd := range []string{root, vault, filepath.Join(vault, "tasks")} {
+		if _, err := s.Task(".", cwd); !errors.Is(err, ErrNotInTask) {
+			t.Errorf("Task(., %s): %v", cwd, err)
+		}
+	}
+	for where, want := range map[string]string{
+		"new": VaultTask(vault, "new"), "ve": VaultEpic(vault, "ve"), "oe": OldEpic(root, "oe"),
+		filepath.Join(root, "new", "repo"):    VaultTask(vault, "new"),
+		filepath.Join(root, "_epics", "ve"):   VaultEpic(vault, "ve"),
+		filepath.Join(vault, "epics", "ve"):   VaultEpic(vault, "ve"),
+		VaultTask(vault, "both"):              VaultTask(vault, "both"),
+		filepath.Join(root, "old", "TASK.md"): OldTask(root, "old"),
+	} {
+		if got, err := s.Note(where, root); err != nil || got != want {
+			t.Errorf("Note(%s) = %s %v", where, got, err)
+		}
+	}
+	var ids []string
+	for _, r := range s.Tasks() {
+		ids = append(ids, r.ID)
+	}
+	if strings.Join(ids, " ") != "both new old" {
+		t.Errorf("tasks: %v", ids)
+	}
+	if got := s.Notes(); len(got) != 5 {
+		t.Errorf("notes: %v", got)
+	}
+	if i, id, ok := s.Epic("77"); !ok || i != 0 || id != "ve" {
+		t.Errorf("epic by ref: %d %s %v", i, id, ok)
+	}
+	if s.EpicNote("ve") != VaultEpic(vault, "ve") || s.EpicNote("nope") != "" {
+		t.Error("EpicNote")
+	}
+	// the log file follows the note
+	if err := s.Log(VaultTask(vault, "new"), "one", at, 0); err != nil {
+		t.Fatal(err)
+	}
+	if LogPath(VaultTask(vault, "new")) != filepath.Join(vault, "tasks", "new", "new.log.md") {
+		t.Error(LogPath(VaultTask(vault, "new")))
+	}
+	// without a vault the same store sees only the old layout
+	if _, err := New([]string{root}).Task("new", root); err == nil {
+		t.Error("a vault task without the vault")
 	}
 }

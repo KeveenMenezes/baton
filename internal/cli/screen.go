@@ -28,7 +28,7 @@ func init() {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprint(out, cycle.Briefing(r.ID, args[1], e.snapshot(r.Dir)))
+			_, err = fmt.Fprint(out, cycle.Briefing(r.ID, args[1], e.snapshot(r.NoteDir)))
 			return err
 		}})
 }
@@ -49,7 +49,7 @@ func (n taskNotes) Log(line string)                  { n.e.logTask(n.r, line) }
 func (n taskNotes) SessionExists(uuid string) bool {
 	return store.SessionFile(n.e.ClaudeDirs, uuid) != ""
 }
-func (n taskNotes) Cycle() cycle.Snapshot { return n.e.snapshot(n.r.Dir) }
+func (n taskNotes) Cycle() cycle.Snapshot { return n.e.snapshot(n.r.NoteDir) }
 
 // newSession is a random (version 4) UUID, lowercase: a role's new session id. Ported from new_uuid (dotfiles
 // task/epic.sh).

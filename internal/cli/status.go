@@ -52,12 +52,12 @@ func (e *env) boardTask(i int, r store.Ref, text string, prs bool) board.Task {
 		ID: r.ID, Space: e.space(i), Dir: r.Dir,
 		FM:    func(k string) string { return memory.FrontMatter(text, k) },
 		Next:  memory.SectionFirstLine(text, "Next step"),
-		Repos: store.Repos(r.Dir), Accept: e.st.AcceptCount(r.Dir),
+		Repos: store.Repos(r.Dir), Accept: e.st.AcceptCount(r.NoteDir),
 	}
-	if st, err := e.st.State(r.Dir); err == nil {
+	if st, err := e.st.State(r.NoteDir); err == nil {
 		t.State = cycle.NormalizeState(st)
 	}
-	// idle: since the last write of TASK.md or of any role's transcript. Ported from task_idle_s (task/layout.sh).
+	// idle: since the last write of the note or of any role's transcript. Ported from task_idle_s (task/layout.sh).
 	newest := store.MTime(note(r))
 	for _, role := range []string{"implementer", "tester", "reviewer"} {
 		if f := store.SessionFile(e.ClaudeDirs, t.FM("session_"+role)); f != "" {
@@ -82,7 +82,7 @@ func (e *env) tasksOf(only int, keep func(text string) bool, prs bool) []board.T
 		if only >= 0 && i != only {
 			continue
 		}
-		for _, r := range (&store.Store{Roots: []string{root}}).Tasks() {
+		for _, r := range store.New([]string{root}, e.st.Vault(i)).Tasks() {
 			if strings.HasPrefix(r.ID, ".") {
 				continue // the bash glob skips hidden folders
 			}

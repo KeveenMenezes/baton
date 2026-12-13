@@ -138,7 +138,7 @@ func runMap(args []string, out, errw io.Writer) error {
 		return err
 	}
 	edit := func(fn func(cycle.Map) (cycle.Map, bool, error)) error {
-		_, err := e.st.UpdateMap(r.Dir, func(m cycle.Map) (cycle.Map, bool, error) { return fn(norm(m)) })
+		_, err := e.st.UpdateMap(r.NoteDir, func(m cycle.Map) (cycle.Map, bool, error) { return fn(norm(m)) })
 		return err
 	}
 	switch sub {
@@ -182,7 +182,7 @@ func runMap(args []string, out, errw io.Writer) error {
 		e.logTask(r, "map: "+logged)
 		return nil
 	case "order", "show", "mermaid":
-		m, err := e.st.Map(r.Dir)
+		m, err := e.st.Map(r.NoteDir)
 		if err != nil {
 			return err
 		}
@@ -205,7 +205,7 @@ func runMap(args []string, out, errw io.Writer) error {
 		if err != nil {
 			return e.mapUsageErr(err)
 		}
-		m, err := e.st.Map(r.Dir)
+		m, err := e.st.Map(r.NoteDir)
 		if err != nil {
 			return err
 		}

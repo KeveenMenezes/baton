@@ -150,7 +150,7 @@ func TestParseTildeWithoutHome(t *testing.T) {
 
 func TestParseNoSpacesIsDefault(t *testing.T) {
 	c, err := Parse([]byte(`mux = "none"`), "c.toml", vars)
-	if err != nil || len(c.Spaces) != 1 || c.Spaces[0].Root != "/h/baton/notes" {
+	if err != nil || len(c.Spaces) != 1 || c.Spaces[0].Root != "/h/baton/tasks" || c.Spaces[0].Notes != "/h/baton/notes" {
 		t.Fatalf("%v %+v", err, c.Spaces)
 	}
 }
@@ -265,13 +265,49 @@ func TestSettings(t *testing.T) {
 	for _, s := range e.Settings() {
 		got[s.Key] = s
 	}
-	if s := got["spaces"]; s.Value != "default=/h/baton/notes" || s.Source != "default" {
+	if s := got["spaces"]; s.Value != "default=/h/baton/tasks" || s.Source != "default" {
 		t.Errorf("spaces: %+v", s)
+	}
+	if s := got["notes"]; s.Value != "default=/h/baton/notes" || s.Source != "default" {
+		t.Errorf("notes: %+v", s)
 	}
 	if s := got["mux"]; s.Value != "herdr" || s.Source != "default" {
 		t.Errorf("mux: %+v", s)
 	}
-	if len(got) != 9+3*len(Roles)+4+4 {
+	if len(got) != 10+3*len(Roles)+4+4 {
 		t.Errorf("%d settings", len(got))
+	}
+}
+
+func TestNotesApartFromRoot(t *testing.T) {
+	for _, tc := range []struct {
+		notes string
+		bad   bool
+	}{
+		{"/h/notes", false},
+		{"/h/tasks", true},       // the same folder
+		{"/h/tasks/notes", true}, // the vault inside the code
+		{"/h", true},             // the code inside the vault
+		{"/h/tasks-notes", false},
+	} {
+		_, err := Parse([]byte("[[spaces]]\nroot = \"/h/tasks\"\nnotes = \""+tc.notes+"\""), "c.toml", vars)
+		if (err != nil) != tc.bad {
+			t.Errorf("notes %s: %v", tc.notes, err)
+		}
+	}
+}
+
+func TestNotesByPosition(t *testing.T) {
+	e := FromEnv(env(map[string]string{"BATON_ROOTS": "/w:/p", "BATON_NOTES": ":/pn"}), Config{})
+	if len(e.Notes) != 2 || e.Notes[0] != "" || e.Notes[1] != "/pn" {
+		t.Errorf("notes: %q", e.Notes)
+	}
+	e = FromEnv(env(map[string]string{"BATON_ROOTS": "/w:"}), Config{}) // a trailing empty root (no personal space)
+	if len(e.Roots) != 1 || len(e.Notes) != 1 || e.Notes[0] != "" {
+		t.Errorf("roots %q notes %q", e.Roots, e.Notes)
+	}
+	c, _ := Parse([]byte("[[spaces]]\nroot = \"/w\"\nnotes = \"/wn\""), "c.toml", vars)
+	if e := FromEnv(env(map[string]string{}), c); len(e.Notes) != 1 || e.Notes[0] != "/wn" {
+		t.Errorf("file notes: %q", e.Notes)
 	}
 }

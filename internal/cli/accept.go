@@ -58,13 +58,13 @@ func runAccept(args []string, out, errw io.Writer) error {
 			return e.usage(`accept <id|.> add "<description>" [--step "…"]…`)
 		}
 		var aid string
-		if _, err := e.st.UpdateAcceptance(r.Dir, func(acc []model.Criterion) ([]model.Criterion, error) {
+		if _, err := e.st.UpdateAcceptance(r.NoteDir, func(acc []model.Criterion) ([]model.Criterion, error) {
 			acc, aid = cycle.AddCriterion(acc, desc, steps)
 			return acc, nil
 		}); err != nil {
 			return err
 		}
-		e.refresh(r.Dir)
+		e.refresh(r)
 		_, err = fmt.Fprintln(out, aid)
 		return err
 	case "pass", "fail":
@@ -77,7 +77,7 @@ func runAccept(args []string, out, errw io.Writer) error {
 			note = value(args, 2)
 		}
 		var line, msg string
-		if _, err := e.st.UpdateAcceptance(r.Dir, func(acc []model.Criterion) ([]model.Criterion, error) {
+		if _, err := e.st.UpdateAcceptance(r.NoteDir, func(acc []model.Criterion) ([]model.Criterion, error) {
 			var err error
 			acc, line, msg, err = cycle.Verdict(acc, r.ID, aid, sub == "pass", note, cycle.StampOf(host.Now()).At)
 			return acc, err
@@ -89,22 +89,22 @@ func runAccept(args []string, out, errw io.Writer) error {
 		return nil
 	case "rm":
 		aid := value(args, 0)
-		if _, err := e.st.UpdateAcceptance(r.Dir, func(acc []model.Criterion) ([]model.Criterion, error) {
+		if _, err := e.st.UpdateAcceptance(r.NoteDir, func(acc []model.Criterion) ([]model.Criterion, error) {
 			return cycle.RemoveCriterion(acc, r.ID, aid)
 		}); err != nil {
 			return err
 		}
-		e.refresh(r.Dir)
+		e.refresh(r)
 		return nil
 	case "list":
 		if value(args, 0) == "--json" {
-			b, err := store.Raw(r.Dir, store.AcceptanceFile, "[]")
+			b, err := store.Raw(r.NoteDir, store.AcceptanceFile, "[]")
 			if err == nil {
 				_, err = out.Write(b)
 			}
 			return err
 		}
-		acc, err := e.st.Acceptance(r.Dir)
+		acc, err := e.st.Acceptance(r.NoteDir)
 		if err != nil {
 			return err
 		}
@@ -131,7 +131,7 @@ func runFinding(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := store.EnsureList(r.Dir, store.ReviewFile); err != nil {
+	if err := store.EnsureList(r.NoteDir, store.ReviewFile); err != nil {
 		return err
 	}
 	switch sub {
@@ -145,7 +145,7 @@ func runFinding(args []string, out, errw io.Writer) error {
 		}
 		sha := store.FindingSHA(r.Dir, loc)
 		var fid string
-		if _, err := e.st.UpdateReview(r.Dir, func(rev []model.Finding) ([]model.Finding, error) {
+		if _, err := e.st.UpdateReview(r.NoteDir, func(rev []model.Finding) ([]model.Finding, error) {
 			var err error
 			rev, fid, err = cycle.AddFinding(rev, sev, loc, sum, sha)
 			return rev, err
@@ -157,7 +157,7 @@ func runFinding(args []string, out, errw io.Writer) error {
 		return err
 	case "set":
 		fid, status := value(args, 0), value(args, 1)
-		if _, err := e.st.UpdateReview(r.Dir, func(rev []model.Finding) ([]model.Finding, error) {
+		if _, err := e.st.UpdateReview(r.NoteDir, func(rev []model.Finding) ([]model.Finding, error) {
 			return cycle.SetFinding(rev, fid, status)
 		}); err != nil {
 			return err
@@ -166,13 +166,13 @@ func runFinding(args []string, out, errw io.Writer) error {
 		return nil
 	case "list":
 		if value(args, 0) == "--json" {
-			b, err := store.Raw(r.Dir, store.ReviewFile, "[]")
+			b, err := store.Raw(r.NoteDir, store.ReviewFile, "[]")
 			if err == nil {
 				_, err = out.Write(b)
 			}
 			return err
 		}
-		rev, err := e.st.Review(r.Dir)
+		rev, err := e.st.Review(r.NoteDir)
 		if err != nil {
 			return err
 		}

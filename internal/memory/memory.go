@@ -2,6 +2,7 @@ package memory
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -11,11 +12,56 @@ import (
 // Keep is how many Log entries a note keeps by default (TASK_LOG_KEEP overrides it).
 const Keep = 8
 
-// Pointer is the line the Log section gets once older entries live in the log file.
-const Pointer = "Older entries: LOG.md (`task log` adds one and moves the oldest there)."
+// Pointer is the line the Log section of a TASK.md or EPIC.md gets once older entries live in LOG.md.
+var Pointer = PointerTo(LogFile)
 
-// LogFile is the name of the file older entries move to, next to the note.
+// PointerTo is the pointer line to the log file named ref (LogRef: "LOG.md", or "[[<id>.log]]" in a vault).
+func PointerTo(ref string) string {
+	return "Older entries: " + ref + " (`task log` adds one and moves the oldest there)."
+}
+
+var pointerLine = regexp.MustCompile("^Older entries: \\S+ \\(`task log` adds one and moves the oldest there\\)\\.$")
+
+// LogFile is the name of the file older entries of a TASK.md or EPIC.md move to, next to the note.
 const LogFile = "LOG.md"
+
+// LogName is the log file of the note named note (a file name or path): LOG.md beside a TASK.md or EPIC.md,
+// <id>.log.md beside a vault note <id>.md (ADR 0007).
+func LogName(note string) string {
+	switch b := path.Base(note); b {
+	case "TASK.md", "EPIC.md":
+		return LogFile
+	default:
+		return strings.TrimSuffix(b, ".md") + ".log.md"
+	}
+}
+
+// LogRef is how the note's pointer line names its log file: LOG.md, or a wikilink in a vault ("[[<id>.log]]").
+func LogRef(note string) string {
+	n := LogName(note)
+	if n == LogFile {
+		return n
+	}
+	return "[[" + strings.TrimSuffix(n, ".md") + "]]"
+}
+
+// IsEpicNote says whether the note is an epic's: EPIC.md, or <id>.md in a vault's epics/<id>/.
+func IsEpicNote(note string) bool {
+	b, d := path.Base(note), path.Dir(note)
+	return b == "EPIC.md" || (b == path.Base(d)+".md" && path.Base(path.Dir(d)) == "epics")
+}
+
+// Unlink is a front-matter value without its wikilink brackets: "[[x]]" and "[[x|label]]" → "x"; other values as
+// they are (an epic is written "[[<id>]]" in a vault, a plain id before).
+func Unlink(v string) string {
+	if strings.HasPrefix(v, "[[") && strings.HasSuffix(v, "]]") {
+		v = v[2 : len(v)-2]
+		if i := strings.IndexByte(v, '|'); i >= 0 {
+			v = v[:i]
+		}
+	}
+	return v
+}
 
 // Markers of the generated block under "## Next step".
 const (
@@ -100,7 +146,7 @@ func split(lines []string) (p parts, ok bool) {
 		}
 	}
 	for _, l := range body[:first] {
-		if !isBlank(l) && strings.TrimSpace(l) != Pointer {
+		if !isBlank(l) && !pointerLine.MatchString(strings.TrimSpace(l)) {
 			p.preamble = append(p.preamble, l)
 		}
 	}
@@ -151,11 +197,12 @@ func runes(s string, i, j int) string {
 	return string(r[i:j])
 }
 
-func (p parts) rebuild(hasLog bool) []string {
+// rebuild joins the parts back; ref, when not "", is the log file the pointer line names.
+func (p parts) rebuild(ref string) []string {
 	out := append([]string{}, p.before...)
 	out = append(out, p.preamble...)
-	if hasLog {
-		out = append(out, Pointer+"\n")
+	if ref != "" {
+		out = append(out, PointerTo(ref)+"\n")
 	}
 	for _, e := range p.entries {
 		out = append(out, e...)
@@ -191,9 +238,14 @@ func Entry(text string, at time.Time) []string {
 	return e
 }
 
-// Append adds a Log entry to the note (a Log section is created at the end when there is none). hasLog says whether
-// the log file exists (the Log then carries the pointer line). Rotate runs after it.
+// Append adds a Log entry to a TASK.md or EPIC.md (a Log section is created at the end when there is none). hasLog
+// says whether the log file exists (the Log then carries the pointer line). Rotate runs after it.
 func Append(text, entryText string, at time.Time, hasLog bool) string {
+	return AppendLog(text, entryText, at, LogFile, hasLog)
+}
+
+// AppendLog is Append for a note whose log file the pointer names ref (LogRef).
+func AppendLog(text, entryText string, at time.Time, ref string, hasLog bool) string {
 	lines := withNewline(Lines(text))
 	e := Entry(entryText, at)
 	p, ok := split(lines)
@@ -206,7 +258,10 @@ func Append(text, entryText string, at time.Time, hasLog bool) string {
 		return strings.Join(lines, "")
 	}
 	p.entries = append(p.entries, e)
-	return strings.Join(p.rebuild(hasLog), "")
+	if !hasLog {
+		ref = ""
+	}
+	return strings.Join(p.rebuild(ref), "")
 }
 
 // Rotation is what Rotate did: the note's new text and the entries to append to the log file, in order.
@@ -216,9 +271,14 @@ type Rotation struct {
 	Count int    // entries moved
 }
 
-// Rotate keeps the newest keep entries of the Log (keep <= 0 keeps them all) and moves the older ones out. hasLog
-// says whether the log file exists already. A note without a Log section comes back as it is.
+// Rotate keeps the newest keep entries of the Log of a TASK.md or EPIC.md (keep <= 0 keeps them all) and moves the
+// older ones out. hasLog says whether the log file exists already. A note without a Log section comes back as it is.
 func Rotate(text string, keep int, hasLog bool) Rotation {
+	return RotateLog(text, keep, LogFile, hasLog)
+}
+
+// RotateLog is Rotate for a note whose log file the pointer names ref (LogRef).
+func RotateLog(text string, keep int, ref string, hasLog bool) Rotation {
 	p, ok := split(Lines(text))
 	if !ok {
 		return Rotation{Text: text}
@@ -237,7 +297,10 @@ func Rotate(text string, keep int, hasLog bool) Rotation {
 			}
 		}
 	}
-	return Rotation{Text: strings.Join(p.rebuild(hasLog || len(moved) > 0), ""), Moved: b.String(), Count: len(moved)}
+	if !hasLog && len(moved) == 0 {
+		ref = ""
+	}
+	return Rotation{Text: strings.Join(p.rebuild(ref), ""), Moved: b.String(), Count: len(moved)}
 }
 
 // LogHeader is the head of a fresh log file for the note fileName in the folder dirName.

@@ -144,3 +144,41 @@ func TestFirstLine(t *testing.T) {
 		}
 	}
 }
+
+func TestLogNames(t *testing.T) {
+	for _, tc := range []struct{ note, name, ref string }{
+		{"/r/t/TASK.md", "LOG.md", "LOG.md"},
+		{"/r/_epics/e/EPIC.md", "LOG.md", "LOG.md"},
+		{"/v/tasks/t-1/t-1.md", "t-1.log.md", "[[t-1.log]]"},
+		{"e.md", "e.log.md", "[[e.log]]"},
+	} {
+		if n, r := LogName(tc.note), LogRef(tc.note); n != tc.name || r != tc.ref {
+			t.Errorf("%s: %s %s", tc.note, n, r)
+		}
+	}
+	for note, want := range map[string]bool{"/r/_epics/e/EPIC.md": true, "/v/epics/e/e.md": true, "/v/tasks/e/e.md": false,
+		"/r/t/TASK.md": false, "/v/epics/e/other.md": false} {
+		if IsEpicNote(note) != want {
+			t.Errorf("IsEpicNote(%s) != %v", note, want)
+		}
+	}
+	for in, want := range map[string]string{"[[e]]": "e", "[[e|Epic]]": "e", "e": "e", "": "", "[[e": "[[e"} {
+		if got := Unlink(in); got != want {
+			t.Errorf("Unlink(%q) = %q", in, got)
+		}
+	}
+}
+
+func TestRotateLogVault(t *testing.T) {
+	text := "# t\n\n## Log\n- 2026-12-01 10:00 a\n- 2026-12-02 10:00 b\n- 2026-12-03 10:00 c\n"
+	r := RotateLog(text, 2, "[[t.log]]", false)
+	want := "# t\n\n## Log\nOlder entries: [[t.log]] (`task log` adds one and moves the oldest there).\n- 2026-12-02 10:00 b\n- 2026-12-03 10:00 c\n"
+	if r.Text != want || r.Count != 1 {
+		t.Fatalf("%q", r.Text)
+	}
+	// a note migrated with the old pointer gets the new one, never both
+	old := strings.Replace(want, "[[t.log]]", "LOG.md", 1)
+	if got := AppendLog(old, "d", at, "[[t.log]]", true); strings.Count(got, "Older entries") != 1 || !strings.Contains(got, "[[t.log]]") {
+		t.Fatalf("%q", got)
+	}
+}
