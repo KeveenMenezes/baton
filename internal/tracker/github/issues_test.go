@@ -36,6 +36,24 @@ func TestIssues(t *testing.T) {
 	if !strings.Contains(read(t, log), "issue create --repo me/tool --title New one") {
 		t.Errorf("log: %s", read(t, log))
 	}
+	if n, err := g.NewEpicIssue(ctx, "me/tool", "Big thing"); n != 12 || err != nil {
+		t.Errorf("NewEpicIssue: %d %v", n, err)
+	}
+	if _, err := g.NewEpicIssue(ctx, "me/off", "Big thing"); err == nil || !strings.Contains(err.Error(), "issues disabled") {
+		t.Errorf("NewEpicIssue with issues off: %v", err)
+	}
+	if err := g.CloseIssue(ctx, "me/tool#12"); err != nil {
+		t.Errorf("CloseIssue: %v", err)
+	}
+	if err := g.MoveSubIssue(ctx, "me/tool#12", "me/old#2", "me/epics#1"); err != nil {
+		t.Errorf("MoveSubIssue: %v", err)
+	}
+	for _, want := range []string{"--title Big thing --body Tracked with `task`. --label epic", "issue close 12 --repo me/tool",
+		"api -X DELETE repos/me/old/issues/2/sub_issue"} {
+		if !strings.Contains(read(t, log), want) {
+			t.Errorf("log has no %q: %s", want, read(t, log))
+		}
+	}
 	g2, _ := fake(t, "GH_TOKEN=x", "FAKE_GH_MODE=noparent")
 	if is, err := g2.Issue(ctx, "me/tool#12"); err != nil || is.Parent != "" {
 		t.Errorf("no parent: %+v %v", is, err)

@@ -35,6 +35,13 @@ type Issues interface {
 	PR(ctx context.Context, repo string, n int) (PR, error)
 	// PRState is the state of the PR of the branch checked out in worktree (MERGED, OPEN, CLOSED; "" when none).
 	PRState(ctx context.Context, worktree string) string
+	// NewEpicIssue creates an epic's issue in repo: issues must be enabled there; the label "epic" is made when
+	// missing and set on it.
+	NewEpicIssue(ctx context.Context, repo, title string) (int, error)
+	// CloseIssue closes an issue (owner/repo#n).
+	CloseIssue(ctx context.Context, ref string) error
+	// MoveSubIssue makes child a sub-issue of to, out of from ("" when it had no parent).
+	MoveSubIssue(ctx context.Context, child, from, to string) error
 }
 
 // WorkItem is an Azure Boards work item as task new and epic sync walk it up to its epic.

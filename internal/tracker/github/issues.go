@@ -140,3 +140,56 @@ func (g *GitHub) PRState(ctx context.Context, wt string) string {
 	}
 	return ""
 }
+
+// NewEpicIssue implements tracker.Issues. Ported from epic_new --github, gh_require_issues and gh_issue_create
+// (dotfiles task/epic.sh).
+func (g *GitHub) NewEpicIssue(ctx context.Context, repo, title string) (int, error) {
+	tok := g.token(ctx, repo)
+	if out, err := g.gh(ctx, tok, "api", "repos/"+repo, "--jq", ".has_issues"); err != nil || strings.TrimSpace(string(out)) != "true" {
+		return 0, fmt.Errorf("%s has issues disabled; enable them (gh repo edit %s --enable-issues) and run again", repo, repo)
+	}
+	_, _ = g.gh(ctx, tok, "label", "create", "epic", "--repo", repo, "--color", "29b8db", "--description", "task epic") // there already
+	out, err := g.gh(ctx, tok, "issue", "create", "--repo", repo, "--title", title, "--body", "Tracked with `task`.", "--label", "epic")
+	m := issueURL.FindSubmatch(out)
+	if err != nil || m == nil {
+		return 0, fmt.Errorf("could not create the issue in %s", repo)
+	}
+	return strconv.Atoi(string(m[1]))
+}
+
+// CloseIssue implements tracker.Issues. Ported from epic_close (dotfiles task/epic.sh).
+func (g *GitHub) CloseIssue(ctx context.Context, ref string) error {
+	repo, n, err := SplitRef(ref)
+	if err != nil {
+		return err
+	}
+	if _, err := g.gh(ctx, g.token(ctx, repo), "issue", "close", n, "--repo", repo); err != nil {
+		return fmt.Errorf("could not close %s", ref)
+	}
+	return nil
+}
+
+// MoveSubIssue implements tracker.Issues. Ported from cmd_move (dotfiles task/epic.sh).
+func (g *GitHub) MoveSubIssue(ctx context.Context, child, from, to string) error {
+	crepo, cn, err := SplitRef(child)
+	if err != nil {
+		return err
+	}
+	trepo, tn, err := SplitRef(to)
+	if err != nil {
+		return err
+	}
+	tok := g.token(ctx, trepo)
+	id, err := g.gh(ctx, tok, "api", "repos/"+crepo+"/issues/"+cn, "--jq", ".id")
+	if err != nil || strings.TrimSpace(string(id)) == "" {
+		return fmt.Errorf("issue not found: %s", child)
+	}
+	cid := strings.TrimSpace(string(id))
+	if frepo, fn, err := SplitRef(from); err == nil { // not linked there any more: nothing to undo
+		_, _ = g.gh(ctx, tok, "api", "-X", "DELETE", "repos/"+frepo+"/issues/"+fn+"/sub_issue", "-F", "sub_issue_id="+cid)
+	}
+	if _, err := g.gh(ctx, tok, "api", "-X", "POST", "repos/"+trepo+"/issues/"+tn+"/sub_issues", "-F", "sub_issue_id="+cid); err != nil {
+		return fmt.Errorf("could not link %s as a sub-issue of %s", child, to)
+	}
+	return nil
+}

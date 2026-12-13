@@ -127,3 +127,23 @@ func (f *Tracker) PRState(_ context.Context, wt string) string {
 	f.call("pr-state " + wt)
 	return f.States[wt]
 }
+
+// NewEpicIssue implements tracker.Issues.
+func (f *Tracker) NewEpicIssue(ctx context.Context, repo, title string) (int, error) {
+	return f.CreateIssue(ctx, repo, title+" [epic]", "")
+}
+
+// CloseIssue implements tracker.Issues.
+func (f *Tracker) CloseIssue(_ context.Context, ref string) error {
+	f.call("close " + ref)
+	return nil
+}
+
+// MoveSubIssue implements tracker.Issues.
+func (f *Tracker) MoveSubIssue(_ context.Context, child, from, to string) error {
+	f.call("move-sub " + child + " " + from + " " + to)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Linked = append(f.Linked, to+" "+child)
+	return nil
+}

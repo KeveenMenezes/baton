@@ -10,6 +10,11 @@ case "$*" in
     *) echo '{"data":{"repository":{"issue":{"title":"Fix it","parent":{"number":1,"repository":{"nameWithOwner":"me/epics"}}}}}}' ;;
     esac ;;
 "issue create --repo me/tool"*) echo 'https://github.com/me/tool/issues/12' ;;
+"api repos/me/tool --jq .has_issues") echo true ;;
+"api repos/me/off --jq .has_issues") echo false ;;
+"label create epic --repo me/tool"*) echo 'label "epic" already exists' >&2; exit 1 ;;
+"issue close 12 --repo me/tool") ;;
+"api -X DELETE repos/me/old/issues/2/sub_issue -F sub_issue_id=9912") echo '{}' ;;
 "api repos/me/tool/issues/12 --jq .id") echo 9912 ;;
 "api -X POST repos/me/epics/issues/1/sub_issues -F sub_issue_id=9912") echo '{}' ;;
 "api repos/me/epics/issues/1/sub_issues"*) printf '%s\n' '{"ref":"me/tool#12","state":"open","labels":"qa","assignees":"me"}' '{"ref":"me/tool#13","state":"closed","labels":"","assignees":""}' ;;
