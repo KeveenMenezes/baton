@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/mux/fake"
+	"github.com/KeveenMenezes/baton/internal/watch/bash"
 )
 
 // open, bg, run-tab, park and open again on an in-memory multiplexer: the task's own workspace in its epic's group.
@@ -78,6 +80,15 @@ func TestOpenParkOnScreen(t *testing.T) {
 	e.closeOnScreen(e.placesOnScreen(r), "")
 	if len(e.placesOnScreen(r)) != 0 {
 		t.Errorf("closed: %q", m.Calls)
+	}
+	// the watch parks a task done upstream in Go (no bash task to run)
+	ok(run("open", "t1", "--no-agent"))
+	md, _ = os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if err := os.WriteFile(filepath.Join(dir, "TASK.md"), []byte(strings.Replace(string(md), "stage: build", "stage: done", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := (goSteps{e: e, Task: bash.Task{Bin: "/nonexistent"}}).Autopark(context.Background()); !strings.Contains(out, "parked t1 (auto, done upstream)") {
+		t.Errorf("watch autopark = %q (%q)", out, m.Calls)
 	}
 	if code, _, errw := run("agent", "t1", "boss"); code == 0 || !strings.Contains(errw, "unknown role") {
 		t.Errorf("bad role = %d %s", code, errw)
