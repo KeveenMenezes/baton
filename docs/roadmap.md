@@ -54,3 +54,17 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
      `~/.config/baton/{roles,templates}/` (`doctor roles`); the hooks are `baton hook …` with the `.sh` as fallback
      (`doctor hooks [--apply]`). Left for 5c: the controller's agent with `epic open`, `epic pick`, the CLAUDE.md part
      of `task hooks`, `migrate-stage --unset-inferred|--to-3`, the e2e in Go.
+   - 5c, in progress (part A done, part B in progress): the e2e in Go (`internal/e2e`, the built binary in
+     temporary roots):
+     - goldens recorded from the bash in place of the parity scripts;
+     - the cycle on mux none and tmux (CI, `BATON_E2E_TMUX=1`) and herdr (locally, `-tags herdr`, a server of its
+       own);
+     - both layouts and `doctor migrate`;
+     - concurrent writers.
+
+     Also in part A: `watch install` waits for launchd's asynchronous bootout; the release is ready (goreleaser,
+     a workflow on `v*` tags, a Homebrew cask in the tap); the clean Linux account runs (`make linux-clean`,
+     docs/linux-clean.md).
+
+     Part B: every integration calls the binary, `visual sync`, the bash removed (`task` becomes a
+     link to `baton`), and config.sh moves into config.toml.
