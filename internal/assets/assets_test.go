@@ -65,10 +65,10 @@ func TestSettingsTemplate(t *testing.T) {
 		t.Errorf("deny: %v", v.Permissions.Deny)
 	}
 	want := map[string]string{
-		"session-start": "sh -c 'command -v baton >/dev/null 2>&1 && exec baton hook session-start || exec bash \"$0\"' '/d/s.sh'",
-		"stop":          "sh -c 'command -v baton >/dev/null 2>&1 && exec baton hook stop || exec bash \"$0\"' '/d/stop.sh'",
-		"post-tool":     "sh -c 'command -v baton >/dev/null 2>&1 && exec baton hook post-tool || exec bash \"$0\"' '/d/post.sh'",
-		"agent-state":   "sh -c 'command -v baton >/dev/null 2>&1 && exec baton hook agent-state || exec bash \"$0\"' '/d/st.sh'",
+		"session-start": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook session-start || exec bash \"$0\"' '/d/s.sh'",
+		"stop":          "sh -c 'command -v baton >/dev/null 2>&1 && baton hook stop || exec bash \"$0\"' '/d/stop.sh'",
+		"post-tool":     "sh -c 'command -v baton >/dev/null 2>&1 && baton hook post-tool || exec bash \"$0\"' '/d/post.sh'",
+		"agent-state":   "sh -c 'command -v baton >/dev/null 2>&1 && baton hook agent-state || exec bash \"$0\"' '/d/st.sh'",
 	}
 	seen := map[string]bool{}
 	for ev, groups := range v.Hooks {

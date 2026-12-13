@@ -28,7 +28,7 @@ func TestDoctorHooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(want), "'/dot/task/hooks/session-start.sh'") || !strings.Contains(string(want), "exec baton hook stop") {
+	if !strings.Contains(string(want), "'/dot/task/hooks/session-start.sh'") || !strings.Contains(string(want), "&& baton hook stop ||") {
 		t.Fatalf("settings: %s", want)
 	}
 	must0(t, store.WriteSettings(filepath.Join(root, "t2"), want))

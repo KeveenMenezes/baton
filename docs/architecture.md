@@ -105,7 +105,7 @@ tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem 
 | `agent-state` | every event | the agents' registry (ADR 0009) |
 
 Until the bash `task` retires (5c) each line falls back to the bash hook when `baton` is not in PATH:
-`sh -c 'command -v baton >/dev/null 2>&1 && exec baton hook stop || exec bash "$0"' '<dotfiles>/task/hooks/stop-reminder.sh'`.
+`sh -c 'command -v baton >/dev/null 2>&1 && baton hook stop || exec bash "$0"' '<dotfiles>/task/hooks/stop-reminder.sh'`.
 `baton doctor hooks [--apply]` brings every task's and vault epic's settings to the template (a dry run by default).
 
 The roles and templates are embedded (`internal/assets`); `~/.config/baton/roles/<name>.md` (or `templates/`)
