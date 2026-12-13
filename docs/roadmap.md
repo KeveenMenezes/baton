@@ -25,6 +25,13 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
      cycle's effects on herdr (ADR 0005), `baton watch` with its launchd agent in place of `task watch`. Still in
      bash: opening, parking and closing tasks on screen, the preflight, the map pane, the steps `watch` runs as
      `task` subprocesses (epic sync, autopark, PR sync and nudge).
-   - 4b: tmux and none complete, embedded roles, Linux. Done: `config.toml` with spaces (`baton config
-     path|show|check|init`; the environment still wins, so the bash passes its values; ADR 0006).
-5. **Retire the bash tool**: TUI (board, hub, cycle panel) in Bubble Tea; the e2e in Go.
+   - 4b, done: `config.toml` with spaces (`baton config path|show|check|init`; the environment still wins, so the
+     bash passes its values; ADR 0006).
+   - 4c, done: `mux = "tmux"|"none"` complete, the agents' state from Claude's hooks (`baton hook agent-state`,
+     `internal/agentstate`), the preflight and the tester's tools in config.toml (`[[preflight]]`, `[roles.<role>]
+     brief`, `baton preflight`, `start-tester` in Go), `baton watch install` as a `systemd --user` unit on Linux, a
+     portability test and CI on ubuntu and macOS with tmux (ADR 0008). Left for 5: opening, parking and closing
+     tasks on screen, the embedded roles/templates/hooks, the clean-account test and the release (goreleaser, tap).
+5. **Retire the bash tool**: the task's life cycle in Go (new, open, park, close, agent, pr-body), roles, templates
+   and hooks embedded with a user override, a clean Linux account, releases (goreleaser, Homebrew tap); TUI (board,
+   hub, cycle panel) in Bubble Tea; the e2e in Go.

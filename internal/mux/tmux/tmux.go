@@ -90,7 +90,7 @@ const (
 	nFields
 )
 
-// paneFormat is one line per pane, tab-separated. #{@baton_label} in a pane's line is its session's (tmux looks an
+// paneFormat is one line per pane, its fields parted by sep. #{@baton_label} in a pane's line is its session's (tmux looks an
 // option up in the pane, then the window, then the session); only sessions set it.
 // sep parts the fields of a -F format: printable ASCII, since tmux before 3.4 prints a tab (any control character)
 // as "_".

@@ -3,8 +3,9 @@
 # An environment variable still wins over this file (the bash `task` passes its own values): see `baton config show`.
 # Paths take ~ and $VARS.
 
-# Multiplexer: herdr | tmux | none. Default herdr. With tmux, a task's session carries the option @baton_task = "<id>"
-# (tmux set -t <session> @baton_task <id>); none prints what to run. tmux_socket names another server (tmux -L).
+# Multiplexer: herdr | tmux | none. Default herdr. With tmux, a task's session is the one named, or labelled, after the
+# task: id 8880-migracao gives "8880 migracao" (tmux new -s "8880 migracao", or tmux set -t <session> @baton_label
+# "8880 migracao"); none prints what to run. tmux_socket names another server (tmux -L name, or a socket's path).
 # mux = "herdr"
 # tmux_socket = ""
 

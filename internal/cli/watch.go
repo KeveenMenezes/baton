@@ -21,7 +21,7 @@ import (
 
 func init() {
 	register(Command{Name: "watch", Usage: "watch [--once] [--interval S] | install | uninstall | status",
-		Summary: "the daemon: epic sync, autopark, blocked-agent notifications and the PRs of tasks in ship",
+		Summary: "the daemon: epic sync, autopark, blocked-agent notifications and the PRs of tasks in ship (install: launchd on macOS, systemd --user on Linux)",
 		Run:     runWatch})
 }
 
@@ -193,7 +193,7 @@ func (e *env) watchInstall(ctx context.Context) error {
 			Home: e.Watch.Home, Log: e.Watch.Log}
 		err = a.Install(ctx, launchd.Render(p))
 	case systemd.Agent:
-		u := systemd.Unit{Description: e.Prog + " watch (baton): the task cycle's daemon", Program: realDir(self),
+		u := systemd.Unit{Description: e.Prog + " watch: the task cycle's daemon (baton)", Program: realDir(self),
 			Args: []string{"watch"}, Env: env, Home: e.Watch.Home, Log: e.Watch.Log}
 		err = a.Install(ctx, systemd.Render(u), e.Watch.Log)
 	}

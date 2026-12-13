@@ -10,7 +10,17 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
 > `summary`, `accept`, `finding`, `stage`, `ready`, `approve`, `map`), the reads (`status`, `list`, `map render`,
 > `stats`) and the trackers (`tracker`: GitHub and Azure Boards) on the bash tool's folder layout, and the bash tool
 > calls it for those commands. On herdr, baton runs the cycle's screen work itself (stage labels, notifications,
-> role agents parked, started and briefed) and `baton watch` is the daemon (`baton watch install`: a launchd agent).
+> role agents parked, started and briefed, the tester's preflight) on herdr, tmux or none, and `baton watch` is the
+> daemon (`baton watch install`: a launchd agent on macOS, a `systemd --user` unit on Linux).
+
+## Without herdr
+- **tmux:** `mux = "tmux"` in config.toml (`tmux_socket` for another server). A tmux session is a workspace, a
+  window a tab; baton labels them, starts and briefs the agents and notifies (tmux and the desktop).
+- **none:** `mux = "none"`: baton prints the agent's command and briefing for you to run in any terminal.
+- **The agents' state** comes from Claude Code's hooks: add `baton hook agent-state` to every event of the
+  project's `.claude/settings.json` (SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse,
+  Notification, Stop, SessionEnd), and `baton status`/`list`/`watch` show each agent working, idle or blocked
+  ([ADR 0008](docs/adr/0008-tmux-none-registry-preflight.md)).
 
 ## Ideas
 - **Notes are the memory.** Each task is a Markdown note (an Obsidian vault works) that survives context
@@ -25,7 +35,7 @@ go install github.com/KeveenMenezes/baton/cmd/baton@latest   # or: make build &&
 ## Config
 `~/.config/baton/config.toml` (`$XDG_CONFIG_HOME/baton/`, or the file `BATON_CONFIG` names) holds the spaces (where
 tasks live: root, repos, tracker, accounts), the multiplexer, the roles' models, the notes' limits and the watch
-timings:
+timings, the checks to run before the tester and what a role has besides the generic tools:
 ```sh
 baton config init    # a commented template
 baton config check   # validate it (an invalid file stops every command)
@@ -42,6 +52,16 @@ folders holding `<id>/` and `_epics/<id>/`), its vaults as `BATON_NOTES` and its
 [docs/architecture.md](docs/architecture.md#the-seam-with-the-bash-task-fase-2), the decision in
 [ADR 0006](docs/adr/0006-config-file.md). Without a file and without `BATON_ROOTS`: `~/baton/notes`.
 Paths take `~` and `$VARS` and must come out absolute (an unset variable is an error).
+```toml
+[[preflight]]            # baton preflight <task>: before the tester starts; GitHub is always checked
+name = "VPN"
+command = "nc -z -w 2 10.0.0.1 443"   # run with sh -c; exit 0 = ok
+message = "VPN off"
+spaces = ["work"]        # only for these spaces (default: all)
+
+[roles.tester]
+brief = "Also the read-only SQL client `mysql-ro`."
+```
 
 ## Contributing (people and agents)
 Start with [AGENTS.md](AGENTS.md), then [docs/architecture.md](docs/architecture.md). `make check` must be green.

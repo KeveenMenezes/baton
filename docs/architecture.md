@@ -118,7 +118,12 @@ with its source.
 | `TASK_MD_MAX_KB` / `EPIC_MD_MAX_KB` | note size limits for `lint` (12 / 10) |
 | `TASK_STAGE_BY` | who a stage move is recorded as (default `user`) |
 | `TASK_BATON_EFFECTS` | `bash`: every effect goes back to the bash (baton runs none) |
-| `BATON_MUX` | `herdr` (default) or `none` (no multiplexer: effects go back to the bash) |
+| `BATON_MUX` | `herdr` (default), `tmux` or `none` (no multiplexer: baton prints the agents' commands; ADR 0008) |
+| `BATON_TMUX_SOCKET` | the tmux server: a socket name (`tmux -L`) or a path (`-S`); default tmux's own |
+| `BATON_STATE_DIR` | the agents' registry folder's parent (default `${XDG_STATE_HOME:-~/.local/state}/baton`) |
+| `TASK_BRIEF_<role>` | what the role has besides the generic tools, appended to its briefing (`[roles.<role>] brief`) |
 | `HERDR_BIN_PATH` | the herdr binary (default `herdr` on `PATH`) |
 | `TASK_BIN` | the bash `task` that `baton watch` calls for the steps still in bash |
-| `TASK_WATCH_INTERVAL` / `TASK_WATCH_SYNC_EVERY` / `TASK_AUTOPARK_EVERY` / `TASK_PR_CACHE_TTL` | watch timings in seconds (60 / 900 / 900 / 300); `baton watch install` puts them in the launchd agent when set |
+| `TASK_WATCH_INTERVAL` / `TASK_WATCH_SYNC_EVERY` / `TASK_AUTOPARK_EVERY` / `TASK_PR_CACHE_TTL` | watch timings in seconds (60 / 900 / 900 / 300); `baton watch install` puts them in the launchd agent (systemd unit) when set |
+| `BATON_WATCH_SERVICE` | what `baton watch install` writes: `launchd` (default on macOS) or `systemd` (elsewhere: a `systemd --user` unit) |
+| `BATON_SYSTEMD_USER` | the systemd user unit folder (default `${XDG_CONFIG_HOME:-~/.config}/systemd/user`) |
