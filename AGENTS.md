@@ -21,7 +21,7 @@ internal/cli        commands, one file each, registered in init(); no I/O of its
 internal/model      domain types; imports nothing of ours; pure
 internal/cycle      the build → check → ship state machine; pure (reference package for conventions)
 internal/memory     Log rotation and size limits of notes; pure (text in, text out)
-internal/store      notes + state on disk (port: store.Store); the only package that touches the notes folder
+internal/store      notes + state on disk, vault or old layout (port: store.Store); the only package that touches the notes
 internal/tracker    upstream work items (port + adapters github/, azure/)
 internal/mux        multiplexer (port + adapters herdr/, tmux/, none/)
 internal/agent      agent runtime (port + adapter claude/)

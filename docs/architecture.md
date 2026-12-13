@@ -32,7 +32,7 @@ flowchart LR
 | `internal/mapgraph` | `map render`: layered drawing of the change map in box characters (no graph-easy), work order, legend | `cycle`, `model` | none |
 | `internal/board` | the rows of `status` and `list` (JSON and text) from tasks + a mux snapshot | `model`, `mux` (types) | none |
 | `internal/config` | `config.toml` (spaces, mux, roles, limits, watch; `Load`, `Parse`, `Init`) and `Env`: each setting from the environment, else the file, else its default, with its source (ADR 0006) | – | reads the config file; `init` writes it |
-| `internal/store` | notes + state | `model`, `cycle`, `memory`, `config` | notes folder |
+| `internal/store` | notes + state, in either layout (vault or old); `doctor migrate`'s plan and moves | `model`, `cycle`, `memory`, `config` | notes folder |
 | `internal/tracker[/…]` | the port (`Item`, `Start`, `PRLine`); `github/` (gh with the folder's account: PR line, issue, start = assign + linked branch), `azure/` (Boards REST with a token from az, sent in a header, never on a command line), `prcache/` (the PR line cache, the bash's files), `fake/` | `model`, `config` | network via adapters, cache files |
 | `internal/screen` | runs the cycle's effects on the multiplexer (stage tokens, ready notification, role agents parked, started and briefed); hands the rest back to the bash (ADR 0005) | `model`, `cycle`, `board`, `mux`, `agent`, `config` | through the ports; the notes through an interface |
 | `internal/watch` | `baton watch`: the daemon's loop and stamps, the blocked-agent notification, the ship tick; adapters `bash/` (the task commands it still runs: epic sync, autopark, `__cycle-tick`) and `launchd/` (install, uninstall, status) | `model`, `config`, `memory`, `mux`, `store` | the cache folder (`~/.cache/task`), `task` subprocesses, `plutil`/`launchctl` |
@@ -42,30 +42,33 @@ flowchart LR
 The table is enforced by `internal/archtest`.
 
 ## Data on disk
-**Today** (Fase 2) baton reads and writes the layout of the bash `task`, under the roots in `BATON_ROOTS`
-(colon-separated; else every space's root in `~/.config/baton/config.toml`, ADR 0006):
+baton reads and writes the layout of the bash `task`, under the roots in `BATON_ROOTS` (colon-separated; else every
+space's root in `~/.config/baton/config.toml`, ADR 0006). A space with a notes vault (`notes` in the file, or
+`BATON_NOTES`, positional to `BATON_ROOTS`) keeps its notes there and its code in the root (ADR 0007):
 ```
-<root>/<id>/TASK.md                the task's note: Context, Plan, Decisions, Next step, Log
-<root>/<id>/LOG.md                 older Log entries (memory.Rotate moves them)
-<root>/<id>/.task/state.json       stage, rounds, stage_log, ready proposal, plan approval, check decision
-<root>/<id>/.task/acceptance.json  acceptance criteria (only the tester flips them)
-<root>/<id>/.task/review.json      review findings
-<root>/<id>/.task/map.json         the change map
-<root>/_epics/<id>/EPIC.md         the epic: goal, shared decisions (+ its LOG.md)
+<notes>/tasks/<id>/<id>.md         the task's note: front matter (epic: "[[<epic>]]", ticket…), Context, Plan, Decisions, Next step, Log
+<notes>/tasks/<id>/<id>.log.md     older Log entries (memory.Rotate moves them)
+<notes>/tasks/<id>/.task/state.json       stage, rounds, stage_log, ready proposal, plan approval, check decision
+<notes>/tasks/<id>/.task/acceptance.json  acceptance criteria (only the tester flips them)
+<notes>/tasks/<id>/.task/review.json      review findings
+<notes>/tasks/<id>/.task/map.json         the change map
+<notes>/epics/<id>/<id>.md         the epic: goal, shared decisions (+ its <id>.log.md)
+<root>/<id>/<repo>                 one git worktree per repository, CLAUDE.md and .claude/: the agent runs here
+<root>/_epics/<id>/                CLAUDE.md and .claude/: the controller runs here
 ${XDG_CACHE_HOME:-~/.cache}/task/pr/<worktree, / → _>  the last PR line of a worktree (TASK_PR_CACHE_TTL)
 ```
-A task is named by its id, `.` (the current folder) or a folder. While the bash still writes these files the store
-takes the bash's locks and formats and keeps unknown keys (ADR 0004).
+The old layout, for a space without a vault and for the notes not migrated yet, keeps everything in the root:
+`<root>/<id>/TASK.md`, `LOG.md`, `.task/`, `analises/` beside the worktrees, `<root>/_epics/<id>/EPIC.md`. `store`
+resolves the vault first, then the old layout, so both work at once; `baton doctor migrate` moves a task or an epic
+from one to the other (`store.PlanTask`, `PlanEpic`, `Migrate`). A `store.Ref` carries `Dir` (the code folder),
+`NoteDir` (where `.task/`, `analises/` and the log are) and `Note` (the note file).
 
-**Next** (Fase 3) notes and code live apart (ADR 0002):
-```
-<notes>/tasks/<id>/<id>.md         the task's note: front matter (stage, epic: "[[<epic>]]", ticket, repos…) + memory
-<notes>/tasks/<id>/<id>.log.md     older Log entries
-<notes>/tasks/<id>/.task/          cycle history, acceptance criteria, review findings, change map, PR cache
-<notes>/epics/<id>/<id>.md         the epic: goal, shared decisions
-<worktrees>/<id>/<repo>            one git worktree per repository; the agent runs here
-```
-The front matter is the single source of the fields people query (Obsidian Bases, the board); only baton writes it.
+A task is named by its id, `.` (the current folder: the code folder or anything under it, or the note's folder) or a
+folder. While the bash still writes these files the store takes the bash's locks and formats and keeps unknown keys
+(ADR 0004).
+
+**Next** (Fase 3b): the stage in the front matter (the single source of the fields people query, written only by
+baton), Obsidian Bases views, the epic's Tasks block as a view.
 
 ## Agents and hooks
 baton starts role agents through `agent.Runtime` in panes from `mux.Mux`. Agent hooks (session start, stop,
@@ -94,6 +97,7 @@ with its source.
 | `BATON_CONFIG` | the config file (default `${XDG_CONFIG_HOME:-~/.config}/baton/config.toml`) |
 | `BATON_ROOTS` | notes roots, colon-separated (with it the file's `[[spaces]]` are left out whole) |
 | `BATON_SPACES` | the roots' names, colon-separated |
+| `BATON_NOTES` | each root's notes vault, colon-separated by position (an empty entry: that root keeps its notes; ADR 0007) |
 | `BATON_EFFECTS` | file the effects are appended to (none: dropped) |
 | `BATON_PROG` | the program name in messages (`task` when the bash calls) |
 | `BATON_LOG_KEEP` / `TASK_LOG_KEEP` | Log entries a note keeps (default 8) |

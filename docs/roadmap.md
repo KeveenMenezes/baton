@@ -14,6 +14,10 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
      Its criteria were run again on the main with herdr and config.toml in (task-v2-fixes): `map render` got two fixes
      (usage text, edges that swap rows in one gap).
 3. **Storage and Obsidian**: notes apart from worktrees, wikilinks, Bases views; `baton doctor migrate`.
+   - 3a, done: the notes move to a vault per space (`notes`, `BATON_NOTES`), the code folders stay; both layouts at
+     once in `store` and the bash; `epic: "[[<epic>]]"`; the note reaches the agent through the SessionStart hook;
+     `baton doctor migrate` (ADR 0007).
+   - 3b: the stage in the front matter, Obsidian Bases views, the epic's Tasks block as a view.
 4. **Decouple and port**: mux adapters herdr/tmux/none, agent runtime adapter, config.toml, Linux.
    - 4a, done: the `mux` port writes (herdr adapter, in-memory fake), `agent/claude`, `internal/screen` runs the
      cycle's effects on herdr (ADR 0005), `baton watch` with its launchd agent in place of `task watch`. Still in

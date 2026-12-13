@@ -1,6 +1,6 @@
 # 0002 — Notes apart from code
 
-- Status: accepted
+- Status: accepted; revised by 0007 (the notes move out, the worktrees stay)
 - Date: 2026-12-12
 
 ## Context

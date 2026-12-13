@@ -31,8 +31,11 @@ baton config init    # a commented template
 baton config check   # validate it (an invalid file stops every command)
 baton config show    # the values in use and where each came from: env, file or default
 ```
+A space's `notes` key names an Obsidian vault for its notes (`tasks/<id>/<id>.md`, `epics/<id>/<id>.md`); the code
+stays in `root`, one folder per task. `baton doctor migrate --all` (a dry run; `--apply` to move) brings older tasks
+over ([ADR 0007](docs/adr/0007-notes-move-out-code-stays.md)).
 An environment variable still wins over the file: the bash `task` passes its roots as `BATON_ROOTS` (colon-separated
-folders holding `<id>/TASK.md` and `_epics/<id>/EPIC.md`) and its other values; the variables are in
+folders holding `<id>/` and `_epics/<id>/`), its vaults as `BATON_NOTES` and its other values; the variables are in
 [docs/architecture.md](docs/architecture.md#the-seam-with-the-bash-task-fase-2), the decision in
 [ADR 0006](docs/adr/0006-config-file.md). Without a file and without `BATON_ROOTS`: `~/baton/notes`.
 Paths take `~` and `$VARS` and must come out absolute (an unset variable is an error).
