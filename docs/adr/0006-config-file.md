@@ -37,7 +37,9 @@ the environment it builds today.
   checks the file and tells the agent once, which is where it surfaces.
 - `mux = "tmux"` is refused until the tmux adapter exists, so the file never promises what baton does not run.
 - `baton watch install` writes `BATON_ROOTS` into the launchd agent only when the environment gave the roots; with
-  the spaces in the file it passes `BATON_CONFIG` / `XDG_CONFIG_HOME`, and the daemon reads the same file.
+  the spaces in the file it passes `BATON_CONFIG` / `XDG_CONFIG_HOME`, and the daemon reads the same file (its
+  `[watch]` timings included). The timings set in `config.sh` (`TASK_WATCH_INTERVAL`, `TASK_WATCH_SYNC_EVERY`,
+  `TASK_AUTOPARK_EVERY`, `TASK_PR_CACHE_TTL`) go into the agent when set: the daemon does not source `config.sh`.
 - Two sources while the bash lives: a value in both `config.sh` and `config.toml` takes the `config.sh` one when
   `task` calls; `baton config show` says which. Retiring `config.sh` is Fase 5.
 - A new key needs the struct, the validation, `Settings()` and the template; the strict decode catches typos.

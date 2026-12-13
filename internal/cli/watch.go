@@ -145,8 +145,11 @@ func (e *env) watchInstall(ctx context.Context) error {
 	if strings.HasPrefix(e.Sources["spaces"], "env") {
 		env["BATON_ROOTS"] = strings.Join(e.st.Roots, ":")
 	}
+	// The timings from the environment (config.sh through BATON_PASS) go too: the daemon does not source config.sh
+	// as the bash task watch did. [watch] in config.toml reaches it by the file itself.
 	for _, k := range []string{"TASK_DOTFILES", "TASK_CONFIG", "HERDR_BIN_PATH", "XDG_CACHE_HOME", "TASK_NOTIFY", "TASK_WATCH_LABEL",
-		"TASK_WORK_GH_ORGS", "TASK_PERSONAL_REPOS_DIR", "BATON_SPACES", "BATON_CONFIG", "XDG_CONFIG_HOME"} {
+		"TASK_WORK_GH_ORGS", "TASK_PERSONAL_REPOS_DIR", "BATON_SPACES", "BATON_CONFIG", "XDG_CONFIG_HOME",
+		"TASK_WATCH_INTERVAL", "TASK_WATCH_SYNC_EVERY", "TASK_AUTOPARK_EVERY", "TASK_PR_CACHE_TTL"} {
 		if v := host.Getenv(k); v != "" {
 			env[k] = v
 		}

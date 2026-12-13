@@ -132,3 +132,61 @@ func TestWatchInstallKeepsConfigSpaces(t *testing.T) {
 		t.Errorf("plist with the file's spaces:\n%s", b)
 	}
 }
+
+// The watch timings set in config.sh reach the daemon only through the plist (it does not source config.sh, as the
+// bash task watch did); unset, they stay out and the daemon takes [watch] or the defaults.
+func TestWatchInstallTimings(t *testing.T) {
+	timings := map[string]string{"TASK_WATCH_INTERVAL": "30", "TASK_WATCH_SYNC_EVERY": "600", "TASK_AUTOPARK_EVERY": "1200", "TASK_PR_CACHE_TTL": "120"}
+	for _, set := range []bool{true, false} {
+		home := t.TempDir()
+		dot := filepath.Join(home, "dotfiles")
+		_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
+		bin := filepath.Join(dot, "bin", "task")
+		_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
+		env := map[string]string{"HOME": home, "TASK_BIN": bin, "TASK_LAUNCHAGENTS": filepath.Join(home, "LA"),
+			"TASK_WATCH_LAUNCHCTL": "0", "PATH": "/usr/bin:/bin"}
+		if set {
+			for k, v := range timings {
+				env[k] = v
+			}
+		}
+		_, run := fixture(t, env)
+		launchRun = func(context.Context, string, ...string) (string, error) { return "", nil }
+		t.Cleanup(func() { launchRun = nil })
+		must(t)(run("watch", "install"))
+		b, _ := os.ReadFile(filepath.Join(home, "LA", "dev.task.watch.plist"))
+		for k, v := range timings {
+			if got := strings.Contains(string(b), "<key>"+k+"</key>\n    <string>"+v+"</string>"); got != set {
+				t.Errorf("set=%v: %s in the plist = %v\n%s", set, k, got, b)
+			}
+		}
+	}
+}
+
+// [watch] in config.toml reaches the daemon by the file itself (BATON_CONFIG goes in the plist): sync_every = 60
+// makes a second round a minute later sync again, where the default (900) would not.
+func TestWatchConfigTimings(t *testing.T) {
+	for _, c := range []struct {
+		toml string
+		want string
+	}{{"[watch]\nsync_every = 60\n", "sync,autopark,sync"}, {"", "sync,autopark"}} {
+		home := t.TempDir()
+		dot := filepath.Join(home, "dotfiles")
+		_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
+		bin := filepath.Join(dot, "bin", "task")
+		_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
+		cfg := filepath.Join(home, "c.toml")
+		_ = os.WriteFile(cfg, []byte(c.toml), 0o644)
+		_, run := fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "BATON_CONFIG": cfg,
+			"XDG_CACHE_HOME": filepath.Join(home, "cache"), "PATH": "/usr/bin:/bin"})
+		host.Mux = &fake.Mux{}
+		steps := &fakeSteps{}
+		watchSteps = steps
+		t.Cleanup(func() { watchSteps = nil })
+		must(t)(run("watch", "--once"))
+		must(t)(run("watch", "--once"))
+		if got := strings.Join(steps.calls, ","); got != c.want {
+			t.Errorf("config %q: steps %s, want %s", c.toml, got, c.want)
+		}
+	}
+}

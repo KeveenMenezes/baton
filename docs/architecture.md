@@ -103,4 +103,4 @@ with its source.
 | `BATON_MUX` | `herdr` (default) or `none` (no multiplexer: effects go back to the bash) |
 | `HERDR_BIN_PATH` | the herdr binary (default `herdr` on `PATH`) |
 | `TASK_BIN` | the bash `task` that `baton watch` calls for the steps still in bash |
-| `TASK_WATCH_INTERVAL` / `TASK_WATCH_SYNC_EVERY` / `TASK_AUTOPARK_EVERY` / `TASK_PR_CACHE_TTL` | watch timings in seconds (60 / 900 / 900 / 300) |
+| `TASK_WATCH_INTERVAL` / `TASK_WATCH_SYNC_EVERY` / `TASK_AUTOPARK_EVERY` / `TASK_PR_CACHE_TTL` | watch timings in seconds (60 / 900 / 900 / 300); `baton watch install` puts them in the launchd agent when set |
