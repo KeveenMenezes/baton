@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/model"
@@ -165,9 +166,11 @@ func doctorMigrateStage(e *env, out io.Writer, args []string) error {
 		e.info("every active task already has a state")
 		return nil
 	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0) // the bash's column -t
 	for _, r := range rows {
-		fmt.Fprintf(out, "%s\t%s\tstage not set\n", r.Epic, r.ID)
+		fmt.Fprintf(tw, "%s\t%s\tstage not set\n", r.Epic, r.ID)
 	}
+	_ = tw.Flush()
 	if apply {
 		e.info("empty states written (.task/state.json): set each stage with task stage <id> <stage>")
 	} else {

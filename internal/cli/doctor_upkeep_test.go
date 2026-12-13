@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -52,7 +53,7 @@ func TestDoctorMigrateStage(t *testing.T) {
 	ok := must(t)
 	state := filepath.Join(dir, ".task", "state.json")
 	out := ok(run("doctor", "migrate-stage"))
-	if !strings.Contains(out, "t1\tstage not set") {
+	if !regexp.MustCompile(`t1 +stage not set`).MatchString(out) {
 		t.Errorf("dry run:\n%s", out)
 	}
 	if _, err := os.Stat(state); err == nil {
