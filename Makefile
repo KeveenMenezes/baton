@@ -14,6 +14,6 @@ fmt:
 	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
 lint:
-	@command -v golangci-lint >/dev/null && golangci-lint run || echo "golangci-lint not installed: skipped (CI runs it)"
+	@if command -v golangci-lint >/dev/null; then golangci-lint run; else go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest run; fi
 
 check: fmt vet test lint

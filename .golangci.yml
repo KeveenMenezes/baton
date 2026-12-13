@@ -6,6 +6,13 @@ linters:
     - misspell
     - revive
     - unconvert
+  settings:
+    errcheck:
+      # CLI output to stdout/stderr: a failed write there has nowhere to be reported
+      exclude-functions:
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - fmt.Fprint
 formatters:
   enable:
     - gofmt
