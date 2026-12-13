@@ -19,7 +19,7 @@ func (e *env) relayout(out io.Writer, epic string, apply bool) error {
 	ep := e.epicOf(id)
 	plan, err := s.RelayoutPlan(ctx, ep)
 	if err != nil {
-		return fmt.Errorf("%w: the multiplexer is not running (%v)", errNotOnScreen, err)
+		return fmt.Errorf("%w: the multiplexer is not running: %w", errNotOnScreen, err)
 	}
 	mode := s.Mode(ctx)
 	if !s.Mux.Groups(ctx) && mode == "tabs" {
