@@ -1,6 +1,6 @@
 package model
 
-import "time"
+import "strconv"
 
 // Stage is a step of the task cycle (build → check → ship) or one of its exits (done, discarded, paused).
 type Stage string
@@ -40,27 +40,98 @@ type Task struct {
 	Epic   string // the epic's ID; empty when the task has none
 	Ticket string // tracker reference (owner/repo#n, AB#id); empty when local
 	Repos  []string
+	Dir    string // the task's folder (its note is Dir/TASK.md)
 }
 
-// Transition is one entry of a task's stage history.
+// Stamp is when something happened, as the state file keeps it: local time with its offset
+// ("2006-01-02T15:04:05-0700") and the Unix seconds.
+type Stamp struct {
+	At string
+	TS int64
+}
+
+// Transition is one entry of a task's stage history (stage_log).
 type Transition struct {
-	From, To Stage
-	At       time.Time
-	By       string // "user", "implementer", …
+	Stage Stage
+	From  Stage // StageNone for the first one
+	Stamp
+	By string // "user", "agent", …
 }
 
-// Ready is an agent's proposal to move on; the user confirms it.
+// Ready is an agent's proposal to move on; the user confirms it. Kind "plan" is the plan waiting for gate 1, with
+// the plan's check decision.
 type Ready struct {
 	Next Stage
-	Note string
+	From Stage
+	Stamp
+	Note     string
+	Kind     string
+	Check    string // yes | no; "" when the proposal carries none
+	CheckWhy string
 }
 
-// State is the cycle state of a task (today's .task/state.json).
+// Check phases: the fresh reviewer first, then the tester.
+const (
+	PhaseReview = "review"
+	PhaseTest   = "test"
+)
+
+// State is the cycle state of a task (.task/state.json).
 type State struct {
 	Stage        Stage
-	Rounds       int  // times the task came back to build from check or ship
-	CheckNeeded  bool // the plan's check decision: a fresh reviewer, then the tester
-	PlanApproved bool
+	StageLog     []Transition
 	Ready        *Ready
-	History      []Transition
+	Rounds       int  // times the task came back to build from check or ship
+	PlanApproved bool // gate 1
+	CheckPhase   string
+	EnvBlocked   []string // what only the user can fix before the tester starts
+	Check        string   // the plan's check decision: yes | no; "" before there is one (counts as yes)
+	CheckWhy     *string  // nil: null (approved with no reason given)
+}
+
+// CheckNeeded reports whether the task goes through the check (no decision counts as yes).
+func (s State) CheckNeeded() bool { return s.Check != "no" }
+
+// Criterion is one acceptance criterion (.task/acceptance.json); only the tester flips Passes.
+type Criterion struct {
+	ID          string
+	Description string
+	Steps       []string
+	Passes      bool
+	At          string // when it was last run; "" when never
+	Note        string
+}
+
+// Finding is one review finding (.task/review.json).
+type Finding struct {
+	ID       string
+	Severity string // blocking | minor
+	File     string
+	Line     int // 0 when none
+	Summary  string
+	Status   string // open | fixed | accepted
+	SHA      string // the commit the reviewer looked at
+}
+
+// Loc is "file[:line]".
+func (f Finding) Loc() string {
+	if f.Line != 0 {
+		return f.File + ":" + strconv.Itoa(f.Line)
+	}
+	return f.File
+}
+
+// PR is one pull request of the task, as the last sync saw it (.task/pr.json).
+type PR struct {
+	Repo   string
+	Number int
+	Merged bool
+	Draft  bool
+	State  string
+}
+
+// PRs is the task's pull requests; Stale when the last sync failed and these are older.
+type PRs struct {
+	PRs   []PR
+	Stale bool
 }

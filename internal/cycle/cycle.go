@@ -2,7 +2,8 @@ package cycle
 
 import (
 	"fmt"
-	"time"
+	"regexp"
+	"strings"
 
 	"github.com/KeveenMenezes/baton/internal/model"
 )
@@ -29,9 +30,52 @@ func Normalize(s string) model.Stage {
 	return model.Stage(s)
 }
 
+// NormalizeState maps the older stage names a state file may hold (stage, its history, the proposal).
+// Ported from CYCLE_EN_JQ (dotfiles task/cycle.sh), which state_read applies.
+func NormalizeState(st model.State) model.State {
+	st.Stage = Normalize(string(st.Stage))
+	if st.StageLog != nil {
+		log := make([]model.Transition, len(st.StageLog))
+		for i, t := range st.StageLog {
+			t.Stage, t.From = Normalize(string(t.Stage)), Normalize(string(t.From))
+			log[i] = t
+		}
+		st.StageLog = log
+	}
+	if st.Ready != nil {
+		r := *st.Ready
+		r.Next, r.From = Normalize(string(r.Next)), Normalize(string(r.From))
+		st.Ready = &r
+	}
+	return st
+}
+
 // Valid reports whether s is a stage or an exit.
 func Valid(s model.Stage) bool {
 	for _, v := range append(append([]model.Stage{}, Stages...), Exits...) {
+		if s == v {
+			return true
+		}
+	}
+	return false
+}
+
+// InvalidStage is the error for a stage that is neither a stage nor an exit.
+func InvalidStage(s model.Stage) error {
+	return fmt.Errorf("stage '%s': one of %s or an exit: %s", s, join(Stages), join(Exits))
+}
+
+func join(ss []model.Stage) string {
+	out := make([]string, len(ss))
+	for i, s := range ss {
+		out[i] = string(s)
+	}
+	return strings.Join(out, " ")
+}
+
+// IsStage reports whether s is one of the cycle's steps (not an exit, not none).
+func IsStage(s model.Stage) bool {
+	for _, v := range Stages {
 		if s == v {
 			return true
 		}
@@ -63,21 +107,33 @@ func StepOK(prev, next model.Stage, checkNeeded bool) bool {
 	return false
 }
 
-// Move applies next to st: a step back to build from check or ship starts a new round; a first stage or a
-// colleague's PR round (ship → build) needs the plan approved again. It returns an error only for an invalid
-// stage; whether the step is usual is StepOK's question.
-func Move(st model.State, next model.Stage, by string, at time.Time) (model.State, error) {
-	if !Valid(next) {
-		return st, fmt.Errorf("stage %q: one of %v or an exit: %v", next, Stages, Exits)
+// Unusual is the warning for a step StepOK refuses (the caller asks "move anyway?").
+func Unusual(id string, prev, next model.Stage) string {
+	return fmt.Sprintf("%s: %s → %s is not a usual step (build → check → ship, back to build, done only from ship)",
+		Label(id), prev, next)
+}
+
+var numbered = regexp.MustCompile(`^([0-9]+)-(.+)$`)
+
+// Label is how a task is named in messages: "8880 · slug" for a numbered id, else the id.
+// Ported from task_label (dotfiles bin/task).
+func Label(id string) string {
+	if m := numbered.FindStringSubmatch(id); m != nil {
+		return m[1] + " · " + m[2]
 	}
-	prev := st.Stage
-	if next == model.StageBuild && (prev == model.StageCheck || prev == model.StageShip) {
-		st.Rounds++
+	return id
+}
+
+// ParseCheck reads a --check value: "yes", "no" or "no: <why>" (case and spaces before the colon ignored).
+// Ported from check_parse (dotfiles task/cycle.sh).
+func ParseCheck(s string) (v, why string, err error) {
+	head, rest, has := strings.Cut(s, ":")
+	v = strings.ReplaceAll(strings.ToLower(head), " ", "")
+	if has {
+		why = strings.TrimLeft(rest, " ")
 	}
-	if prev == model.StageNone || (prev == model.StageShip && next == model.StageBuild) {
-		st.PlanApproved = false
+	if v != "yes" && v != "no" {
+		return "", "", fmt.Errorf(`--check: yes or no (optionally "no: <why>")`)
 	}
-	st.History = append(st.History, model.Transition{From: prev, To: next, At: at, By: by})
-	st.Stage, st.Ready = next, nil
-	return st, nil
+	return v, why, nil
 }
