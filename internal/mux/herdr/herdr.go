@@ -373,7 +373,9 @@ func (m Mux) ReportGroup(ctx context.Context, group string, md mux.Metadata) err
 }
 
 // CloseTab implements mux.Mux.
-func (m Mux) CloseTab(ctx context.Context, id string) error { return m.call(ctx, nil, "tab", "close", id) }
+func (m Mux) CloseTab(ctx context.Context, id string) error {
+	return m.call(ctx, nil, "tab", "close", id)
+}
 
 // RenameTab implements mux.Mux.
 func (m Mux) RenameTab(ctx context.Context, id, label string) error {
