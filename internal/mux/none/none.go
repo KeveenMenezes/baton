@@ -113,6 +113,41 @@ func (m Mux) Prompt(_ context.Context, name, text string) error {
 // RenameAgent implements mux.Mux.
 func (Mux) RenameAgent(context.Context, string, string) error { return nil }
 
+// Groups implements mux.Mux: nothing to group.
+func (Mux) Groups(context.Context) bool { return false }
+
+// CreateWorkspace implements mux.Mux: no screen.
+func (Mux) CreateWorkspace(context.Context, string, string, string) (string, string, string, error) {
+	return "", "", "", mux.ErrNoScreen
+}
+
+// CloseWorkspace implements mux.Mux: no screen.
+func (Mux) CloseWorkspace(context.Context, string) error { return mux.ErrNoScreen }
+
+// RenameWorkspace implements mux.Mux: no screen.
+func (Mux) RenameWorkspace(context.Context, string, string) error { return mux.ErrNoScreen }
+
+// SetGroup implements mux.Mux: no screen.
+func (Mux) SetGroup(context.Context, string, string) error { return mux.ErrNoScreen }
+
+// ReportGroup implements mux.Mux: nothing to report to.
+func (Mux) ReportGroup(context.Context, string, mux.Metadata) error { return nil }
+
+// CloseTab implements mux.Mux: no screen.
+func (Mux) CloseTab(context.Context, string) error { return mux.ErrNoScreen }
+
+// RenameTab implements mux.Mux: no screen.
+func (Mux) RenameTab(context.Context, string, string) error { return mux.ErrNoScreen }
+
+// Run implements mux.Mux: no screen.
+func (Mux) Run(context.Context, string, string) error { return mux.ErrNoScreen }
+
+// MovePane implements mux.Mux: no screen.
+func (Mux) MovePane(context.Context, string, string, string) error { return mux.ErrNoScreen }
+
+// Foreground implements mux.Mux: no screen.
+func (Mux) Foreground(context.Context, string) ([]string, error) { return nil, mux.ErrNoScreen }
+
 var (
 	_ mux.Mux      = Mux{}
 	_ mux.Headless = Mux{}

@@ -21,13 +21,19 @@ type Mux struct {
 	// Calls records each change and notification, one line each: "notify <title> | <body> | <sound>",
 	// "report <ws> stage=build needs_you=ready -needs_you", "prompt <name> | <text>", "start <name> <pane> <args…>",
 	// "split <pane> <direction>", "close <pane>", "rename-pane <pane> <label>", "rename-agent <pane> <name>",
-	// "tab <ws> <label>", "swap <a> <b>", "focus <ws> <tab> <agent>".
+	// "tab <ws> <label>", "swap <a> <b>", "focus <ws> <tab> <agent>", "workspace <label> <group>",
+	// "close-workspace <ws>", "rename-workspace <ws> <label>", "group <ws> <group>", "report-group <group> wip=1/3",
+	// "close-tab <tab>", "rename-tab <tab> <label>", "run <pane> <line>", "move <pane> <beside> <direction>".
 	Calls []string
 	// Fail makes a method (by name: "Notify", "StartAgent", …) return its error; "*" fails every call.
 	Fail map[string]error
 	// StartErrs are returned by the next StartAgent calls, in order, before they succeed.
 	StartErrs []error
-	n         int
+	// NoGroups makes Groups false (a herdr without workspace groups: the tabs layout).
+	NoGroups bool
+	// Procs is each pane's foreground processes (a pane missing here runs only its shell, "zsh").
+	Procs map[string][]string
+	n     int
 }
 
 // Name implements mux.Mux.
@@ -333,6 +339,211 @@ func (m *Mux) Has(prefix string) bool {
 		}
 	}
 	return false
+}
+
+// Groups implements mux.Mux.
+func (m *Mux) Groups(context.Context) bool { return !m.NoGroups }
+
+// CreateWorkspace implements mux.Mux: a workspace with one tab and one pane.
+func (m *Mux) CreateWorkspace(_ context.Context, _, label, group string) (string, string, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("CreateWorkspace"); err != nil {
+		return "", "", "", err
+	}
+	m.n++
+	ws := fmt.Sprintf("w%d", 100+m.n)
+	t, p := m.id(ws, "t"), m.id(ws, "p")
+	m.Workspaces = append(m.Workspaces, mux.Workspace{ID: ws, Label: label, Group: group})
+	m.TabList = append(m.TabList, mux.Tab{ID: t, Label: label, WorkspaceID: ws})
+	m.PaneList = append(m.PaneList, mux.Pane{ID: p, TabID: t, WorkspaceID: ws})
+	m.record("workspace %s %s", label, group)
+	return ws, t, p, nil
+}
+
+func (m *Mux) drop(keep func(ws, tab, pane string) bool) {
+	var ws []mux.Workspace
+	for _, w := range m.Workspaces {
+		if keep(w.ID, "", "") {
+			ws = append(ws, w)
+		}
+	}
+	var ts []mux.Tab
+	for _, t := range m.TabList {
+		if keep(t.WorkspaceID, t.ID, "") {
+			ts = append(ts, t)
+		}
+	}
+	var ps []mux.Pane
+	for _, p := range m.PaneList {
+		if keep(p.WorkspaceID, p.TabID, p.ID) {
+			ps = append(ps, p)
+		}
+	}
+	var as []mux.Agent
+	for _, a := range m.Agents {
+		if keep(a.WorkspaceID, a.TabID, a.PaneID) {
+			as = append(as, a)
+		}
+	}
+	m.Workspaces, m.TabList, m.PaneList, m.Agents = ws, ts, ps, as
+}
+
+// CloseWorkspace implements mux.Mux: its tabs, panes and agents go with it.
+func (m *Mux) CloseWorkspace(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("CloseWorkspace"); err != nil {
+		return err
+	}
+	m.drop(func(ws, _, _ string) bool { return ws != id })
+	m.record("close-workspace %s", id)
+	return nil
+}
+
+// RenameWorkspace implements mux.Mux.
+func (m *Mux) RenameWorkspace(_ context.Context, id, label string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("RenameWorkspace"); err != nil {
+		return err
+	}
+	for i := range m.Workspaces {
+		if m.Workspaces[i].ID == id {
+			m.Workspaces[i].Label = label
+		}
+	}
+	m.record("rename-workspace %s %s", id, label)
+	return nil
+}
+
+// SetGroup implements mux.Mux.
+func (m *Mux) SetGroup(_ context.Context, id, group string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("SetGroup"); err != nil {
+		return err
+	}
+	for i := range m.Workspaces {
+		if m.Workspaces[i].ID == id {
+			m.Workspaces[i].Group = group
+		}
+	}
+	m.record("group %s %s", id, group)
+	return nil
+}
+
+// ReportGroup implements mux.Mux.
+func (m *Mux) ReportGroup(_ context.Context, group string, md mux.Metadata) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("ReportGroup"); err != nil {
+		return err
+	}
+	parts := []string{"report-group", group}
+	for _, t := range md.Set {
+		parts = append(parts, t[0]+"="+t[1])
+	}
+	for _, k := range md.Clear {
+		parts = append(parts, "-"+k)
+	}
+	m.record("%s", strings.Join(parts, " "))
+	return nil
+}
+
+// CloseTab implements mux.Mux: its panes and agents go with it.
+func (m *Mux) CloseTab(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("CloseTab"); err != nil {
+		return err
+	}
+	m.drop(func(_, tab, _ string) bool { return tab != id })
+	m.record("close-tab %s", id)
+	return nil
+}
+
+// RenameTab implements mux.Mux.
+func (m *Mux) RenameTab(_ context.Context, id, label string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("RenameTab"); err != nil {
+		return err
+	}
+	for i := range m.TabList {
+		if m.TabList[i].ID == id {
+			m.TabList[i].Label = label
+		}
+	}
+	m.record("rename-tab %s %s", id, label)
+	return nil
+}
+
+// Run implements mux.Mux.
+func (m *Mux) Run(_ context.Context, pane, line string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("Run"); err != nil {
+		return err
+	}
+	m.record("run %s %s", pane, line)
+	return nil
+}
+
+// MovePane implements mux.Mux: the pane (and its agent) joins beside's tab, after beside.
+func (m *Mux) MovePane(_ context.Context, pane, beside, direction string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("MovePane"); err != nil {
+		return err
+	}
+	var moved, target *mux.Pane
+	for i := range m.PaneList {
+		switch m.PaneList[i].ID {
+		case pane:
+			p := m.PaneList[i]
+			moved = &p
+		case beside:
+			p := m.PaneList[i]
+			target = &p
+		}
+	}
+	if moved == nil || target == nil {
+		return fmt.Errorf("move %s beside %s: no such pane", pane, beside)
+	}
+	var ps []mux.Pane
+	for _, p := range m.PaneList {
+		if p.ID == pane {
+			continue
+		}
+		ps = append(ps, p)
+		if p.ID == beside {
+			n := *moved
+			n.TabID, n.WorkspaceID = target.TabID, target.WorkspaceID
+			ps = append(ps, n)
+		}
+	}
+	m.PaneList = ps
+	for i := range m.Agents {
+		if m.Agents[i].PaneID == pane {
+			m.Agents[i].TabID, m.Agents[i].WorkspaceID = target.TabID, target.WorkspaceID
+		}
+	}
+	m.record("move %s %s %s", pane, beside, direction)
+	return nil
+}
+
+// Foreground implements mux.Mux.
+func (m *Mux) Foreground(_ context.Context, pane string) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fail("Foreground"); err != nil {
+		return nil, err
+	}
+	if p, ok := m.Procs[pane]; ok {
+		return append([]string(nil), p...), nil
+	}
+	return []string{"zsh"}, nil
 }
 
 var _ mux.Mux = (*Mux)(nil)

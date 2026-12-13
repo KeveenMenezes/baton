@@ -312,4 +312,116 @@ func (m Mux) RenameAgent(ctx context.Context, pane, name string) error {
 	return m.call(ctx, nil, "agent", "rename", pane, name)
 }
 
+// Groups implements mux.Mux: the running herdr has workspace groups when `workspace create` takes --group.
+// Ported from herdr_groups (dotfiles task/layout.sh).
+func (m Mux) Groups(ctx context.Context) bool {
+	out, errOut, _ := m.do(ctx, []string{"workspace", "create", "--help"})
+	return bytes.Contains(out, []byte("--group")) || bytes.Contains(errOut, []byte("--group"))
+}
+
+// CreateWorkspace implements mux.Mux. Ported from ws_create (dotfiles task/lib.sh).
+func (m Mux) CreateWorkspace(ctx context.Context, dir, label, group string) (string, string, string, error) {
+	args := []string{"workspace", "create", "--cwd", dir, "--label", label, "--no-focus"}
+	if group != "" {
+		args = append(args, "--group", group)
+	}
+	var r struct {
+		Workspace struct {
+			ID string `json:"workspace_id"`
+		} `json:"workspace"`
+		Tab      jsonTab  `json:"tab"`
+		RootPane jsonPane `json:"root_pane"`
+	}
+	if err := m.call(ctx, &r, args...); err != nil {
+		return "", "", "", err
+	}
+	if r.Workspace.ID == "" || r.Tab.ID == "" || r.RootPane.ID == "" {
+		return "", "", "", fmt.Errorf("herdr workspace create: no workspace in the answer")
+	}
+	return r.Workspace.ID, r.Tab.ID, r.RootPane.ID, nil
+}
+
+// CloseWorkspace implements mux.Mux.
+func (m Mux) CloseWorkspace(ctx context.Context, id string) error {
+	return m.call(ctx, nil, "workspace", "close", id)
+}
+
+// RenameWorkspace implements mux.Mux.
+func (m Mux) RenameWorkspace(ctx context.Context, id, label string) error {
+	return m.call(ctx, nil, "workspace", "rename", id, label)
+}
+
+// SetGroup implements mux.Mux.
+func (m Mux) SetGroup(ctx context.Context, ws, group string) error {
+	if group == "" {
+		return m.call(ctx, nil, "workspace", "set-group", ws, "--clear")
+	}
+	return m.call(ctx, nil, "workspace", "set-group", ws, group)
+}
+
+// ReportGroup implements mux.Mux: `group report-metadata` (visual_wip, dotfiles task/visual.sh). A herdr without
+// group metadata fails the call; the caller only warns.
+func (m Mux) ReportGroup(ctx context.Context, group string, md mux.Metadata) error {
+	args := []string{"group", "report-metadata", group, "--source", md.Source}
+	for _, t := range md.Set {
+		args = append(args, "--token", t[0]+"="+t[1])
+	}
+	for _, k := range md.Clear {
+		args = append(args, "--clear-token", k)
+	}
+	return m.call(ctx, nil, args...)
+}
+
+// CloseTab implements mux.Mux.
+func (m Mux) CloseTab(ctx context.Context, id string) error { return m.call(ctx, nil, "tab", "close", id) }
+
+// RenameTab implements mux.Mux.
+func (m Mux) RenameTab(ctx context.Context, id, label string) error {
+	return m.call(ctx, nil, "tab", "rename", id, label)
+}
+
+// Run implements mux.Mux: `pane run` (the cycle and map panels, bg, run-tab).
+func (m Mux) Run(ctx context.Context, pane, line string) error {
+	return m.call(ctx, nil, "pane", "run", pane, line)
+}
+
+// MovePane implements mux.Mux: `pane move` into beside's tab. Ported from relayout_move (dotfiles task/layout.sh).
+func (m Mux) MovePane(ctx context.Context, pane, beside, direction string) error {
+	b, err := m.Pane(ctx, beside)
+	if err != nil {
+		return err
+	}
+	if b.TabID == "" {
+		return fmt.Errorf("herdr pane get %s: no tab in the answer", beside)
+	}
+	return m.call(ctx, nil, "pane", "move", pane, "--tab", b.TabID, "--target-pane", beside, "--split", direction, "--no-focus")
+}
+
+// Foreground implements mux.Mux: `pane process-info`. Ported from shell_only and task_busy (dotfiles task/layout.sh).
+func (m Mux) Foreground(ctx context.Context, pane string) ([]string, error) {
+	var r struct {
+		Info struct {
+			Procs []struct {
+				Argv0 string `json:"argv0"`
+				Name  string `json:"name"`
+			} `json:"foreground_processes"`
+		} `json:"process_info"`
+	}
+	if err := m.call(ctx, &r, "pane", "process-info", "--pane", pane); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range r.Info.Procs {
+		n := p.Argv0
+		if n == "" {
+			n = p.Name
+		}
+		if i := strings.LastIndex(n, "/"); i >= 0 {
+			n = n[i+1:]
+		}
+		out = append(out, strings.TrimPrefix(n, "-"))
+	}
+	return out, nil
+}
+
 var _ mux.Mux = Mux{}
