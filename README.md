@@ -35,8 +35,13 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
 
 ## Install
 ```sh
-go install github.com/KeveenMenezes/baton/cmd/baton@latest   # or: make build && ./bin/baton help
+go install github.com/KeveenMenezes/baton/cmd/baton@latest   # Go 1.26+; or: make build && ./bin/baton help
+brew install --cask keveenmenezes/tap/baton                   # macOS, from the releases
 ```
+Each tag `v*` publishes a GitHub release with `baton_<version>_<os>_<arch>.tar.gz` for darwin and linux, amd64 and
+arm64 (`.goreleaser.yaml`, `.github/workflows/release.yml`), and the cask in `KeveenMenezes/homebrew-tap`. The
+binary is not notarized: the cask drops the quarantine flag after install. Locally, `make release-check` validates
+the config and `make snapshot` builds the release into `dist/` without publishing.
 ## Config
 `~/.config/baton/config.toml` (`$XDG_CONFIG_HOME/baton/`, or the file `BATON_CONFIG` names) holds the spaces (where
 tasks live: root, repos, tracker, accounts), the multiplexer, the roles' models, the notes' limits and the watch

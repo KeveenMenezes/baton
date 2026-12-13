@@ -1,0 +1,63 @@
+# goreleaser v2: `make release-check` (config) and `make snapshot` (a local build into dist/, no publishing).
+# A tag v* runs .github/workflows/release.yml: the GitHub release and the formula in KeveenMenezes/homebrew-tap.
+version: 2
+project_name: baton
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: baton
+    main: ./cmd/baton
+    binary: baton
+    env:
+      - CGO_ENABLED=0
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/KeveenMenezes/baton/internal/cli.Version={{ .Version }}
+
+archives:
+  - id: baton
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^style:", "^test:", "Merge "]
+
+release:
+  github:
+    owner: KeveenMenezes
+    name: baton
+
+# A Homebrew cask (goreleaser's replacement for brews): `brew install --cask keveenmenezes/tap/baton`. The binary is
+# not notarized, so the cask drops the quarantine flag after install. Linux: the release tarballs or go install.
+homebrew_casks:
+  - name: baton
+    repository:
+      owner: KeveenMenezes
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/KeveenMenezes/baton
+    description: "Epic → task → role agents (implementer, reviewer, tester) on herdr, tmux or none"
+    license: MIT
+    binaries: [baton]
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/baton"]
+          end
