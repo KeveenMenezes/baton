@@ -186,6 +186,9 @@ func runRelink(args []string, out, errw io.Writer) error {
 	nr := r
 	if rename {
 		e.closeOnScreen(e.placesOnScreen(r), "")
+		if err := store.MkdirAll(newDir); err != nil { // git worktree move needs the parent folder
+			return err
+		}
 		for _, n := range trees {
 			p := filepath.Join(r.Dir, n)
 			if err := v.MoveWorktree(v.MainOf(p), p, filepath.Join(newDir, n)); err != nil {
