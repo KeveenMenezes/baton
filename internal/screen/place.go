@@ -16,13 +16,15 @@ import (
 // down: the multiplexer did not answer (the role effects only warn).
 type placement struct {
 	ws, main string
-	down     bool // the multiplexer did not answer
-	headless bool // a multiplexer that shows nothing (none): the agents' commands are printed
+	label    string // the task's label: its tabs in the epic's workspace are "<label> · review" (tabs layout)
+	own      bool   // the task has its own workspace (its tabs are "review", "test")
+	down     bool   // the multiplexer did not answer
+	headless bool   // a multiplexer that shows nothing (none): the agents' commands are printed
 }
 
-// place finds the task's workspace. Without one (the task is not open, or it lives as a tab of the epic's
-// workspace) the effect goes back to the bash, whose task_up opens it (workspace, panels, WIP check).
-// Ported from task_live (dotfiles task/layout.sh), for the workspace-per-task layout.
+// place finds the task on screen, opening it when it is not (Up: its workspace or tab, its panels, the WIP
+// check). Without a Desk (the life cycle is not wired) a task not on screen goes back to the bash, whose task_up
+// opens it. Ported from task_live / task_up (dotfiles task/layout.sh).
 func (s *Service) place(ctx context.Context, t Task) (placement, error) {
 	if mux.IsHeadless(s.Mux) { // none: nothing to place; the commands are printed
 		return placement{headless: true}, nil
@@ -31,22 +33,17 @@ func (s *Service) place(ctx context.Context, t Task) (placement, error) {
 	if err != nil {
 		return placement{down: true}, nil
 	}
-	w, ok := board.TaskWorkspace(snap, t.ID)
+	ws, tab, own, ok := live(snap, t)
 	if !ok {
-		return placement{}, errHandBack
-	}
-	tabs, err := s.Mux.Tabs(ctx, w.ID)
-	if err != nil || len(tabs) == 0 {
-		return placement{down: true}, nil
-	}
-	p := placement{ws: w.ID, main: tabs[0].ID}
-	for _, tb := range tabs {
-		if tb.Label == "dev" {
-			p.main = tb.ID
-			break
+		if s.Desk == nil {
+			return placement{}, errHandBack
 		}
+		if ws, tab, err = s.Up(ctx, t); err != nil {
+			return placement{}, err
+		}
+		own = s.Mode(ctx) == "workspaces"
 	}
-	return p, nil
+	return placement{ws: ws, main: tab, own: own, label: board.Label(t.ID)}, nil
 }
 
 // roleTab is the role's tab: the implementer's is the main tab; the reviewer and the tester always have their own
@@ -61,6 +58,9 @@ func (s *Service) roleTab(ctx context.Context, t Task, p placement, r model.Role
 		name = "test"
 	default:
 		return p.main, nil
+	}
+	if !p.own {
+		name = p.label + " · " + name
 	}
 	tabs, err := s.Mux.Tabs(ctx, p.ws)
 	if err != nil {

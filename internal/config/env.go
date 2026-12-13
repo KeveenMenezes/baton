@@ -80,6 +80,11 @@ type Screen struct {
 	// else [roles.<role>].
 	Model, Effort map[string]string
 	Window1M      map[string]bool
+	// The task's place on screen (Fase 5a: task open, park, autopark).
+	Layout    string // TASK_LAYOUT: auto (workspaces when the multiplexer has groups, else tabs) | tabs
+	WIPLimit  int    // TASK_WIP_LIMIT, default 3: tasks of an epic open at once before task open warns
+	ParkHours int    // TASK_PARK_HOURS, default 8: idle hours before autopark closes a task's screen
+	Panels    bool   // TASK_CYCLE=1: task open adds the cycle and map panels beside the implementer
 }
 
 // Tracker is what the tracker adapters and the PR cache take from the environment (the bash task's names) and the
@@ -354,6 +359,10 @@ func screenEnv(s sources, c Config) Screen {
 		}
 		sc.Window1M[r] = s.flag("roles."+r+".window_1m", "TASK_1M_"+r, w, false)
 	}
+	sc.Layout = first(getenv("TASK_LAYOUT"), "auto")
+	sc.WIPLimit = s.num("wip_limit", []string{"TASK_WIP_LIMIT"}, 0, 3)
+	sc.ParkHours = s.num("park_hours", []string{"TASK_PARK_HOURS"}, 0, 8)
+	sc.Panels = getenv("TASK_CYCLE") == "1"
 	return sc
 }
 
