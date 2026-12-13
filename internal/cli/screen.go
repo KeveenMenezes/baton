@@ -68,10 +68,10 @@ func newSession() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-// runEffects runs on screen the effects baton can run (ADR 0005) and returns the rest for the bash (everything
-// with TASK_BATON_EFFECTS=bash). With mux none, a role's start command and briefing are printed on stderr.
+// runEffects runs the effects on screen (ADR 0005) and returns what it could not run, which the caller appends to
+// BATON_EFFECTS (every one with BATON_EFFECTS_ONLY=1). With mux none, a role's start command and briefing are printed on stderr.
 func (e *env) runEffects(r store.Ref, effs []cycle.Effect) []cycle.Effect {
-	if len(effs) == 0 || e.Screen.Bash {
+	if len(effs) == 0 || e.Screen.Record {
 		return effs
 	}
 	s := e.screenOf()

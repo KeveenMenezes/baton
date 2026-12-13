@@ -43,8 +43,8 @@ type Host struct {
 	// Append adds a line to a file (BOARD_TRACE); Touch sets a stamp's time, creating it.
 	Append func(path, line string)
 	Touch  func(path string, at time.Time)
-	// Self is this binary, which a screen's action on a ported command runs (nil: none, every action goes to the
-	// bash task; tests, whose binary is the test binary).
+	// Self is this binary, which a screen's action and a panel's pane run (nil: baton in PATH; the tests set a
+	// script, never the test binary).
 	Self func() (string, error)
 }
 

@@ -17,9 +17,9 @@ import (
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tracker/prcache"
 	"github.com/KeveenMenezes/baton/internal/tui"
-	"github.com/KeveenMenezes/baton/internal/tui/bashtask"
 	"github.com/KeveenMenezes/baton/internal/tui/cyclepanel"
 	"github.com/KeveenMenezes/baton/internal/tui/hub"
+	"github.com/KeveenMenezes/baton/internal/tui/proc"
 )
 
 const hubUsage = "hub [--pane <epic>] | --lines [--mode epic|column] [--closed] [--pr] | --preview <kind> <key> | --help-keys"
@@ -33,7 +33,7 @@ func init() {
 
 // output runs a program off screen (zoxide, git), "" on a failure.
 var output = func(dir, name string, args ...string) string {
-	out, _ := bashtask.Output(context.Background(), dir, name, args...)
+	out, _ := proc.Output(context.Background(), dir, name, args...)
 	return out
 }
 
@@ -274,7 +274,7 @@ func runHub(args []string, out, errw io.Writer) error {
 			if err != nil {
 				return act.Interactive("path", id)
 			}
-			return bashtask.Command(e.cwd, e.UI.Editor, r.Note)
+			return proc.Command(e.cwd, e.UI.Editor, r.Note)
 		},
 		Pane: pane, Cols: max(cols, 80), Lines: max(lines, 24), Fixed: cols > 0 && lines > 0,
 	}

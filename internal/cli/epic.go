@@ -25,9 +25,7 @@ func init() {
 	register(Command{Name: "epic", Usage: epicUsage,
 		Summary: "the epics: list, open, sync the tasks with their epics upstream, new, relayout, close (archive)",
 		Run:     runEpic})
-	portedHere("epic")
 	refreshEpic = func(e *env, epic string) { e.refreshEpicBlock(epic) }
-	epicSync = func(ctx context.Context, e *env) error { e.epicSync(ctx, e.st.Tasks(), false); return nil }
 }
 
 // runEpic: ported from cmd_epic (dotfiles task/epic.sh).

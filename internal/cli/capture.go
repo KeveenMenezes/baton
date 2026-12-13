@@ -13,7 +13,6 @@ func init() {
 	register(Command{Name: "capture", Usage: "capture [text…]",
 		Summary: "note a thought: in the Log of the task of this folder, else in the space's inbox (no text: asks)",
 		Run:     runCapture})
-	portedHere("capture")
 }
 
 // runCapture: ported from cmd_capture (dotfiles bin/task). The folder is herdr's active pane's when it says so

@@ -1,6 +1,6 @@
-// Package bashtask is the tui.Actions adapter that runs the bash task (TASK_BIN), as watch/bash does for the
-// daemon: what baton does not run yet keeps its one implementation and its effects there (ADR 0011).
-package bashtask
+// Package proc is the tui.Actions adapter that runs a program — baton itself, for the screens' keys — and the
+// other programs the screens hand the terminal to (the editor, a shell) or read (zoxide, git).
+package proc
 
 import (
 	"context"
@@ -10,9 +10,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Task runs commands of the bash task.
+// Task runs commands of one binary (baton).
 type Task struct {
-	Bin string   // TASK_BIN, default task
+	Bin string   // the binary, default baton
 	Env []string // the environment (nil: the process's)
 	Dir string   // the working folder ("" : the process's)
 }
@@ -20,14 +20,14 @@ type Task struct {
 func (t Task) cmd(ctx context.Context, args []string) *exec.Cmd {
 	bin := t.Bin
 	if bin == "" {
-		bin = "task"
+		bin = "baton"
 	}
 	c := exec.CommandContext(ctx, bin, args...)
 	c.Env, c.Dir = t.Env, t.Dir
 	return c
 }
 
-// Run runs `task <args>` with no terminal and returns stdout and stderr together.
+// Run runs `<bin> <args>` with no terminal and returns stdout and stderr together.
 func (t Task) Run(ctx context.Context, args ...string) (string, error) {
 	c := t.cmd(ctx, args)
 	c.Stdin = nil
@@ -35,7 +35,7 @@ func (t Task) Run(ctx context.Context, args ...string) (string, error) {
 	return string(out), err
 }
 
-// Interactive is `task <args>` on the terminal (Bubble Tea hands it over and takes it back).
+// Interactive is `<bin> <args>` on the terminal (Bubble Tea hands it over and takes it back).
 func (t Task) Interactive(args ...string) tea.ExecCommand {
 	c := t.cmd(context.Background(), args)
 	return &term{c}

@@ -36,7 +36,7 @@ func TestPreflight(t *testing.T) {
 	}
 
 	// all good, on screen: env_blocked emptied and the tester briefed, nothing handed back
-	dir, run = fixture(t, map[string]string{"TASK_BATON_EFFECTS": ""})
+	dir, run = fixture(t, map[string]string{"BATON_EFFECTS_ONLY": ""})
 	writeState(t, dir, `{"stage":"check","check_phase":"test","env_blocked":["VPN off"]}`)
 	m := &fake.Mux{
 		Workspaces: []mux.Workspace{{ID: "w1", Label: "t1"}},

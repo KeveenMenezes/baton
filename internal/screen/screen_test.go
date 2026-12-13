@@ -124,7 +124,7 @@ func TestHandBack(t *testing.T) {
 	if len(m.Calls) != 1 {
 		t.Errorf("only the relabel ran: %v", m.Calls)
 	}
-	s.Env.Bash = true
+	s.Env.Record = true
 	if rest := s.Run(context.Background(), Task{ID: id, Notes: n}, effs); !reflect.DeepEqual(rest, effs) {
 		t.Errorf("TASK_BATON_EFFECTS=bash: %v", rest)
 	}

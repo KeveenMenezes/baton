@@ -20,7 +20,6 @@ func init() {
 	register(Command{Name: "relink", Usage: relinkUsage,
 		Summary: "link a task to a work item or issue; --rename gives it the standard name (worktrees, notes, transcripts move); dry run without --yes",
 		Run:     runRelink})
-	portedHere("relink")
 }
 
 var ghTicketRx = regexp.MustCompile(`^[^/]+/[^#]+#[0-9]+$`)

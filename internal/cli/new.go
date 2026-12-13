@@ -40,7 +40,6 @@ func init() {
 		}})
 	register(Command{Name: "__review", Usage: "review <owner/repo> <pr> [--review]",
 		Run: func(args []string, out, errw io.Writer) error { return runRefPair(args, out, errw, "review", "/pull/") }})
-	portedHere("new")
 }
 
 // runRefPair runs an old two-argument form (owner/repo n) as new with one reference.

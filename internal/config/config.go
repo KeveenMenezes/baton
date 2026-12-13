@@ -31,6 +31,7 @@ type Space struct {
 	BranchPrefix string   `toml:"branch_prefix"` // the branch task new creates: <prefix>/<ticket>/<slug>
 	GHOrgs       []string `toml:"gh_orgs"`       // GitHub organizations of this space's account
 	Azure        Azure    `toml:"azure"`         // Azure Boards, when tracker = "azure"
+	Inbox        string   `toml:"inbox"`         // task capture's file outside a task; default the root's parent's Inbox.md
 }
 
 // Azure is a space's Azure Boards project.
@@ -87,6 +88,12 @@ type Config struct {
 	Limits        Limits          `toml:"limits"`
 	Roles         map[string]Role `toml:"roles"`
 	Watch         WatchConfig     `toml:"watch"`
+	Layout        string          `toml:"layout"`     // auto (workspaces when the multiplexer has groups, else tabs) | tabs
+	WIPLimit      int             `toml:"wip_limit"`  // tasks of an epic open at once before open warns; 0: 3
+	ParkHours     int             `toml:"park_hours"` // idle hours before autopark closes a task's screen; 0: 8
+	WorkName      string          `toml:"work_name"`  // the work account's name in the board's header; default work
+	Bootstrap     string          `toml:"bootstrap"`  // run in every new worktree (dependencies, .env links); "" none
+	HubDirs       []string        `toml:"hub_dirs"`   // the folders whose repositories the hub lists; default the spaces' repos
 	Spaces        []Space         `toml:"spaces"`
 	Preflight     []Check         `toml:"preflight"`
 }
@@ -203,10 +210,15 @@ func Parse(b []byte, file string, getenv func(string) string) (Config, error) {
 	for i := range c.ClaudeDirs {
 		c.ClaudeDirs[i] = exp("claude_dirs", c.ClaudeDirs[i])
 	}
+	for i := range c.HubDirs {
+		c.HubDirs[i] = exp("hub_dirs", c.HubDirs[i])
+	}
+	c.Bootstrap = exp("bootstrap", c.Bootstrap)
 	for i := range c.Spaces {
 		s := &c.Spaces[i]
 		at := fmt.Sprintf("spaces[%d].", i)
 		s.Root, s.Repos, s.Notes = exp(at+"root", s.Root), exp(at+"repos", s.Repos), exp(at+"notes", s.Notes)
+		s.Inbox = exp(at+"inbox", s.Inbox)
 		if s.Name == "" {
 			s.Name = positional(i, s.Root)
 		}
@@ -236,6 +248,9 @@ func (c Config) validate() error {
 		return fmt.Errorf("%s = %q: want one of %s", what, v, strings.Join(ok, ", "))
 	}
 	if err := oneOf("mux", c.Mux, "herdr", "tmux", "none"); err != nil {
+		return err
+	}
+	if err := oneOf("layout", c.Layout, "auto", "tabs"); err != nil {
 		return err
 	}
 	if err := oneOf("runtime", c.Runtime, "claude"); err != nil {

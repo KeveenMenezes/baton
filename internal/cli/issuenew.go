@@ -29,7 +29,6 @@ func init() {
 	register(Command{Name: "issue-new", Usage: issueNewUsage,
 		Summary: "a new GitHub issue (assigned to you) or Azure work item, then its task",
 		Run:     runIssueNew})
-	portedHere("issue-new")
 }
 
 func runIssueNew(args []string, out, errw io.Writer) error {

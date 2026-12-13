@@ -69,8 +69,8 @@ func setup(t *testing.T) (*Watcher, *fake.Mux, *steps, *bytes.Buffer, string) {
 	var out bytes.Buffer
 	now := t0
 	w := &Watcher{
-		Env: config.Watch{SyncEvery: 900, AutoparkEvery: 900, PRTTL: 300, Dotfiles: "~/dotfiles", Cache: filepath.Join(home, ".cache", "task"), Home: home},
-		Mux: m, Store: store.New([]string{root}), Steps: s, Home: true, Self: "/x/dotfiles", Notify: true,
+		Env: config.Watch{SyncEvery: 900, AutoparkEvery: 900, PRTTL: 300, Cache: filepath.Join(home, ".cache", "task"), Home: home},
+		Mux: m, Store: store.New([]string{root}), Steps: s, Notify: true,
 		Now: func() time.Time { return now }, Out: &out,
 	}
 	return w, m, s, &out, root
@@ -107,15 +107,6 @@ func TestTickStampsAndSync(t *testing.T) {
 	got := strings.Join(lines(out), "|")
 	if !strings.Contains(got, "epic sync: failed (error: az login expired)") || !strings.Contains(got, "autopark: nothing to park") {
 		t.Errorf("third tick: %q", got)
-	}
-}
-
-func TestNotHomeSkipsSync(t *testing.T) {
-	w, _, s, out, _ := setup(t)
-	w.Home = false
-	w.Tick(context.Background())
-	if s.syncs != 0 || !strings.Contains(out.String(), "epic sync: skipped (this checkout, /x/dotfiles, is not ~/dotfiles: it would re-point every task folder's hooks here)") {
-		t.Errorf("%d %q", s.syncs, out.String())
 	}
 }
 
@@ -178,7 +169,6 @@ func TestBlockedOncePerBlock(t *testing.T) {
 func TestShipTick(t *testing.T) {
 	w, m, s, out, root := setup(t)
 	m.Fail = map[string]error{"Snapshot": errors.New("down")}
-	w.Home = false
 	stale := task(t, root, "t1", "ship", "active")
 	fresh := task(t, root, "t2", "ship", "ativa")
 	_ = os.WriteFile(filepath.Join(fresh, ".task", "pr.json"), []byte("{}"), 0o644)

@@ -76,7 +76,7 @@ func TestHubBecome(t *testing.T) {
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, run := fixture(t, map[string]string{"TASK_BIN": bin, "XDG_CACHE_HOME": root, "TASK_PR_CACHE_ONLY": "1",
+	_, run := fixture(t, map[string]string{"BATON_SELF": bin, "XDG_CACHE_HOME": root, "TASK_PR_CACHE_ONLY": "1",
 		"TASK_HUB_DIRS": root, "TASK_AUTOPARK_EVERY": "86400"})
 	host.Stdin = strings.NewReader("my-ticket\n")
 	host.Screen = func(m tea.Model) (tea.Model, error) {

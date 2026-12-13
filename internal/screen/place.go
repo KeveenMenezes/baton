@@ -23,8 +23,8 @@ type placement struct {
 }
 
 // place finds the task on screen, opening it when it is not (Up: its workspace or tab, its panels, the WIP
-// check). Without a Desk (the life cycle is not wired) a task not on screen goes back to the bash, whose task_up
-// opens it. Ported from task_live / task_up (dotfiles task/layout.sh).
+// check). Without a Desk (the life cycle is not wired: tests) a task not on screen goes back to the caller; task_up
+// opened it in the bash. Ported from task_live / task_up (dotfiles task/layout.sh).
 func (s *Service) place(ctx context.Context, t Task) (placement, error) {
 	if mux.IsHeadless(s.Mux) { // none: nothing to place; the commands are printed
 		return placement{headless: true}, nil

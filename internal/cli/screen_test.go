@@ -16,7 +16,7 @@ import (
 
 // The effects run on screen (an in-memory multiplexer here); only what baton does not run reaches BATON_EFFECTS.
 func TestEffectsRunOnScreen(t *testing.T) {
-	dir, run := fixture(t, map[string]string{"TASK_BATON_EFFECTS": ""})
+	dir, run := fixture(t, map[string]string{"BATON_EFFECTS_ONLY": ""})
 	m := &fake.Mux{
 		Workspaces: []mux.Workspace{{ID: "w1", Label: "t1"}},
 		TabList:    []mux.Tab{{ID: "w1:t1", Label: "dev", WorkspaceID: "w1"}},
@@ -50,7 +50,7 @@ func TestEffectsRunOnScreen(t *testing.T) {
 	// BATON_MUX=none: the role's command and briefing are printed; status shows the agent once its hooks ran
 	host.Mux = nil
 	state := t.TempDir()
-	dir, run = fixture(t, map[string]string{"TASK_BATON_EFFECTS": "", "BATON_MUX": "none", "BATON_STATE_DIR": state})
+	dir, run = fixture(t, map[string]string{"BATON_EFFECTS_ONLY": "", "BATON_MUX": "none", "BATON_STATE_DIR": state})
 	md, _ = os.ReadFile(filepath.Join(dir, "TASK.md"))
 	if err := os.WriteFile(filepath.Join(dir, "TASK.md"), append([]byte("---\ntitle: t1\n---\n"), md...), 0o644); err != nil {
 		t.Fatal(err)

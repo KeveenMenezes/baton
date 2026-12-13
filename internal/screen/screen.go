@@ -60,20 +60,21 @@ type Service struct {
 	Now  func() time.Time // the clock of the parked mark (nil: time.Now)
 }
 
-// errHandBack: the effect needs what only the bash does today; it and every effect after it go back.
-var errHandBack = errors.New("hand back to the bash")
+// errHandBack: the effect needs what this Service is not wired for (a Desk); it and every effect after it go back
+// to the caller.
+var errHandBack = errors.New("hand back")
 
 // handBackAs: the effect did its part, and what is left of it goes back as another effect (the tester's briefing
 // after the preflight passed: the bash would run the preflight again).
 type handBackAs struct{ rest cycle.Effect }
 
-func (h handBackAs) Error() string   { return "hand back to the bash as " + strings.Join(h.rest, " ") }
+func (h handBackAs) Error() string   { return "hand back as " + strings.Join(h.rest, " ") }
 func (handBackAs) Is(err error) bool { return err == errHandBack }
 
-// Run runs the effects it can, in order, and returns the rest for the bash: the first one it cannot run and
-// everything after it (so the order holds), or all of them when TASK_BATON_EFFECTS=bash.
+// Run runs the effects it can, in order, and returns the rest: the first one it cannot run (no Desk wired, an
+// unknown kind) and everything after it, so the order holds; all of them with BATON_EFFECTS_ONLY=1.
 func (s *Service) Run(ctx context.Context, t Task, effects []cycle.Effect) []cycle.Effect {
-	if s.Env.Bash {
+	if s.Env.Record {
 		return effects
 	}
 	for i, e := range effects {
@@ -124,7 +125,7 @@ func (s *Service) run(ctx context.Context, t Task, kind string, a []string) erro
 			return errHandBack
 		}
 		s.mapPane(ctx, t)
-	default: // anything newer: the bash's
+	default: // an unknown kind: the caller's
 		return errHandBack
 	}
 	return nil

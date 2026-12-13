@@ -18,7 +18,6 @@ func init() {
 	register(Command{Name: "close", Usage: closeUsage,
 		Summary: "close a task: its worktrees go (only clean ones; the branches stay), the stage becomes done, its screen closes",
 		Run:     runClose})
-	portedHere("close")
 	closeTask = func(e *env, r store.Ref, yes bool) error { return e.closeRef(r, yes, false) }
 }
 

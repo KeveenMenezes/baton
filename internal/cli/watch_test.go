@@ -24,11 +24,7 @@ func (f *fakeSteps) CycleTick(_ context.Context, id string, _ bool) error {
 
 func TestWatch(t *testing.T) {
 	home := t.TempDir()
-	dot := filepath.Join(home, "dotfiles")
-	_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
-	bin := filepath.Join(dot, "bin", "task")
-	_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
-	_, run := fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "TASK_LAUNCHAGENTS": filepath.Join(home, "LA"),
+	_, run := fixture(t, map[string]string{"HOME": home, "TASK_LAUNCHAGENTS": filepath.Join(home, "LA"),
 		"TASK_WATCH_LAUNCHCTL": "0", "PATH": "/usr/bin:/bin"})
 	host.Mux = &fake.Mux{}
 	steps := &fakeSteps{}
@@ -65,7 +61,7 @@ func TestWatch(t *testing.T) {
 		t.Errorf("install: %q", errw)
 	}
 	b, _ := os.ReadFile(plist)
-	for _, want := range []string{"<string>watch</string>", "<key>TASK_BIN</key>\n    <string>" + bin, "<key>BATON_ROOTS</key>",
+	for _, want := range []string{"<string>watch</string>", "<key>BATON_ROOTS</key>",
 		"<key>BATON_PROG</key>\n    <string>task</string>", "<string>" + filepath.Join(home, "Library", "Logs", "task-watch.log")} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("plist lacks %q\n%s", want, b)
@@ -84,31 +80,11 @@ func TestWatch(t *testing.T) {
 	}
 }
 
-func TestWatchInstallOnlyFromHome(t *testing.T) {
-	home := t.TempDir()
-	other := filepath.Join(home, "elsewhere", "bin", "task")
-	_ = os.MkdirAll(filepath.Dir(other), 0o755)
-	_ = os.MkdirAll(filepath.Join(home, "dotfiles"), 0o755)
-	_, run := fixture(t, map[string]string{"HOME": home, "TASK_BIN": other, "TASK_LAUNCHAGENTS": filepath.Join(home, "LA"),
-		"TASK_WATCH_LAUNCHCTL": "0"})
-	code, _, errw := run("watch", "install")
-	if code == 0 || !strings.Contains(errw, "task watch install: run it with the task of ~/dotfiles") {
-		t.Errorf("%d %q", code, errw)
-	}
-	if _, err := os.Stat(filepath.Join(home, "LA")); err == nil {
-		t.Error("installed from another checkout")
-	}
-}
-
 // With the spaces in config.toml the plist names the file, not its roots: BATON_ROOTS would drop the file's spaces
 // (names, accounts) in the daemon and freeze them at install time.
 func TestWatchInstallKeepsConfigSpaces(t *testing.T) {
 	home := t.TempDir()
-	dot := filepath.Join(home, "dotfiles")
-	_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
-	bin := filepath.Join(dot, "bin", "task")
-	_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
-	dir, run := fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "TASK_LAUNCHAGENTS": filepath.Join(home, "LA"),
+	dir, run := fixture(t, map[string]string{"HOME": home, "TASK_LAUNCHAGENTS": filepath.Join(home, "LA"),
 		"TASK_WATCH_LAUNCHCTL": "0", "PATH": "/usr/bin:/bin"})
 	cfg := filepath.Join(home, "c.toml")
 	if err := os.WriteFile(cfg, []byte("[[spaces]]\nname = \"acme\"\nroot = \""+filepath.Dir(dir)+"\"\n"), 0o644); err != nil {
@@ -133,17 +109,13 @@ func TestWatchInstallKeepsConfigSpaces(t *testing.T) {
 	}
 }
 
-// The watch timings set in config.sh reach the daemon only through the plist (it does not source config.sh, as the
-// bash task watch did); unset, they stay out and the daemon takes [watch] or the defaults.
+// The watch timings set in the environment reach the daemon only through the plist; unset, they stay out and the
+// daemon takes [watch] or the defaults.
 func TestWatchInstallTimings(t *testing.T) {
 	timings := map[string]string{"TASK_WATCH_INTERVAL": "30", "TASK_WATCH_SYNC_EVERY": "600", "TASK_AUTOPARK_EVERY": "1200", "TASK_PR_CACHE_TTL": "120"}
 	for _, set := range []bool{true, false} {
 		home := t.TempDir()
-		dot := filepath.Join(home, "dotfiles")
-		_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
-		bin := filepath.Join(dot, "bin", "task")
-		_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
-		env := map[string]string{"HOME": home, "TASK_BIN": bin, "TASK_LAUNCHAGENTS": filepath.Join(home, "LA"),
+		env := map[string]string{"HOME": home, "TASK_LAUNCHAGENTS": filepath.Join(home, "LA"),
 			"TASK_WATCH_LAUNCHCTL": "0", "PATH": "/usr/bin:/bin"}
 		if set {
 			for k, v := range timings {
@@ -171,13 +143,9 @@ func TestWatchConfigTimings(t *testing.T) {
 		want string
 	}{{"[watch]\nsync_every = 60\n", "sync,autopark,sync"}, {"", "sync,autopark"}} {
 		home := t.TempDir()
-		dot := filepath.Join(home, "dotfiles")
-		_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
-		bin := filepath.Join(dot, "bin", "task")
-		_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
 		cfg := filepath.Join(home, "c.toml")
 		_ = os.WriteFile(cfg, []byte(c.toml), 0o644)
-		_, run := fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "BATON_CONFIG": cfg,
+		_, run := fixture(t, map[string]string{"HOME": home, "BATON_CONFIG": cfg,
 			"XDG_CACHE_HOME": filepath.Join(home, "cache"), "PATH": "/usr/bin:/bin"})
 		host.Mux = &fake.Mux{}
 		steps := &fakeSteps{}
@@ -194,12 +162,8 @@ func TestWatchConfigTimings(t *testing.T) {
 // On Linux watch install writes a systemd user unit and enables it.
 func TestWatchSystemd(t *testing.T) {
 	home := t.TempDir()
-	dot := filepath.Join(home, "dotfiles")
-	_ = os.MkdirAll(filepath.Join(dot, "bin"), 0o755)
-	bin := filepath.Join(dot, "bin", "task")
-	_ = os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755)
 	state := filepath.Join(home, "state")
-	_, run := fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "BATON_WATCH_SERVICE": "systemd",
+	_, run := fixture(t, map[string]string{"HOME": home, "BATON_WATCH_SERVICE": "systemd",
 		"PATH": "/usr/bin:/bin", "XDG_STATE_HOME": state, "BATON_STATE_DIR": filepath.Join(home, "agents-state")})
 	var calls []string
 	launchRun = func(_ context.Context, name string, args ...string) (string, error) {
@@ -218,7 +182,7 @@ func TestWatchSystemd(t *testing.T) {
 		t.Fatalf("install: %q %v", errw, err)
 	}
 	// the hooks write the agent registry where the shell's state folders say; the daemon reads it there too
-	if !strings.Contains(string(b), `" "watch"`+"\n") || !strings.Contains(string(b), `Environment="TASK_BIN=`+bin+`"`) ||
+	if !strings.Contains(string(b), `" "watch"`+"\n") ||
 		!strings.Contains(string(b), `Environment="XDG_STATE_HOME=`+state+`"`) ||
 		!strings.Contains(string(b), `Environment="BATON_STATE_DIR=`+home+`/agents-state"`) ||
 		!strings.Contains(string(b), "StandardOutput=append:"+home+"/state/baton/watch.log") {
@@ -237,7 +201,7 @@ func TestWatchSystemd(t *testing.T) {
 	if !strings.Contains(strings.Join(calls, ","), "systemctl --user enable dev.task.watch.service") {
 		t.Errorf("calls %q", calls)
 	}
-	_, run = fixture(t, map[string]string{"HOME": home, "TASK_BIN": bin, "BATON_WATCH_SERVICE": "cron"})
+	_, run = fixture(t, map[string]string{"HOME": home, "BATON_WATCH_SERVICE": "cron"})
 	if code, _, errw := run("watch", "install"); code == 0 || !strings.Contains(errw, "launchd or systemd") {
 		t.Errorf("bad service: %d %q", code, errw)
 	}

@@ -7,48 +7,30 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/KeveenMenezes/baton/internal/tui/bashtask"
+	"github.com/KeveenMenezes/baton/internal/tui/proc"
 )
 
-// A screen's action on a ported command runs this binary; the rest, and every one with TASK_BATON=0, the bash task.
-func TestGoActions(t *testing.T) {
+// A screen's action runs this binary (host.Self; baton in PATH without one), with the name errors carry.
+func TestActions(t *testing.T) {
 	dir := t.TempDir()
-	script := func(name string) string {
-		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte("#!/bin/sh\necho "+name+" \"$@\"\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		return p
+	self := filepath.Join(dir, "baton")
+	if err := os.WriteFile(self, []byte("#!/bin/sh\necho \"$BATON_PROG\" \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	a := goActions{bash: bashtask.Task{Bin: script("task")}, self: script("baton")}
-	vars := map[string]string{}
 	saved := host
 	t.Cleanup(func() { host = saved })
-	host.Getenv = func(k string) string { return vars[k] }
-	ctx := context.Background()
-	for args, want := range map[string]string{"park t1": "baton park t1", "autopark --dry-run": "baton autopark --dry-run", "relink a b": "baton relink a b", "issue-new --azure": "baton issue-new --azure", "approve t1": "baton approve t1", "stage t1 ship --yes": "baton stage t1 ship --yes", "cycle t1 --key s": "task cycle t1 --key s", "not-ported x": "task not-ported x"} {
-		if out, err := a.Run(ctx, strings.Fields(args)...); err != nil || strings.TrimSpace(out) != want {
+	host.Environ = func() []string { return []string{"PATH=/usr/bin:/bin"} }
+	host.Self = func() (string, error) { return self, nil }
+	e := &env{}
+	e.Prog = "task"
+	a := e.actionsWith("TASK_STAGE_BY=user")
+	for _, args := range []string{"park t1", "stage t1 ship --yes", "cycle t1 --ask-stage", "visual sync"} {
+		if out, err := a.Run(context.Background(), strings.Fields(args)...); err != nil || strings.TrimSpace(out) != "task "+args {
 			t.Errorf("%s = %q %v", args, out, err)
 		}
 	}
-	vars["TASK_BATON_EFFECTS"] = "bash" // the cycle's effects back to the bash: only its baton_cmd reads them
-	if out, _ := a.Run(ctx, "approve", "t1"); strings.TrimSpace(out) != "task approve t1" {
-		t.Errorf("TASK_BATON_EFFECTS=bash: %q", out)
-	}
-	vars["TASK_BATON"] = "0"
-	if out, _ := a.Run(ctx, "park", "t1"); strings.TrimSpace(out) != "task park t1" {
-		t.Errorf("TASK_BATON=0: %q", out)
-	}
-	// the screens take this binary from host.Self; without one (the tests' binary is not baton) all go to the bash
-	host.Environ = func() []string { return nil }
-	e := &env{}
-	e.Prog = "task"
-	host.Self = func() (string, error) { return "/bin/baton", nil }
-	if got := e.actionsWith().(goActions).self; got != "/bin/baton" {
-		t.Errorf("self = %q", got)
-	}
 	host.Self = nil
-	if got := e.actionsWith().(goActions).self; got != "" {
+	if got := e.actionsWith().(proc.Task).Bin; got != "baton" {
 		t.Errorf("no Self: %q", got)
 	}
 }

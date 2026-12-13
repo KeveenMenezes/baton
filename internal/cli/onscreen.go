@@ -217,17 +217,18 @@ func (d desk) Card(t screen.Task) screen.Card {
 	return d.card(r, text)
 }
 
-// Cmd is a command line that runs the bash task in a pane, valid in sh/zsh/nu (whole tokens quoted): the panels
-// are the bash's until the TUI (task-v2-tui) has them. Ported from task_cmd (dotfiles task/layout.sh).
+// Cmd is a command line that runs this binary in a pane (a panel: board, cycle, map), valid in sh/zsh/nu (whole
+// tokens quoted); the pane starts from the multiplexer's environment, so the settings set here go along.
+// Ported from task_cmd (dotfiles task/layout.sh).
 func (d desk) Cmd(args ...string) string {
 	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 	line := "/usr/bin/env"
-	for _, v := range []string{"TASK_CONFIG", "TASK_LAYOUT", "TASK_CYCLE", "TASK_CLAUDE_DIRS", "TASK_AZ", "TASK_GH", "TASK_DIRENV"} {
+	for _, v := range []string{"BATON_CONFIG", "BATON_PROG", "TASK_LAYOUT", "TASK_CYCLE", "TASK_CLAUDE_DIRS", "TASK_AZ", "TASK_GH", "TASK_DIRENV"} {
 		if x := host.Getenv(v); x != "" {
 			line += " " + q(v+"="+x)
 		}
 	}
-	line += " " + q(d.e.taskBin())
+	line += " " + q(selfBin())
 	for _, a := range args {
 		line += " " + q(a)
 	}

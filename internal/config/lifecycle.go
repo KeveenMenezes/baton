@@ -11,18 +11,18 @@ import (
 type Life struct {
 	Repos    []string // the main clones of each space (task new --repo <name> uses <repos>/<name>)
 	Prefixes []string // the branch prefix task new creates: <prefix>/<ticket>/<slug>; default feature (feat in a space named personal)
-	Inboxes  []string // task capture's file outside a task; default the space root's parent's Inbox.md
+	Inboxes  []string // task capture's file outside a task: the space's inbox, default the root's parent's Inbox.md
 	Trackers []string // github | azure | none: the config's tracker; default azure for a space named work, else github
-	// Bootstrap is run in every new worktree (dependencies, .env links): TASK_BOOTSTRAP, default
-	// <dotfiles>/herdr/plugins/workflow/worktree-bootstrap.sh (skipped when the file is missing).
+	// Bootstrap is run in every new worktree (dependencies, .env links): TASK_BOOTSTRAP, else bootstrap in the
+	// config file; none by default (and skipped when the file is missing).
 	Bootstrap string
 	Tracking  bool // TASK_TRACKER is not 0: task new assigns the issue / work item and marks it started
 }
 
 // lifeEnv resolves Life; spaces is nil under BATON_ROOTS.
-func lifeEnv(getenv func(string) string, spaces []Space, names, roots []string, dotfiles string) Life {
+func lifeEnv(getenv func(string) string, spaces []Space, names, roots []string, bootstrap string) Life {
 	l := Life{
-		Bootstrap: first(getenv("TASK_BOOTSTRAP"), filepath.Join(dotfiles, "herdr", "plugins", "workflow", "worktree-bootstrap.sh")),
+		Bootstrap: bootstrap,
 		Tracking:  getenv("TASK_TRACKER") != "0",
 	}
 	split := func(k string) []string {
@@ -48,7 +48,7 @@ func lifeEnv(getenv func(string) string, spaces []Space, names, roots []string, 
 		}
 		l.Repos = append(l.Repos, first(at(repos, i), sp.Repos))
 		l.Prefixes = append(l.Prefixes, first(at(prefixes, i), sp.BranchPrefix, prefix))
-		l.Inboxes = append(l.Inboxes, first(at(inboxes, i), filepath.Join(filepath.Dir(filepath.Clean(root)), "Inbox.md")))
+		l.Inboxes = append(l.Inboxes, first(at(inboxes, i), sp.Inbox, filepath.Join(filepath.Dir(filepath.Clean(root)), "Inbox.md")))
 		l.Trackers = append(l.Trackers, first(sp.Tracker, tr))
 	}
 	return l

@@ -26,7 +26,7 @@ internal/tracker    upstream work items (port + adapters github/, azure/)
 internal/mux        multiplexer (port + adapters herdr/, tmux/, none/, desktop/ notifications)
 internal/agent      agent runtime (port + adapter claude/)
 internal/screen     the task on screen (layout, park, WIP, relayout) and the cycle's effects (cycle + mux + agent)
-internal/watch      baton watch: the daemon (adapters bash/, launchd/, systemd/)
+internal/watch      baton watch: the daemon (adapters launchd/, systemd/)
 internal/config     ~/.config/baton/config.toml
 internal/agentstate the agents' registry, fed by Claude's hooks (mux tmux/none)
 internal/preflight  the [[preflight]] checks of config.toml

@@ -1,7 +1,7 @@
 // Package tui is what the screens share: the palette of the bash task's panels, text cutting by characters (the
 // bash ${#s}), the Actions port the screens act through and the program runner. Each screen is a subpackage with a
 // pure frame function (golden-tested) and a Bubble Tea model; the data comes from loaders the cli injects, the
-// actions from Actions (baton itself for the commands it runs, the bash task for the rest: ADR 0010, 0011).
+// actions from Actions (baton itself, adapter proc: ADR 0012).
 package tui
 
 import (
@@ -74,8 +74,8 @@ func LastLine(out string) string {
 	return ""
 }
 
-// Actions is how a screen acts on tasks: open, park, approve, stage… The cli's adapter runs baton itself for the
-// commands it has (Phase 5a), the bash task (adapter bashtask) for the rest; tests use Fake.
+// Actions is how a screen acts on tasks: open, park, approve, stage… The cli's adapter (proc) runs baton itself;
+// tests use Fake.
 type Actions interface {
 	// Run runs one command and returns what it printed (stdout and stderr together).
 	Run(ctx context.Context, args ...string) (string, error)

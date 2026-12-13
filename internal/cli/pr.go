@@ -39,8 +39,6 @@ func init() {
 			return runPR(append([]string{at(args, 0), "body"}, tail(args, 1)...), out, errw)
 		}})
 	register(Command{Name: "__cycle-tick", Usage: "__cycle-tick <id> [--sync]", Run: runCycleTick})
-	portedHere("pr", "pr-body", "__cycle-tick")
-	cycleTick = func(ctx context.Context, e *env, id string, sync bool) error { return e.cycleTickStep(ctx, id, sync) }
 }
 
 func tail(list []string, i int) []string {

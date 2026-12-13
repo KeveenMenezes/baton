@@ -48,7 +48,7 @@ func fixture(t *testing.T, env map[string]string) (string, func(args ...string) 
 	}
 	// the effects go to the file, as the bash reads them, and nothing reaches a real herdr (screen_test runs them)
 	vars := map[string]string{"BATON_ROOTS": root, "BATON_EFFECTS": filepath.Join(root, "effects"), "BATON_PROG": "task",
-		"TASK_BATON_EFFECTS": "bash", "HERDR_BIN_PATH": filepath.Join(root, "no-herdr"),
+		"BATON_EFFECTS_ONLY": "1", "HERDR_BIN_PATH": filepath.Join(root, "no-herdr"),
 		"BATON_WATCH_SERVICE": "launchd",                    // the same on every system (watch_test covers systemd)
 		"BATON_STATE_DIR":     filepath.Join(root, "state")} // the agents' registry and the roles written out
 	for k, v := range env {
@@ -65,9 +65,16 @@ func fixture(t *testing.T, env map[string]string) (string, func(args ...string) 
 		Ask:     func(string, io.Writer) bool { return vars["ANSWER"] == "y" },
 		Cols:    func() int { return 0 },
 		Environ: os.Environ,
-		Screen:  func(tea.Model) (tea.Model, error) { return nil, errNoTerminal },
-		Append:  appendLine,
-		Touch:   touch,
+		// the screens' actions run BATON_SELF (a script of the test), never the baton in PATH
+		Self: func() (string, error) {
+			if b := vars["BATON_SELF"]; b != "" {
+				return b, nil
+			}
+			return filepath.Join(root, "no-baton"), nil
+		},
+		Screen: func(tea.Model) (tea.Model, error) { return nil, errNoTerminal },
+		Append: appendLine,
+		Touch:  touch,
 	}
 	return dir, func(args ...string) (int, string, string) {
 		var out, errw bytes.Buffer

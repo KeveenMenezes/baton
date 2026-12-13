@@ -51,7 +51,7 @@ func TestCycleWatch(t *testing.T) {
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"$TASK_STAGE_BY $*\" >>"+calls+"\necho ok: \"$*\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, run := fixture(t, map[string]string{"TASK_BIN": bin, "PANEL_TRACE": trace, "BOARD_COLS": "80", "BOARD_LINES": "30"})
+	_, run := fixture(t, map[string]string{"BATON_SELF": bin, "PANEL_TRACE": trace, "BOARD_COLS": "80", "BOARD_LINES": "30"})
 	if code, _, errw := run("stage", "t1", "build"); code != 0 {
 		t.Fatal(errw)
 	}

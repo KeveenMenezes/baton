@@ -1,7 +1,7 @@
 // Package watch is `baton watch`: the daemon that, every minute, syncs the epics, parks idle tasks, tells the user
 // about agents that turned blocked and checks the PRs of the tasks in ship. Ported from task watch (dotfiles
-// task/watch.sh): the same stamps and files in ~/.cache/task and the same log lines, so either one can run.
-// What is still a bash command (epic sync, autopark, the PR sync and nudge) runs through the Steps port.
+// task/watch.sh): the same stamps and files in ~/.cache/task and the same log lines. The steps that act on the
+// tasks (epic sync, autopark, the PR sync and nudge) come through the Steps port.
 package watch
 
 import (
@@ -23,7 +23,7 @@ import (
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
-// Steps are the parts of a tick that are still bash commands of `task`.
+// Steps are the parts of a tick that act on the tasks (the cli runs them in this binary; tests fake them).
 type Steps interface {
 	// EpicSync runs `epic sync --all` without autopark; on failure the error carries the command's stderr.
 	EpicSync(ctx context.Context) error
@@ -39,10 +39,6 @@ type Watcher struct {
 	Mux   mux.Mux
 	Store *store.Store
 	Steps Steps
-	// Home says whether this binary runs from the home checkout (TASK_DOTFILES): only that one may epic sync,
-	// or every task folder's hooks would point at another checkout. Self names the checkout for the log line.
-	Home bool
-	Self string
 	// Notify is TASK_NOTIFY == 1.
 	Notify bool
 	Now    func() time.Time
@@ -78,15 +74,10 @@ func (w *Watcher) Up(ctx context.Context) bool {
 // Tick runs one round. Ported from watch_tick (dotfiles task/watch.sh).
 func (w *Watcher) Tick(ctx context.Context) {
 	if w.due("sync.stamp", w.Env.SyncEvery) {
-		switch {
-		case !w.Home:
-			w.say("epic sync: skipped (this checkout, %s, is not %s: it would re-point every task folder's hooks here)", w.Self, w.Env.Dotfiles)
-		default:
-			if err := w.Steps.EpicSync(ctx); err != nil {
-				w.say("epic sync: failed (%s)", lastLine(err.Error()))
-			} else {
-				w.say("epic sync: done")
-			}
+		if err := w.Steps.EpicSync(ctx); err != nil {
+			w.say("epic sync: failed (%s)", lastLine(err.Error()))
+		} else {
+			w.say("epic sync: done")
 		}
 	}
 	if snap, err := w.Mux.Snapshot(ctx); err == nil {

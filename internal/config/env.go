@@ -61,8 +61,6 @@ type Watch struct {
 	LaunchAgents  string // TASK_LAUNCHAGENTS, default ~/Library/LaunchAgents
 	Launchctl     bool   // TASK_WATCH_LAUNCHCTL, default 1: install/uninstall load and unload the agent (launchctl, systemctl)
 	SystemdUser   string // BATON_SYSTEMD_USER, default ${XDG_CONFIG_HOME:-~/.config}/systemd/user
-	Dotfiles      string // the home checkout, the only one that may epic sync: TASK_DOTFILES, default ~/dotfiles
-	Task          string // the bash task the steps it still owns run with: TASK_BIN, default task (in PATH)
 	Cache         string // ${XDG_CACHE_HOME:-~/.cache}/task: the stamps and watch-blocked.json
 	Log           string // the service's log: ~/Library/Logs/task-watch.log (launchd), ${XDG_STATE_HOME:-~/.local/state}/baton/watch.log (systemd)
 	Home          string
@@ -70,17 +68,18 @@ type Watch struct {
 
 // UI is what the screens (board, hub, the cycle and map panels) take from the environment (the bash names).
 type UI struct {
-	WIPLimit      int    // open tasks the board's WIP counts against: TASK_WIP_LIMIT, default 3
-	WorkName      string // the work account's name in the board's header: TASK_WORK_NAME, default work
+	WIPLimit      int    // open tasks the board's WIP counts against: TASK_WIP_LIMIT, wip_limit, default 3
+	WorkName      string // the work account's name in the board's header: TASK_WORK_NAME, work_name, default work
 	BoardInterval int    // seconds between the board's reloads: TASK_BOARD_INTERVAL, default 30
 	HubRefresh    int    // seconds between the hub pane's reloads: TASK_HUB_REFRESH, default 30
 	Editor        string // the hub's e: VISUAL, else EDITOR, default vi
-	// HubDirs are the folders whose repositories the hub lists: TASK_HUB_DIRS (colon-separated; the bash task
-	// passes its repos folders and TASK_PROJECT_DIRS), else the spaces' repos.
+	// HubDirs are the folders whose repositories the hub lists: TASK_HUB_DIRS (colon-separated), else hub_dirs,
+	// else the spaces' repos.
 	HubDirs []string
 }
 
-func uiEnv(getenv func(string) string, spaces []Space) UI {
+func uiEnv(s sources, c Config, spaces []Space) UI {
+	getenv := s.getenv
 	num := func(name string, def int) int {
 		if n, err := strconv.Atoi(strings.TrimSpace(getenv(name))); err == nil && n > 0 {
 			return n
@@ -88,13 +87,14 @@ func uiEnv(getenv func(string) string, spaces []Space) UI {
 		return def
 	}
 	return UI{
-		WIPLimit: num("TASK_WIP_LIMIT", 3), WorkName: first(getenv("TASK_WORK_NAME"), "work"),
+		WIPLimit:      s.num("wip_limit", []string{"TASK_WIP_LIMIT"}, c.WIPLimit, 3),
+		WorkName:      s.str("work_name", []string{"TASK_WORK_NAME"}, c.WorkName, "work"),
 		BoardInterval: num("TASK_BOARD_INTERVAL", 30), HubRefresh: num("TASK_HUB_REFRESH", 30),
-		Editor: first(getenv("VISUAL"), first(getenv("EDITOR"), "vi")), HubDirs: hubDirs(getenv("TASK_HUB_DIRS"), spaces),
+		Editor: first(getenv("VISUAL"), first(getenv("EDITOR"), "vi")), HubDirs: hubDirs(getenv("TASK_HUB_DIRS"), c.HubDirs, spaces),
 	}
 }
 
-func hubDirs(v string, spaces []Space) []string {
+func hubDirs(v string, file []string, spaces []Space) []string {
 	var out []string
 	if v != "" {
 		for _, d := range strings.Split(v, ":") {
@@ -103,6 +103,9 @@ func hubDirs(v string, spaces []Space) []string {
 			}
 		}
 		return out
+	}
+	if len(file) > 0 {
+		return file
 	}
 	for _, sp := range spaces {
 		if sp.Repos != "" {
@@ -114,7 +117,7 @@ func hubDirs(v string, spaces []Space) []string {
 
 // Screen is what the cycle effects baton runs on the multiplexer take from the environment (the bash names).
 type Screen struct {
-	Bash        bool   // TASK_BATON_EFFECTS=bash: every effect goes back to the bash (BATON_EFFECTS), none runs here
+	Record      bool   // BATON_EFFECTS_ONLY=1: no effect runs, every one is only appended to BATON_EFFECTS (tests)
 	Notify      bool   // TASK_NOTIFY, notify, default 1: the ready notification
 	Visual      bool   // TASK_VISUAL, visual, default 1: the workspace's stage / needs_you tokens
 	RolesDir    string // TASK_ROLES_DIR (<role>.md and settings-200k.json); "": the embedded roles, which cli writes out (assets.Materialize)
@@ -263,8 +266,8 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.Tracker = trackerEnv(s, c, spaces)
 	e.Screen = screenEnv(s, c)
 	e.Watch = watchEnv(s, c)
-	e.Life = lifeEnv(getenv, spaces, e.Spaces, e.Roots, e.Watch.Dotfiles)
-	e.UI = uiEnv(getenv, spaces)
+	e.Life = lifeEnv(getenv, spaces, e.Spaces, e.Roots, s.str("bootstrap", []string{"TASK_BOOTSTRAP"}, c.Bootstrap, ""))
+	e.UI = uiEnv(s, c, spaces)
 	return e
 }
 
@@ -326,6 +329,11 @@ func (e Env) Settings() []Setting {
 	add("tracker.personal_repos", e.Tracker.PersonalDir)
 	add("tracker.azure_org", e.Tracker.AdoOrg)
 	add("tracker.azure_project", e.Tracker.AdoProject)
+	add("layout", e.Screen.Layout)
+	add("wip_limit", e.Screen.WIPLimit)
+	add("park_hours", e.Screen.ParkHours)
+	add("work_name", e.UI.WorkName)
+	add("bootstrap", e.Life.Bootstrap)
 	return out
 }
 
@@ -363,8 +371,6 @@ func watchEnv(s sources, c Config) Watch {
 		LaunchAgents:  first(getenv("TASK_LAUNCHAGENTS"), filepath.Join(home, "Library", "LaunchAgents")),
 		SystemdUser:   first(getenv("BATON_SYSTEMD_USER"), filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "systemd", "user")),
 		Launchctl:     first(getenv("TASK_WATCH_LAUNCHCTL"), "1") == "1",
-		Dotfiles:      first(getenv("TASK_DOTFILES"), filepath.Join(home, "dotfiles")),
-		Task:          first(getenv("TASK_BIN"), "task"),
 		Cache:         filepath.Join(cache, "task"),
 		Log:           log,
 		Home:          home,
@@ -374,7 +380,7 @@ func watchEnv(s sources, c Config) Watch {
 func screenEnv(s sources, c Config) Screen {
 	getenv := s.getenv
 	sc := Screen{
-		Bash:        getenv("TASK_BATON_EFFECTS") == "bash",
+		Record:      getenv("BATON_EFFECTS_ONLY") == "1",
 		Notify:      s.flag("notify", "TASK_NOTIFY", c.Notify, true),
 		Visual:      s.flag("visual", "TASK_VISUAL", c.Visual, true),
 		RolesDir:    getenv("TASK_ROLES_DIR"),
@@ -402,9 +408,9 @@ func screenEnv(s sources, c Config) Screen {
 		}
 		sc.Window1M[r] = s.flag("roles."+r+".window_1m", "TASK_1M_"+r, w, false)
 	}
-	sc.Layout = first(getenv("TASK_LAYOUT"), "auto")
-	sc.WIPLimit = s.num("wip_limit", []string{"TASK_WIP_LIMIT"}, 0, 3)
-	sc.ParkHours = s.num("park_hours", []string{"TASK_PARK_HOURS"}, 0, 8)
+	sc.Layout = s.str("layout", []string{"TASK_LAYOUT"}, c.Layout, "auto")
+	sc.WIPLimit = s.num("wip_limit", []string{"TASK_WIP_LIMIT"}, c.WIPLimit, 3)
+	sc.ParkHours = s.num("park_hours", []string{"TASK_PARK_HOURS"}, c.ParkHours, 8)
 	sc.Panels = getenv("TASK_CYCLE") == "1"
 	return sc
 }

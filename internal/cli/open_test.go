@@ -10,12 +10,11 @@ import (
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/mux/fake"
 	"github.com/KeveenMenezes/baton/internal/store"
-	"github.com/KeveenMenezes/baton/internal/watch/bash"
 )
 
 // open, bg, run-tab, park and open again on an in-memory multiplexer: the task's own workspace in its epic's group.
 func TestOpenParkOnScreen(t *testing.T) {
-	dir, run := fixture(t, map[string]string{"TASK_BATON_EFFECTS": "", "TASK_WIP_LIMIT": "3"})
+	dir, run := fixture(t, map[string]string{"BATON_EFFECTS_ONLY": "", "TASK_WIP_LIMIT": "3"})
 	root := filepath.Dir(dir)
 	if err := os.MkdirAll(filepath.Join(root, "_epics", "e1"), 0o755); err != nil {
 		t.Fatal(err)
@@ -106,7 +105,7 @@ func TestOpenParkOnScreen(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "TASK.md"), []byte(strings.Replace(string(md), "stage: build", "stage: done", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, _ := (goSteps{e: e, Task: bash.Task{Bin: "/nonexistent"}}).Autopark(context.Background()); !strings.Contains(out, "parked t1 (auto, done upstream)") {
+	if out, _ := (goSteps{e: e}).Autopark(context.Background()); !strings.Contains(out, "parked t1 (auto, done upstream)") {
 		t.Errorf("watch autopark = %q (%q)", out, m.Calls)
 	}
 	if code, _, errw := run("agent", "t1", "boss"); code == 0 || !strings.Contains(errw, "unknown role") {
@@ -116,7 +115,7 @@ func TestOpenParkOnScreen(t *testing.T) {
 
 // doctor relayout: a dry run prints the plan, --apply runs it (the screen side is internal/screen's test).
 func TestDoctorRelayout(t *testing.T) {
-	dir, run := fixture(t, map[string]string{"TASK_BATON_EFFECTS": ""})
+	dir, run := fixture(t, map[string]string{"BATON_EFFECTS_ONLY": ""})
 	root := filepath.Dir(dir)
 	if err := os.MkdirAll(filepath.Join(root, "_epics", "e1"), 0o755); err != nil {
 		t.Fatal(err)
@@ -148,7 +147,7 @@ func TestDoctorRelayout(t *testing.T) {
 
 // open puts a task without an epic in the loose epic and writes it to the front matter (review f9).
 func TestOpenWithoutEpicGoesLoose(t *testing.T) {
-	dir, run := fixture(t, map[string]string{"TASK_BATON_EFFECTS": ""})
+	dir, run := fixture(t, map[string]string{"BATON_EFFECTS_ONLY": ""})
 	m := &fake.Mux{}
 	host.Mux = m
 	must(t)(run("open", "t1", "--no-agent"))
@@ -163,7 +162,7 @@ func TestOpenWithoutEpicGoesLoose(t *testing.T) {
 
 // Ported from task_up (dotfiles task/layout.sh): an epic: naming an epic whose note is gone goes loose too (f10).
 func TestOpenWithAGoneEpicGoesLoose(t *testing.T) {
-	dir, run := fixture(t, map[string]string{"TASK_BATON_EFFECTS": ""})
+	dir, run := fixture(t, map[string]string{"BATON_EFFECTS_ONLY": ""})
 	md := strings.Replace(taskMD, "tags: [task]", "tags: [task]\nepic: 70-gone", 1)
 	must0(t, os.WriteFile(filepath.Join(dir, "TASK.md"), []byte(md), 0o644))
 	m := &fake.Mux{}

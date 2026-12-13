@@ -62,7 +62,7 @@ func TestBoardOnceAndJSON(t *testing.T) {
 	}
 }
 
-// The live board: the model the command builds loads the epic, acts through TASK_BIN and traces.
+// The live board: the model the command builds loads the epic, acts through this binary (BATON_SELF) and traces.
 func TestBoardLive(t *testing.T) {
 	root := t.TempDir()
 	trace := filepath.Join(root, "trace")
@@ -71,7 +71,7 @@ func TestBoardLive(t *testing.T) {
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho \"$*\" >>"+calls+"\necho done: \"$*\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	_, run := boardFixture(t, map[string]string{"BOARD_TRACE": trace, "TASK_BIN": bin, "XDG_CACHE_HOME": root, "TASK_AUTOPARK_EVERY": "86400",
+	_, run := boardFixture(t, map[string]string{"BOARD_TRACE": trace, "BATON_SELF": bin, "XDG_CACHE_HOME": root, "TASK_AUTOPARK_EVERY": "86400",
 		"BOARD_COLS": "100", "BOARD_LINES": "12"})
 	var frame string
 	host.Screen = func(m tea.Model) (tea.Model, error) {

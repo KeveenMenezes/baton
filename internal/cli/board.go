@@ -24,7 +24,7 @@ func init() {
 		Summary: "the live board of an epic: columns from Azure/GitHub, keys h/l j/k enter u p c a r ? q", Run: runBoard})
 }
 
-// actions is what the screens act through: this binary for the ported commands, the bash task (TASK_BIN) for the rest.
+// actions is what the screens act through: this binary.
 func (e *env) actions() tui.Actions { return e.actionsWith() }
 
 // epicLabel is "short · title" from the epic's note. Ported from epic_label (dotfiles task/epic.sh).
@@ -53,7 +53,7 @@ func (e *env) account(epic string) string {
 }
 
 // autoparker runs the auto-park of an epic (every epic when "") for the board and the hub pane, through the
-// screens' actions (this binary; the bash task with TASK_BATON=0). It skips while the all-epics stamp is fresh (baton watch or the hub popup did every epic) or, for one epic,
+// screens' actions (this binary). It skips while the all-epics stamp is fresh (baton watch or the hub popup did every epic) or, for one epic,
 // while that epic's own stamp is, unless forced (a). It touches only the stamp of what it runs: an epic's run must
 // not make the watch skip the other epics for a period.
 func (e *env) autoparker(epic string) func(ctx context.Context, force bool) string {
