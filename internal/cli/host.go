@@ -1,0 +1,43 @@
+package cli
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+)
+
+// Host is what commands take from the process besides their arguments and out/err: the environment, the working
+// folder, the clock, stdin and the terminal. This file is the only one in the package that touches the process;
+// tests swap host for a fake.
+type Host struct {
+	Getenv func(string) string
+	Getwd  func() (string, error)
+	Now    func() time.Time
+	Stdin  io.Reader
+	// Ask puts a y/N question on the terminal; without one the answer is yes (the caller has already warned).
+	// Ported from cycle_ask (dotfiles task/cycle.sh).
+	Ask func(question string, errw io.Writer) bool
+}
+
+var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk}
+
+func ttyAsk(q string, errw io.Writer) bool {
+	if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return true
+	}
+	tty, err := os.Open("/dev/tty")
+	if err != nil {
+		return true
+	}
+	defer func() { _ = tty.Close() }()
+	fmt.Fprintf(errw, "%s [y/N] ", q)
+	a, err := bufio.NewReader(tty).ReadString('\n')
+	if err != nil && a == "" {
+		return false
+	}
+	a = strings.TrimRight(a, "\r\n")
+	return a == "y" || a == "Y"
+}

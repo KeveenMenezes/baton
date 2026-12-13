@@ -1,0 +1,167 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+
+	"github.com/KeveenMenezes/baton/internal/config"
+	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/model"
+	"github.com/KeveenMenezes/baton/internal/store"
+)
+
+// env is what a task command works with: the settings, the notes folder and the two streams.
+type env struct {
+	config.Env
+	st        *store.Store
+	out, errw io.Writer
+	cwd       string
+}
+
+func newEnv(out, errw io.Writer) (*env, error) {
+	e := config.FromEnv(host.Getenv, config.Default())
+	cwd, err := host.Getwd()
+	if err != nil {
+		return nil, fmt.Errorf("working folder: %w", err)
+	}
+	return &env{Env: e, st: store.New(e.Roots), out: out, errw: errw, cwd: cwd}, nil
+}
+
+// exitCode ends a command with a code and no message (lint over the limit).
+type exitCode int
+
+func (c exitCode) Error() string { return fmt.Sprintf("exit %d", int(c)) }
+
+func prog() string {
+	if p := host.Getenv("BATON_PROG"); p != "" {
+		return p
+	}
+	return "baton"
+}
+
+func (e *env) usage(format string, a ...any) error {
+	return fmt.Errorf("usage: %s "+format, append([]any{e.Prog}, a...)...)
+}
+
+// info and warn are the bash task's stderr lines (lib.sh).
+func (e *env) info(s string) { fmt.Fprintf(e.errw, "\033[38;2;41;184;219m▸\033[0m %s\n", s) }
+func (e *env) warn(s string) { fmt.Fprintf(e.errw, "\033[38;2;255;192;102m!\033[0m %s\n", s) }
+
+// task resolves a task argument ("." or "": the task of the working folder).
+func (e *env) task(arg string) (store.Ref, error) {
+	return e.st.Task(arg, e.cwd)
+}
+
+// dirOf is a task folder given as a path (the hooks pass one) or as an id / ".".
+func (e *env) dirOf(arg string) (string, error) {
+	if strings.Contains(arg, "/") {
+		if !filepath.IsAbs(arg) {
+			arg = filepath.Join(e.cwd, arg)
+		}
+		return filepath.Clean(arg), nil
+	}
+	r, err := e.task(arg)
+	return r.Dir, err
+}
+
+func note(r store.Ref) string { return filepath.Join(r.Dir, "TASK.md") }
+
+// logTask writes Log entries in the task's TASK.md, then refreshes the block under Next step.
+// Ported from task_log (dotfiles task/cycle.sh).
+func (e *env) logTask(r store.Ref, lines ...string) {
+	for _, l := range lines {
+		if err := e.st.Log(note(r), l, host.Now(), e.LogKeep); err != nil {
+			e.warn("could not write the log of " + note(r) + ": " + err.Error())
+		}
+	}
+	e.refresh(r.Dir)
+}
+
+// snapshot reads what the summary shows; an unreadable file counts as empty, as in cycle-summary.sh.
+func (e *env) snapshot(dir string) cycle.Snapshot {
+	var s cycle.Snapshot
+	s.State, _ = e.st.State(dir)
+	s.Acc, _ = e.st.Acceptance(dir)
+	s.Rev, _ = e.st.Review(dir)
+	s.PR, _ = e.st.PRs(dir)
+	return s
+}
+
+// refresh rewrites the generated block under TASK.md's "## Next step" (only for a task with a cycle state).
+// Ported from next_refresh (dotfiles task/cycle.sh).
+func (e *env) refresh(dir string) {
+	if !store.HasState(dir) {
+		return
+	}
+	_ = e.st.Next(filepath.Join(dir, "TASK.md"), e.snapshot(dir).Block())
+}
+
+func (e *env) facts(dir string) (cycle.Facts, error) {
+	acc, err := e.st.Acceptance(dir)
+	if err != nil {
+		return cycle.Facts{}, err
+	}
+	rev, err := e.st.Review(dir)
+	if err != nil {
+		return cycle.Facts{}, err
+	}
+	return cycle.FactsOf(acc, rev), nil
+}
+
+// apply writes what a transition did besides its state: the Log, the effects for the bash side, the warnings and
+// the messages on the way (the closing message is the caller's).
+func (e *env) apply(r store.Ref, o cycle.Outcome) {
+	e.logTask(r, o.Log...)
+	if err := store.AppendEffects(e.Effects, o.Effects); err != nil {
+		e.warn(err.Error())
+	}
+	for _, w := range o.Warnings {
+		e.warn(cycle.Label(r.ID) + ": " + w)
+	}
+	for _, i := range o.Infos {
+		e.info(cycle.Label(r.ID) + ": " + i)
+	}
+}
+
+// update runs a transition under the state's lock. The state reaches fn in today's words; a transition that moved
+// the stage writes the keys of a stage move even when zero (the bash filter sets them all), plus extra.
+func (e *env) update(dir string, fn func(model.State) (cycle.Outcome, error), extra ...string) (cycle.Outcome, error) {
+	var o cycle.Outcome
+	_, err := e.st.UpdateState(dir, func(st model.State) (model.State, []string, error) {
+		st = cycle.NormalizeState(st)
+		var err error
+		if o, err = fn(st); err != nil {
+			return st, nil, err
+		}
+		force := extra
+		if len(o.State.StageLog) > len(st.StageLog) {
+			force = append(append([]string{}, extra...), store.StageKeys...)
+		}
+		return o.State, force, nil
+	})
+	return o, err
+}
+
+// stateOut is how stage, ready and approve end: the state as JSON, or the message.
+func (e *env) stateOut(r store.Ref, json bool, msg string) error {
+	if !json {
+		e.info(cycle.Label(r.ID) + ": " + msg)
+		return nil
+	}
+	s, err := e.st.StateJSON(r.Dir, r.ID)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(e.out, s)
+	return err
+}
+
+// value is the argument after a flag ("" when it is the last one).
+func value(args []string, i int) string {
+	if i < len(args) {
+		return args[i]
+	}
+	return ""
+}

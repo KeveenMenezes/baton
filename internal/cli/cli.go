@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -38,7 +39,11 @@ func Run(args []string, out, errw io.Writer) int {
 		return 2
 	}
 	if err := c.Run(args[1:], out, errw); err != nil {
-		fmt.Fprintf(errw, "baton %s: %v\n", c.Name, err)
+		var code exitCode
+		if errors.As(err, &code) {
+			return int(code)
+		}
+		fmt.Fprintf(errw, "%s: %v\n", prog(), err)
 		return 1
 	}
 	return 0
@@ -53,6 +58,11 @@ func help(out io.Writer) {
 	fmt.Fprintln(out, "baton: epics and tasks with AI role agents (build → check → ship)\n\nCommands:")
 	for _, n := range names {
 		c := commands[n]
-		fmt.Fprintf(out, "  %-34s %s\n", strings.TrimSpace(c.Usage), c.Summary)
+		u := strings.TrimSpace(c.Usage)
+		if len(u) > 34 { // a long usage gets its own line
+			fmt.Fprintf(out, "  %s\n  %-34s %s\n", u, "", c.Summary)
+			continue
+		}
+		fmt.Fprintf(out, "  %-34s %s\n", u, c.Summary)
 	}
 }
