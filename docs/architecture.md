@@ -92,6 +92,27 @@ generated Tasks block in the vault. `baton doctor migrate` converts a note in pl
 baton starts role agents through `agent.Runtime` in panes from `mux.Mux`. Agent hooks (session start, stop,
 post-tool) call back into baton to inject context and record milestones, so agents do not have to.
 
+Each task's and epic's `.claude/settings.json` comes from the `settings.json` template (`internal/assets`) and runs
+`baton hook <event>` (stdin: Claude Code's event). The hooks find the note from the session's folder alone, in either
+layout and with a broken config (`store.HookNote`: the vault note its CLAUDE.md names, else TASK.md / EPIC.md, up the
+tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem goes to stderr):
+
+| hook | event | what it does |
+|---|---|---|
+| `session-start` | SessionStart | a task: the epic's title, Goal and Shared decisions (`memory.EpicDigest`) and the cycle line, plus the note after a compaction or when it is in the vault; an epic: its note on the same terms |
+| `post-tool` | PostToolUse (Bash, Edit, Write, MultiEdit) | a Log line for a push, a PR opened or a green test run (`internal/shellcmd`; the same line twice is written once, `.task/autolog.json`); after an edit of the note: rotation, the Next step block, and one line to the agent over the size limit |
+| `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; a broken config said once |
+| `agent-state` | every event | the agents' registry (ADR 0009) |
+
+Until the bash `task` retires (5c) each line falls back to the bash hook when `baton` is not in PATH:
+`sh -c 'command -v baton >/dev/null 2>&1 && exec baton hook stop || exec bash "$0"' '<dotfiles>/task/hooks/stop-reminder.sh'`.
+`baton doctor hooks [--apply]` brings every task's and vault epic's settings to the template (a dry run by default).
+
+The roles and templates are embedded (`internal/assets`); `~/.config/baton/roles/<name>.md` (or `templates/`)
+replaces one and `<name>.local.md` is appended to it. An agent reads its role from a file, so baton writes the
+composed roles to `$XDG_STATE_HOME/baton/roles/` (only when one changed) and starts the agent with it;
+`TASK_ROLES_DIR`, when set, wins. `baton doctor roles` shows where each comes from.
+
 ## Background work
 `baton watch` (a launchd/systemd user service) syncs epics, parks idle tasks, refreshes PRs and notifies when an
 agent is blocked; nothing depends on a panel being open.

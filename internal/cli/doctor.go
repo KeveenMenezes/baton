@@ -13,20 +13,35 @@ import (
 )
 
 // doctor: repairs and migrations of the folders on disk. migrate: the notes out of the code folders into the vault
-// (ADR 0007) and into the front matter of ADR 0008; vault: the vault's generated Bases views (ADR 0008).
+// (ADR 0007) and into the front matter of ADR 0008; vault: the vault's generated Bases views (ADR 0008); hooks: the
+// folders' .claude/settings.json; roles: where each role and template comes from.
 
-const doctorUsage = "doctor migrate [<id>…|--all] [--apply] [--include-idle] | doctor vault [--apply]"
+const doctorUsage = "doctor migrate [<id>…|--all] [--apply] [--include-idle] | doctor vault [--apply] | " +
+	"doctor hooks [--apply] | doctor roles"
 
 func init() {
 	register(Command{Name: "doctor", Usage: doctorUsage,
-		Summary: "migrate: notes into the vault and its front matter (ADR 0007, 0008); vault: its Bases views (dry runs unless --apply)",
-		Run:     runDoctor})
+		Summary: "migrate: notes into the vault and its front matter (ADR 0007, 0008); vault: its Bases views; " +
+			"hooks: every folder's .claude/settings.json (dry runs unless --apply); roles: where each role and template comes from",
+		Run: runDoctor})
 }
 
 func runDoctor(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
 		return err
+	}
+	if len(args) > 0 && args[0] == "hooks" {
+		switch {
+		case len(args) == 1:
+			return doctorHooks(e, out, false)
+		case len(args) == 2 && args[1] == "--apply":
+			return doctorHooks(e, out, true)
+		}
+		return e.usage(doctorUsage)
+	}
+	if len(args) == 1 && args[0] == "roles" {
+		return doctorRoles(e, out)
 	}
 	if len(args) > 0 && args[0] == "vault" {
 		switch {
