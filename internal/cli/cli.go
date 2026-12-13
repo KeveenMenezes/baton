@@ -49,6 +49,35 @@ func Run(args []string, out, errw io.Writer) int {
 	return 0
 }
 
+// helpGroups are the blocks of help, in order: what the user runs, what the agents run, maintenance. A command not
+// named in agentCmds or upkeepCmds is the user's.
+var helpGroups = []string{"You", "Agents", "Maintenance"}
+
+var (
+	agentCmds  = set("accept", "finding", "review-finding", "ready", "log", "next", "map", "summary", "preflight", "bg", "run-tab", "hook", "handoff", "pr-body")
+	upkeepCmds = set("config", "doctor", "lint", "rotate", "step", "tracker", "version", "watch", "visual")
+)
+
+func set(names ...string) map[string]bool {
+	m := make(map[string]bool, len(names))
+	for _, n := range names {
+		m[n] = true
+	}
+	return m
+}
+
+func helpGroup(name string) string {
+	switch {
+	case agentCmds[name]:
+		return "Agents"
+	case upkeepCmds[name]:
+		return "Maintenance"
+	}
+	return "You"
+}
+
+// help lists the commands in three blocks (you / agents / maintenance). Every command line starts with two spaces
+// and its name: the bash task's baton_has reads them so.
 func help(out io.Writer) {
 	names := make([]string, 0, len(commands))
 	for n := range commands {
@@ -57,14 +86,20 @@ func help(out io.Writer) {
 		}
 	}
 	sort.Strings(names)
-	fmt.Fprintln(out, "baton: epics and tasks with AI role agents (build → check → ship)\n\nCommands:")
-	for _, n := range names {
-		c := commands[n]
-		u := strings.TrimSpace(c.Usage)
-		if len(u) > 34 { // a long usage gets its own line
-			fmt.Fprintf(out, "  %s\n  %-34s %s\n", u, "", c.Summary)
-			continue
+	fmt.Fprintln(out, "baton: epics and tasks with AI role agents (build → check → ship)")
+	for _, g := range helpGroups {
+		fmt.Fprintf(out, "\n%s:\n", g)
+		for _, n := range names {
+			if helpGroup(n) != g {
+				continue
+			}
+			c := commands[n]
+			u := strings.TrimSpace(c.Usage)
+			if len(u) > 34 { // a long usage gets its own line
+				fmt.Fprintf(out, "  %s\n  %-34s %s\n", u, "", c.Summary)
+				continue
+			}
+			fmt.Fprintf(out, "  %-34s %s\n", u, c.Summary)
 		}
-		fmt.Fprintf(out, "  %-34s %s\n", u, c.Summary)
 	}
 }
