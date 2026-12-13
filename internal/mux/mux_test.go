@@ -48,7 +48,7 @@ func TestCommandRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := exec.Command("sh", f).CombinedOutput()
-	if real, _ := filepath.EvalSymlinks(dir); err != nil || (string(out) != want && string(out) != real+"|t1-impl|a b · $x") {
+	if resolved, _ := filepath.EvalSymlinks(dir); err != nil || (string(out) != want && string(out) != resolved+"|t1-impl|a b · $x") {
 		t.Errorf("script: %q %v, want %q", out, err, want)
 	}
 	if _, err := os.Stat(f); !os.IsNotExist(err) {

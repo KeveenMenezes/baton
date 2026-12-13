@@ -34,13 +34,13 @@ flowchart LR
 | `internal/mapgraph` | `map render`: layered drawing of the change map in box characters (no graph-easy), work order, legend | `cycle`, `model` | none |
 | `internal/board` | the rows of `status` and `list` (JSON and text) from tasks + a mux snapshot | `model`, `mux` (types) | none |
 | `internal/config` | `config.toml` (spaces, mux, roles, limits, watch; `Load`, `Parse`, `Init`) and `Env`: each setting from the environment, else the file, else its default, with its source (ADR 0006) | – | reads the config file; `init` writes it |
-| `internal/preflight` | the checks before the tester starts: the `[[preflight]]` list of `config.toml` (a shell command each, by space, with a timeout) and the GitHub check of the task's first repository (ADR 0008) | `config` | runs the checks (`sh -c`, `gh`) |
+| `internal/preflight` | the checks before the tester starts: the `[[preflight]]` list of `config.toml` (a shell command each, by space, with a timeout) and the GitHub check of the task's first repository (ADR 0009) | `config` | runs the checks (`sh -c`, `gh`) |
 | `internal/store` | notes + state, in either layout (vault or old); `doctor migrate`'s plan and moves | `model`, `cycle`, `memory`, `config` | notes folder |
 | `internal/tracker[/…]` | the port (`Item`, `Start`, `PRLine`); `github/` (gh with the folder's account: PR line, issue, start = assign + linked branch), `azure/` (Boards REST with a token from az, sent in a header, never on a command line), `prcache/` (the PR line cache, the bash's files), `fake/` | `model`, `config` | network via adapters, cache files |
 | `internal/screen` | runs the cycle's effects on the multiplexer (stage tokens, ready notification, role agents parked, started and briefed); hands the rest back to the bash (ADR 0005) | `model`, `cycle`, `board`, `mux`, `agent`, `config` | through the ports; the notes through an interface |
-| `internal/watch` | `baton watch`: the daemon's loop and stamps, the blocked-agent notification, the ship tick; adapters `bash/` (the task commands it still runs: epic sync, autopark, `__cycle-tick`), `launchd/` (macOS) and `systemd/` (Linux, a `systemd --user` unit) for install, uninstall, status (ADR 0008) | `model`, `config`, `memory`, `mux`, `store` | the cache folder (`~/.cache/task`), `task` subprocesses, `plutil`/`launchctl`/`systemctl` |
-| `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `tmux/` (sessions, windows and panes; labels and tokens in `@baton_*` options; the agents from the registry), `none/` (prints the command to start a role and the text to paste; the agents from the registry), `desktop/` (osascript / notify-send), `fake/` (in memory, for tests) (ADR 0008) | `model`, `config`, `agentstate` | processes via adapters |
-| `internal/agentstate` | the agent registry: the status and session of each Claude Code session, from its hooks (`baton hook agent-state`), one JSON file per session under `$XDG_STATE_HOME/baton/agents` (ADR 0008) | – | the registry folder |
+| `internal/watch` | `baton watch`: the daemon's loop and stamps, the blocked-agent notification, the ship tick; adapters `bash/` (the task commands it still runs: epic sync, autopark, `__cycle-tick`), `launchd/` (macOS) and `systemd/` (Linux, a `systemd --user` unit) for install, uninstall, status (ADR 0009) | `model`, `config`, `memory`, `mux`, `store` | the cache folder (`~/.cache/task`), `task` subprocesses, `plutil`/`launchctl`/`systemctl` |
+| `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `tmux/` (sessions, windows and panes; labels and tokens in `@baton_*` options; the agents from the registry), `none/` (prints the command to start a role and the text to paste; the agents from the registry), `desktop/` (osascript / notify-send), `fake/` (in memory, for tests) (ADR 0009) | `model`, `config`, `agentstate` | processes via adapters |
+| `internal/agentstate` | the agent registry: the status and session of each Claude Code session, from its hooks (`baton hook agent-state`), one JSON file per session under `$XDG_STATE_HOME/baton/agents` (ADR 0009) | – | the registry folder |
 | `internal/agent[/…]` | the agent names and the runtime port; `claude/` (Claude Code's command line for a role) | `model`, `config` | builds command lines |
 
 The table is enforced by `internal/archtest`.
@@ -118,7 +118,7 @@ with its source.
 | `TASK_MD_MAX_KB` / `EPIC_MD_MAX_KB` | note size limits for `lint` (12 / 10) |
 | `TASK_STAGE_BY` | who a stage move is recorded as (default `user`) |
 | `TASK_BATON_EFFECTS` | `bash`: every effect goes back to the bash (baton runs none) |
-| `BATON_MUX` | `herdr` (default), `tmux` or `none` (no multiplexer: baton prints the agents' commands; ADR 0008) |
+| `BATON_MUX` | `herdr` (default), `tmux` or `none` (no multiplexer: baton prints the agents' commands; ADR 0009) |
 | `BATON_TMUX_SOCKET` | the tmux server: a socket name (`tmux -L`) or a path (`-S`); default tmux's own |
 | `BATON_STATE_DIR` | the agents' registry folder's parent (default `${XDG_STATE_HOME:-~/.local/state}/baton`) |
 | `TASK_BRIEF_<role>` | what the role has besides the generic tools, appended to its briefing (`[roles.<role>] brief`) |

@@ -1,7 +1,7 @@
 // Package agentstate is the local registry of coding agents for the multiplexers that do not track them (tmux,
 // none): Claude Code's hooks report each session's events (`baton hook agent-state`), the registry keeps one file
 // per session with its status (working, idle, blocked), folder and pane, and the mux adapters read it into their
-// snapshot. herdr tracks its agents itself and does not need it (ADR 0008).
+// snapshot. herdr tracks its agents itself and does not need it (ADR 0009).
 package agentstate
 
 import (
@@ -268,4 +268,3 @@ func (r Registry) Forget(session string) error {
 	}
 	return nil
 }
-

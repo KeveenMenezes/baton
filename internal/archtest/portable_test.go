@@ -14,7 +14,7 @@ import (
 
 // unportable are what a string literal of the code may not hold outside the adapter that needs it: tools and
 // flags only one system has (BSD date and stat, macOS's scutil and launchctl), a hard-coded Homebrew prefix, and one
-// company's values, which belong in the user's config.toml (ADR 0008).
+// company's values, which belong in the user's config.toml (ADR 0009).
 var unportable = []struct {
 	rx      *regexp.Regexp
 	why     string

@@ -1,7 +1,7 @@
 // Package preflight runs the checks a task's environment must pass before the tester starts: the user's own, from
 // config.toml's [[preflight]] (a VPN, a database tunnel: what only one place has never goes into the code), and the
 // one every task needs, GitHub reachable from its first repository. A failed check is a problem only the user can
-// fix: the cycle shows it as "blocked: env" and the tester waits (ADR 0008).
+// fix: the cycle shows it as "blocked: env" and the tester waits (ADR 0009).
 // Ported from preflight (dotfiles task/cycle.sh).
 package preflight
 

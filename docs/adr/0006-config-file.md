@@ -36,7 +36,7 @@ the environment it builds today.
   the agent's way), so their Log lines (push, green tests, PR) are lost while the file is broken; the Stop hook
   checks the file and tells the agent once, which is where it surfaces.
 - `mux = "tmux"` was refused until the tmux adapter existed, so the file never promised what baton did not run;
-  since Fase 4c `tmux` and `none` are accepted (ADR 0008), with `tmux_socket`, `[[preflight]]` and `[roles.<role>] brief`.
+  since Fase 4c `tmux` and `none` are accepted (ADR 0009), with `tmux_socket`, `[[preflight]]` and `[roles.<role>] brief`.
 - `baton watch install` writes `BATON_ROOTS` into the launchd agent only when the environment gave the roots; with
   the spaces in the file it passes `BATON_CONFIG` / `XDG_CONFIG_HOME`, and the daemon reads the same file (its
   `[watch]` timings included). The timings set in `config.sh` (`TASK_WATCH_INTERVAL`, `TASK_WATCH_SYNC_EVERY`,

@@ -20,7 +20,7 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
 - **The agents' state** comes from Claude Code's hooks: add `baton hook agent-state` to every event of the
   project's `.claude/settings.json` (SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse,
   Notification, Stop, SessionEnd), and `baton status`/`list`/`watch` show each agent working, idle or blocked
-  ([ADR 0008](docs/adr/0008-tmux-none-registry-preflight.md)).
+  ([ADR 0009](docs/adr/0009-tmux-none-registry-preflight.md)).
 
 ## Ideas
 - **Notes are the memory.** Each task is a Markdown note (an Obsidian vault works) that survives context

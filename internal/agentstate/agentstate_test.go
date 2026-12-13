@@ -159,7 +159,6 @@ func TestListSkipsJunk(t *testing.T) {
 	}
 }
 
-
 func TestNoRegistry(t *testing.T) {
 	r := Registry{}
 	if err := r.Apply(Event{Name: "SessionStart", Session: "s1"}, Where{}); err != nil {

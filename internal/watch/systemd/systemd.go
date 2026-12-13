@@ -1,5 +1,5 @@
 // Package systemd installs `baton watch` as a systemd user service (Linux): it renders the unit, writes it under
-// ~/.config/systemd/user and enables it with systemctl --user. The launchd adapter's counterpart (ADR 0008).
+// ~/.config/systemd/user and enables it with systemctl --user. The launchd adapter's counterpart (ADR 0009).
 package systemd
 
 import (

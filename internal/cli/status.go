@@ -28,7 +28,7 @@ func init() {
 }
 
 // muxOf is the multiplexer of the config (mux: herdr, tmux or none). none prints to w what the user runs by hand;
-// tmux and none read the agents from the registry the hooks fill (ADR 0008).
+// tmux and none read the agents from the registry the hooks fill (ADR 0009).
 func (e *env) muxOf(w io.Writer) mux.Mux {
 	if host.Mux != nil {
 		return host.Mux

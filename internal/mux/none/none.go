@@ -1,6 +1,6 @@
 // Package none is the mux adapter for any terminal: it prints the agent commands it would run and the text to give
 // them, and lets the user run them where they like. It shows nothing (placing panes returns mux.ErrNoScreen); the
-// agents it knows are those of the agent registry, which Claude Code's hooks fill (ADR 0008).
+// agents it knows are those of the agent registry, which Claude Code's hooks fill (ADR 0009).
 package none
 
 import (

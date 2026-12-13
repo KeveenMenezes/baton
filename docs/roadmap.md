@@ -30,7 +30,7 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
    - 4c, done: `mux = "tmux"|"none"` complete, the agents' state from Claude's hooks (`baton hook agent-state`,
      `internal/agentstate`), the preflight and the tester's tools in config.toml (`[[preflight]]`, `[roles.<role>]
      brief`, `baton preflight`, `start-tester` in Go), `baton watch install` as a `systemd --user` unit on Linux, a
-     portability test and CI on ubuntu and macOS with tmux (ADR 0008). Left for 5: opening, parking and closing
+     portability test and CI on ubuntu and macOS with tmux (ADR 0009). Left for 5: opening, parking and closing
      tasks on screen, the embedded roles/templates/hooks, the clean-account test and the release (goreleaser, tap).
 5. **Retire the bash tool**: the task's life cycle in Go (new, open, park, close, agent, pr-body), roles, templates
    and hooks embedded with a user override, a clean Linux account, releases (goreleaser, Homebrew tap); TUI (board,

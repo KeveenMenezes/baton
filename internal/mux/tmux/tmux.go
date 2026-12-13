@@ -1,7 +1,7 @@
 // Package tmux is the mux adapter for tmux (3.1 or newer): a workspace is a tmux session, a tab a window, a pane a
 // pane. tmux does not know about agents, so the labels live in user options (@baton_label on the session: the
 // task's workspace label; @baton_pane on a pane: its role; @baton_agent on a pane: the agent's name) and the agents'
-// status and session come from the agent registry that Claude Code's hooks fill (ADR 0008). Every call is one tmux
+// status and session come from the agent registry that Claude Code's hooks fill (ADR 0009). Every call is one tmux
 // command line ("a ; b" sequences included).
 package tmux
 
