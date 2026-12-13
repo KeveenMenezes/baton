@@ -11,6 +11,8 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
    - 2b, done: `status`, `list` (a read-only herdr `Snapshot`), `map render` (own layered layout, no graph-easy),
      `stats`, `tracker` (GitHub via `gh`; Azure Boards over REST, the token in a header) and `status --pr` with the
      bash PR cache. Still in bash: `map render --watch`, opening and closing panes, the epic's GitHub sub-issues.
+     Its criteria were run again on the main with herdr and config.toml in (task-v2-fixes): `map render` got two fixes
+     (usage text, edges that swap rows in one gap).
 3. **Storage and Obsidian**: notes apart from worktrees, wikilinks, Bases views; `baton doctor migrate`.
 4. **Decouple and port**: mux adapters herdr/tmux/none, agent runtime adapter, config.toml, Linux.
    - 4a, done: the `mux` port writes (herdr adapter, in-memory fake), `agent/claude`, `internal/screen` runs the
