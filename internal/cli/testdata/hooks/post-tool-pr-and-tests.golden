@@ -1,0 +1,32 @@
+== run 1 ==
+== run 2 ==
+== run 3 ==
+== run 4 ==
+== run 5 ==
+== run 6 ==
+== code/t1/TASK.md ==
+---
+title: "t1"
+stage: build
+epic: e1
+tags: [task]
+---
+# t1
+
+## Context
+A task.
+
+## Next step
+Write the code.
+
+## Log
+Older entries: LOG.md.
+- YYYY-MM-DD hh:mm created
+- YYYY-MM-DD hh:mm PR opened: https://github.com/o/r/pull/7
+- YYYY-MM-DD hh:mm tests green in repo @SHA: go test ./...
+- YYYY-MM-DD hh:mm tests green: make check
+== code/t1/.task/autolog.json ==
+{
+  "pr": "PR opened: https://github.com/o/r/pull/7",
+  "test": "tests green: make check "
+}

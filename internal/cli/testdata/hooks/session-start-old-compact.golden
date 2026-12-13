@@ -1,0 +1,34 @@
+== run 1 ==
+The conversation was compacted. Current task memory ($ROOT/code/t1/TASK.md is the source of truth; keep it updated):
+
+<file path="$ROOT/code/t1/TASK.md">
+---
+title: "t1"
+stage: build
+epic: e1
+tags: [task]
+---
+# t1
+
+## Context
+A task.
+
+## Next step
+Write the code.
+
+## Log
+Older entries: LOG.md.
+- YYYY-MM-DD hh:mm created
+</file>
+
+<file path="$ROOT/code/_epics/e1/EPIC.md" part="title, Goal, Shared decisions">
+# e1 · Environment
+
+Goal: Make every task run in Go,
+with one binary.
+
+## Shared decisions
+- 2026-12-01 check = reviewer only.
+</file>
+
+Task cycle now: stage build (round 1) · plan approved (check yes) (details: task accept . list, task review-finding . list).

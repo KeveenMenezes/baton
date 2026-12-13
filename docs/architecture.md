@@ -6,7 +6,7 @@ tracker or agent runtime is in use.
 
 ```mermaid
 flowchart LR
-  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight & agentstate
+  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight & agentstate & assets & shellcmd
   preflight[internal/preflight] --> config
   screen[internal/screen] --> cycle & mux & agent & board
   watch[internal/watch] --> store & mux
@@ -17,6 +17,8 @@ flowchart LR
   tracker[internal/tracker] --> model
   mux[internal/mux] --> model & agentstate
   agentstate[internal/agentstate]
+  assets[internal/assets]
+  shellcmd[internal/shellcmd]
   agent[internal/agent] --> model
   cycle[internal/cycle] --> model
   memory[internal/memory]
@@ -41,6 +43,8 @@ flowchart LR
 | `internal/watch` | `baton watch`: the daemon's loop and stamps, the blocked-agent notification, the ship tick; adapters `bash/` (the task commands it still runs: epic sync, autopark, `__cycle-tick`), `launchd/` (macOS) and `systemd/` (Linux, a `systemd --user` unit) for install, uninstall, status (ADR 0009) | `model`, `config`, `memory`, `mux`, `store` | the cache folder (`~/.cache/task`), `task` subprocesses, `plutil`/`launchctl`/`systemctl` |
 | `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `tmux/` (sessions, windows and panes; labels and tokens in `@baton_*` options; the agents from the registry), `none/` (prints the command to start a role and the text to paste; the agents from the registry), `desktop/` (osascript / notify-send), `fake/` (in memory, for tests) (ADR 0009) | `model`, `config`, `agentstate` | processes via adapters |
 | `internal/agentstate` | the agent registry: the status and session of each Claude Code session, from its hooks (`baton hook agent-state`), one JSON file per session under `$XDG_STATE_HOME/baton/agents` (ADR 0009) | – | the registry folder |
+| `internal/assets` | the roles and templates baton ships, embedded (`embed`): the role prompts and `settings-200k.json`, the notes' and folders' templates (`TASK.md`, `EPIC.md`, `CLAUDE-*.md`, `.claude/settings.json`); `<name>` in `~/.config/baton/{roles,templates}/` replaces one, `<name>.local.md` is appended; `Materialize` writes the composed roles to `$XDG_STATE_HOME/baton/roles` for the agents (TASK_ROLES_DIR, when set, wins) | – | reads the override folder, writes the roles' state folder |
+| `internal/shellcmd` | what a shell command an agent ran did, as the PostToolUse hook reads it: a `git push`, a `gh pr create` and its URL, a test run and whether its output shows a failure, the folder it ran in; quoted strings and heredocs never count (ported from `post-tool.sh`) | – | pure |
 | `internal/agent[/…]` | the agent names and the runtime port; `claude/` (Claude Code's command line for a role) | `model`, `config` | builds command lines |
 
 The table is enforced by `internal/archtest`.
@@ -87,6 +91,27 @@ generated Tasks block in the vault. `baton doctor migrate` converts a note in pl
 ## Agents and hooks
 baton starts role agents through `agent.Runtime` in panes from `mux.Mux`. Agent hooks (session start, stop,
 post-tool) call back into baton to inject context and record milestones, so agents do not have to.
+
+Each task's and epic's `.claude/settings.json` comes from the `settings.json` template (`internal/assets`) and runs
+`baton hook <event>` (stdin: Claude Code's event). The hooks find the note from the session's folder alone, in either
+layout and with a broken config (`store.HookNote`: the vault note its CLAUDE.md names, else TASK.md / EPIC.md, up the
+tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem goes to stderr):
+
+| hook | event | what it does |
+|---|---|---|
+| `session-start` | SessionStart | a task: the epic's title, Goal and Shared decisions (`memory.EpicDigest`) and the cycle line, plus the note after a compaction or when it is in the vault; an epic: its note on the same terms |
+| `post-tool` | PostToolUse (Bash, Edit, Write, MultiEdit) | a Log line for a push, a PR opened or a green test run (`internal/shellcmd`; the same line twice is written once, `.task/autolog.json`); after an edit of the note: rotation, the Next step block, and one line to the agent over the size limit |
+| `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; a broken config said once |
+| `agent-state` | every event | the agents' registry (ADR 0009) |
+
+Until the bash `task` retires (5c) each line falls back to the bash hook when `baton` is not in PATH:
+`sh -c 'command -v baton >/dev/null 2>&1 && exec baton hook stop || exec bash "$0"' '<dotfiles>/task/hooks/stop-reminder.sh'`.
+`baton doctor hooks [--apply]` brings every task's and vault epic's settings to the template (a dry run by default).
+
+The roles and templates are embedded (`internal/assets`); `~/.config/baton/roles/<name>.md` (or `templates/`)
+replaces one and `<name>.local.md` is appended to it. An agent reads its role from a file, so baton writes the
+composed roles to `$XDG_STATE_HOME/baton/roles/` (only when one changed) and starts the agent with it;
+`TASK_ROLES_DIR`, when set, wins. `baton doctor roles` shows where each comes from.
 
 ## Background work
 `baton watch` (a launchd/systemd user service) syncs epics, parks idle tasks, refreshes PRs and notifies when an

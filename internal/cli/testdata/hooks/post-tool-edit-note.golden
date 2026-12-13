@@ -1,0 +1,63 @@
+== run 1 ==
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PostToolUse",
+    "additionalContext": "TASK.md is 1.7 KB (limit 1 KB; biggest: Context 1.2 KB, Next step 0.2 KB, Log 0.1 KB). Move long sections (PR reviews, inventories) to analises/<topic>.md with a one-line link; keep Next step short."
+  }
+}
+== run 2 ==
+== code/t1/TASK.md ==
+---
+title: "t1"
+stage: build
+epic: e1
+tags: [task]
+---
+# t1
+
+## Context
+A task.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+A long line of context to pass the limit.
+
+## Next step
+Write the code.
+
+<!-- auto:start: written by task from .task/ (stage, criteria, findings, PR); write your own line above it -->
+- stage build (round 1) · plan approved (check yes)
+<!-- auto:end -->
+
+
+## Log
+Older entries: LOG.md.
+Older entries: LOG.md (`task log` adds one and moves the oldest there).
+- YYYY-MM-DD hh:mm three
+- YYYY-MM-DD hh:mm four

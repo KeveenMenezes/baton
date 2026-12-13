@@ -149,6 +149,15 @@ func Path(getenv func(string) string) string {
 	return ""
 }
 
+// Dir is baton's config folder, the one holding the config file Path names (its roles/ and templates/ override the
+// embedded ones); "" when Path is.
+func Dir(getenv func(string) string) string {
+	if p := Path(getenv); p != "" {
+		return filepath.Dir(p)
+	}
+	return ""
+}
+
 // Load reads the config file Path names. A missing file is Default; a file that does not parse or is not valid is an
 // error (never a silent fall back: other roots would take the notes).
 func Load(getenv func(string) string) (Config, error) {

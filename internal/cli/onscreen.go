@@ -40,7 +40,7 @@ var refreshEpic func(e *env, epic string)
 // screenOf is the screen service the life-cycle commands and the effects use.
 func (e *env) screenOf() *screen.Service {
 	return &screen.Service{
-		Mux: e.muxOf(e.errw), Runtime: claude.Runtime{}, Env: e.Screen, Roles: !e.CycleOff,
+		Mux: e.muxOf(e.errw), Runtime: claude.Runtime{}, Env: e.screenEnv(), Roles: !e.CycleOff,
 		Warn: e.warn, Info: e.info, NewID: newSession, Prog: e.Prog, Now: host.Now,
 		Desk: desk{e},
 		Preflight: func(ctx context.Context, t screen.Task) []string {

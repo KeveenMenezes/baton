@@ -1,0 +1,27 @@
+== run 1 ==
+== run 2 ==
+== run 3 ==
+== run 4 ==
+== code/t1/TASK.md ==
+---
+title: "t1"
+stage: build
+epic: e1
+tags: [task]
+---
+# t1
+
+## Context
+A task.
+
+## Next step
+Write the code.
+
+## Log
+Older entries: LOG.md.
+- YYYY-MM-DD hh:mm created
+- YYYY-MM-DD hh:mm pushed repo feature/x @SHA
+== code/t1/.task/autolog.json ==
+{
+  "push": "pushed repo feature/x @SHA"
+}

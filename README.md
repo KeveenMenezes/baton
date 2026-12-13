@@ -47,6 +47,10 @@ over ([ADR 0007](docs/adr/0007-notes-move-out-code-stays.md)). A task's `stage:`
 the fields Obsidian queries (`stage`, `epic`, `repos`, `prs`, `parked`, `closed`) are written only by baton, and
 `baton doctor vault --apply` writes the vault's Bases views (`bases/tasks.base`); an epic's note shows its tasks in
 an embedded view ([ADR 0008](docs/adr/0008-front-matter-is-the-query-surface.md)).
+The roles and templates ship inside the binary; `~/.config/baton/roles/<name>.md` (or `templates/<name>`) replaces
+one, `<name>.local.md` adds to it, and `baton doctor roles` shows where each comes from. Every task's
+`.claude/settings.json` runs `baton hook session-start|post-tool|stop|agent-state` (`baton doctor hooks --apply`
+brings them all to the current template).
 An environment variable still wins over the file: the bash `task` passes its roots as `BATON_ROOTS` (colon-separated
 folders holding `<id>/` and `_epics/<id>/`), its vaults as `BATON_NOTES` and its other values; the variables are in
 [docs/architecture.md](docs/architecture.md#the-seam-with-the-bash-task-fase-2), the decision in

@@ -1,0 +1,19 @@
+== run 1 ==
+== code/t1/TASK.md ==
+---
+title: "t1"
+stage: build
+epic: e1
+tags: [task]
+---
+# t1
+
+## Context
+A task.
+
+## Next step
+Write the code.
+
+## Log
+Older entries: LOG.md.
+- YYYY-MM-DD hh:mm created

@@ -1,0 +1,14 @@
+== run 1 ==
+{
+  "decision": "block",
+  "reason": "baton's config is invalid, so every baton command fails (the hooks' Log lines included): baton: $ROOT/config.toml: toml: line 2: expected end of table array name delimiter ']', but got '\\n' instead. Tell the user (baton config check); do not edit their config yourself. Then stop."
+}
+== run 2 ==
+{
+  "decision": "block",
+  "reason": "Task cycle (stage build, round 1): before you stop, rewrite the first line of TASK.md's Next step: one sentence in English on where it stands and what comes next (the block under it is written by task; talk to the user in their own language), and if the build work is done call task ready . <next> --note \"<what is done>\". If nothing changed, just stop."
+}
+== code/t1/.task/ ==
+config-broken-reminded
+reminded-build-r1
+state.json
