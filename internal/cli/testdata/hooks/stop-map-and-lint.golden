@@ -1,0 +1,9 @@
+== run 1 ==
+{
+  "decision": "block",
+  "reason": "Task cycle (stage build, round 1): before you stop, rewrite the first line of TASK.md's Next step: one sentence in English on where it stands and what comes next (the block under it is written by task; talk to the user in their own language), set the statuses of the change map nodes you worked on (task map . set <node> doing|done|failed), and if the build work is done call task ready . <next> --note \"<what is done>\". If nothing changed, just stop. Also: TASK.md is 1.6 KB (limit 1 KB; biggest: Context 1.2 KB, Next step 0.2 KB, Log 0.1 KB). Move long sections (PR reviews, inventories) to analises/*.md with a link; keep Next step short."
+}
+== code/t1/.task/ ==
+map.json
+reminded-build-r1
+state.json

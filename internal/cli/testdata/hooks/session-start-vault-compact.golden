@@ -1,0 +1,33 @@
+== run 1 ==
+The conversation was compacted. Current task memory ($ROOT/vault/tasks/t2/t2.md is the source of truth; keep it updated):
+
+<file path="$ROOT/vault/tasks/t2/t2.md">
+---
+title: "t2"
+stage: check
+epic: "[[e2]]"
+tags: [task]
+---
+# t2
+
+## Context
+A vault task.
+
+## Next step
+Review.
+
+## Log
+- YYYY-MM-DD hh:mm created
+</file>
+
+<file path="$ROOT/vault/epics/e2/e2.md" part="title, Goal, Shared decisions">
+# e2 · Environment
+
+Goal: Make every task run in Go,
+with one binary.
+
+## Shared decisions
+- 2026-12-01 check = reviewer only.
+</file>
+
+Task cycle now: stage check · check: review (details: task accept . list, task review-finding . list).

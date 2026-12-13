@@ -1,0 +1,14 @@
+== run 1 ==
+This task belongs to an epic; its shared decisions apply here (they change: re-read the file when in doubt):
+
+<file path="$ROOT/code/_epics/e1/EPIC.md" part="title, Goal, Shared decisions">
+# e1 · Environment
+
+Goal: Make every task run in Go,
+with one binary.
+
+## Shared decisions
+- 2026-12-01 check = reviewer only.
+</file>
+
+Task cycle now: stage build (round 1) · plan approved (check yes) (details: task accept . list, task review-finding . list).
