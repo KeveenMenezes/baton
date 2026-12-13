@@ -21,6 +21,7 @@ type notes struct {
 	logs     []string
 	sessions map[string]bool
 	snap     cycle.Snapshot
+	blocked  []string
 }
 
 func (n *notes) Field(k string) string { return n.fields[k] }
@@ -35,6 +36,10 @@ func (n *notes) DelField(k string) error {
 func (n *notes) Log(l string)                { n.logs = append(n.logs, l) }
 func (n *notes) SessionExists(u string) bool { return n.sessions[u] }
 func (n *notes) Cycle() cycle.Snapshot       { return n.snap }
+func (n *notes) SetEnvBlocked(p []string) error {
+	n.blocked = append([]string{}, p...)
+	return nil
+}
 func newNotes(st model.State) *notes {
 	return &notes{fields: map[string]string{}, sessions: map[string]bool{}, snap: cycle.Snapshot{State: st}}
 }
@@ -126,6 +131,44 @@ func TestHandBack(t *testing.T) {
 	effs = []cycle.Effect{eff("roles", "build", "check"), eff("relabel")}
 	if rest := s.Run(context.Background(), Task{ID: id, Notes: newNotes(model.State{Stage: "check"})}, effs); !reflect.DeepEqual(rest, effs) {
 		t.Errorf("not open: %v", rest)
+	}
+}
+
+func TestStartTester(t *testing.T) {
+	ctx := context.Background()
+	// blocked: env — the problems are kept and logged, the tester waits
+	m, warns := open(), []string{}
+	s := service(m, &warns)
+	s.Prog = "task"
+	s.Preflight = func(context.Context, Task) []string { return []string{"VPN off", "tunnel down"} }
+	n := newNotes(model.State{Stage: model.StageCheck, CheckPhase: "test"})
+	if rest := s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("start-tester"), eff("relabel")}); rest != nil {
+		t.Fatalf("rest %v", rest)
+	}
+	if !reflect.DeepEqual(n.blocked, []string{"VPN off", "tunnel down"}) ||
+		!reflect.DeepEqual(n.logs, []string{"check: blocked: env — VPN off;tunnel down (task preflight " + id + " when fixed)"}) ||
+		len(m.Calls) != 1 || !strings.HasPrefix(m.Calls[0], "report ") {
+		t.Errorf("blocked %v logs %v calls %v", n.blocked, n.logs, m.Calls)
+	}
+	// all good: env_blocked emptied, the tester briefed for the test
+	s.Preflight = nil
+	n = newNotes(model.State{Stage: model.StageCheck, CheckPhase: "test", EnvBlocked: []string{"VPN off"}})
+	m.Calls = nil
+	s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("start-tester")})
+	if n.blocked == nil || len(n.blocked) != 0 || len(m.Calls) == 0 || !strings.Contains(strings.Join(m.Calls, "\n"), "| Task "+id+", test. Your part: run every acceptance criterion") {
+		t.Errorf("blocked %v calls\n%s", n.blocked, strings.Join(m.Calls, "\n"))
+	}
+	// not on screen: the preflight ran here, the briefing goes back (not the preflight again)
+	s = service(&fake.Mux{}, &warns)
+	n = newNotes(model.State{Stage: model.StageCheck, CheckPhase: "test"})
+	rest := s.Run(ctx, Task{ID: id, Notes: n}, []cycle.Effect{eff("start-tester"), eff("relabel")})
+	if !reflect.DeepEqual(rest, []cycle.Effect{eff("brief", "tester", "test"), eff("relabel")}) || n.blocked == nil {
+		t.Errorf("rest %v blocked %v", rest, n.blocked)
+	}
+	// roles off: the preflight still runs, no briefing
+	s.Roles = false
+	if rest := s.Run(ctx, Task{ID: id, Notes: n}, []cycle.Effect{eff("start-tester")}); rest != nil {
+		t.Errorf("roles off: %v", rest)
 	}
 }
 

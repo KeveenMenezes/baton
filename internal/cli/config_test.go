@@ -23,7 +23,7 @@ func TestConfigCommand(t *testing.T) {
 	if code, _, errw := run("config", "init"); code != 1 || !strings.Contains(errw, "already exists") {
 		t.Fatalf("second init: %d %q", code, errw)
 	}
-	if code, out, _ := run("config", "check"); code != 0 || !strings.Contains(out, file+": ok (1 spaces)") {
+	if code, out, _ := run("config", "check"); code != 0 || !strings.Contains(out, file+": ok (1 spaces, 0 preflight checks)") {
 		t.Fatalf("check: %d %q", code, out)
 	}
 	// the fixture's BATON_ROOTS wins over the template's space; the env's model over the file

@@ -3,13 +3,16 @@
 # An environment variable still wins over this file (the bash `task` passes its own values): see `baton config show`.
 # Paths take ~ and $VARS.
 
-# Multiplexer: herdr | none (tmux comes with its adapter). Default herdr.
+# Multiplexer: herdr | tmux | none. Default herdr. With tmux, a task's session carries the option @baton_task = "<id>"
+# (tmux set -t <session> @baton_task <id>); none prints what to run. tmux_socket names another server (tmux -L).
 # mux = "herdr"
+# tmux_socket = ""
 
 # Agent runtime of the role agents: claude.
 # runtime = "claude"
 
-# The agent runtime's folders (session transcripts, for stats and resuming roles).
+# The agent runtime's folders (session transcripts, for stats and resuming roles). Default ~/.claude and
+# $CLAUDE_CONFIG_DIR; list every account the agents may run with.
 # claude_dirs = ["~/.claude"]
 
 # The ready notification, and the workspace's stage tokens. Default true.
@@ -48,10 +51,25 @@ branch_prefix = "feature"
 
 # Model and effort per role: implementer, reviewer, tester, controller (empty: the account default).
 # window_1m keeps the 1M context window for that role (role agents run with 200k).
+# brief is appended to the role's part of its briefing: your own tools and house rules (a read-only database client,
+# a lookup agent) — what only your setup has.
 # [roles.controller]
 # model = "sonnet"
 # effort = "medium"
 # window_1m = false
+# [roles.tester]
+# brief = "Also use the db-readonly tool for the database."
+
+# Preflight: checks run (sh -c, in the task's folder, with TASK_ID, TASK_DIR and TASK_SPACE set) before the tester
+# starts. A failing one (non-zero exit, or past its timeout in seconds, default 10) is "blocked: env": the tester waits
+# until `baton preflight <id>` passes. spaces limits a check to those spaces (default: all). GitHub reachable from the
+# task's first repository is always checked. TASK_PREFLIGHT=off skips them all.
+# [[preflight]]
+# name = "VPN"
+# command = "nc -z -w 2 10.0.0.1 443"
+# message = "VPN off"
+# spaces = ["work"]
+# timeout = 5
 
 # The watch daemon, in seconds.
 [watch]

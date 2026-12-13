@@ -24,7 +24,7 @@ type Env struct {
 	// Spaces names the roots, in their order: BATON_SPACES (colon-separated); else the config's spaces, or with
 	// BATON_ROOTS "work" and "personal" (the order the bash task passes them), then the root's folder name.
 	Spaces     []string
-	ClaudeDirs []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), claude_dirs, default ~/.claude ~/.claude-wiipo
+	ClaudeDirs []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), claude_dirs, default ~/.claude and $CLAUDE_CONFIG_DIR
 	Herdr      string   // the herdr binary: HERDR_BIN_PATH, default herdr
 	Mux        string   // BATON_MUX, mux: herdr (default while the bash task calls) | tmux | none
 	TmuxSocket string   // BATON_TMUX_SOCKET, tmux_socket: the tmux server's socket name (tmux -L); "" the default
@@ -174,7 +174,7 @@ func FromEnv(getenv func(string) string, c Config) Env {
 			e.Spaces = append(e.Spaces, sp.Name)
 		}
 		s.m["spaces"] = "file"
-		if c.File == "" {
+		if c.File == "" || c.DefaultSpaces {
 			s.m["spaces"] = "default"
 		}
 	}
@@ -193,7 +193,10 @@ func FromEnv(getenv func(string) string, c Config) Env {
 	e.CycleOff = getenv("TASK_CYCLE_ROLES") == "0"
 	var defDirs []string
 	if home := getenv("HOME"); home != "" {
-		defDirs = []string{filepath.Join(home, ".claude"), filepath.Join(home, ".claude-wiipo")}
+		defDirs = []string{filepath.Join(home, ".claude")}
+	}
+	if d := getenv("CLAUDE_CONFIG_DIR"); filepath.IsAbs(d) && (len(defDirs) == 0 || filepath.Clean(d) != defDirs[0]) {
+		defDirs = append(defDirs, filepath.Clean(d)) // the account this session runs with (another account's: claude_dirs)
 	}
 	e.ClaudeDirs = strings.Fields(s.str("claude_dirs", []string{"TASK_CLAUDE_DIRS"}, strings.Join(c.ClaudeDirs, " "), strings.Join(defDirs, " ")))
 	e.Herdr = first(getenv("HERDR_BIN_PATH"), "herdr")

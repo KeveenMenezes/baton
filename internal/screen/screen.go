@@ -25,9 +25,10 @@ type Notes interface {
 	Field(key string) string // a TASK.md front-matter field, read now
 	SetField(key, value string) error
 	DelField(key string) error
-	Log(line string)                // a Log line (the Next step block follows)
-	SessionExists(uuid string) bool // the agent runtime has a transcript for that session
-	Cycle() cycle.Snapshot          // the cycle files, read now
+	Log(line string)                       // a Log line (the Next step block follows)
+	SessionExists(uuid string) bool        // the agent runtime has a transcript for that session
+	Cycle() cycle.Snapshot                 // the cycle files, read now
+	SetEnvBlocked(problems []string) error // the state's env_blocked (empty: the tester may start)
 }
 
 // Task is the task the effects are for.
@@ -48,10 +49,20 @@ type Service struct {
 	Warn    func(string)
 	NewID   func() string
 	Sleep   func(time.Duration)
+	Prog    string // the command name the Log's hints carry ("task" from the bash; "": baton)
+	// Preflight is what only the user can fix before the tester starts, one line each (nil: nothing to check).
+	Preflight func(ctx context.Context, t Task) []string
 }
 
 // errHandBack: the effect needs what only the bash does today; it and every effect after it go back.
 var errHandBack = errors.New("hand back to the bash")
+
+// handBackAs: the effect did its part, and what is left of it goes back as another effect (the tester's briefing
+// after the preflight passed: the bash would run the preflight again).
+type handBackAs struct{ rest cycle.Effect }
+
+func (h handBackAs) Error() string   { return "hand back to the bash as " + strings.Join(h.rest, " ") }
+func (handBackAs) Is(err error) bool { return err == errHandBack }
 
 // Run runs the effects it can, in order, and returns the rest for the bash: the first one it cannot run and
 // everything after it (so the order holds), or all of them when TASK_BATON_EFFECTS=bash.
@@ -64,6 +75,10 @@ func (s *Service) Run(ctx context.Context, t Task, effects []cycle.Effect) []cyc
 			continue
 		}
 		if err := s.run(ctx, t, e[0], e[1:]); errors.Is(err, errHandBack) {
+			var h handBackAs
+			if errors.As(err, &h) {
+				return append([]cycle.Effect{h.rest}, effects[i+1:]...)
+			}
 			return effects[i:]
 		}
 	}
@@ -100,8 +115,41 @@ func (s *Service) run(ctx context.Context, t Task, kind string, a []string) erro
 			return errHandBack
 		}
 		// not an exit stage: cycle_exit does nothing
-	default: // start-tester, map-pane, and anything newer: the bash's
+	case "start-tester":
+		return s.startTester(ctx, t)
+	default: // map-pane, and anything newer: the bash's
 		return errHandBack
+	}
+	return nil
+}
+
+func (s *Service) prog() string {
+	if s.Prog != "" {
+		return s.Prog
+	}
+	return "baton"
+}
+
+// startTester: the preflight first; what only the user can fix is kept (blocked: env, `task preflight` when fixed)
+// and the tester waits; otherwise the tester is briefed for the test.
+// Ported from cycle_start_tester (dotfiles task/cycle.sh).
+func (s *Service) startTester(ctx context.Context, t Task) error {
+	var problems []string
+	if s.Preflight != nil {
+		problems = s.Preflight(ctx, t)
+	}
+	if err := t.Notes.SetEnvBlocked(problems); err != nil {
+		s.Warn("could not write the preflight of " + t.ID + ": " + err.Error())
+	}
+	if len(problems) > 0 {
+		t.Notes.Log(fmt.Sprintf("check: blocked: env — %s (%s preflight %s when fixed)", strings.Join(problems, ";"), s.prog(), t.ID))
+		return nil
+	}
+	if !s.Roles {
+		return nil
+	}
+	if err := s.brief(ctx, t, model.RoleTester, "test"); errors.Is(err, errHandBack) {
+		return handBackAs{cycle.Effect{"brief", string(model.RoleTester), "test"}}
 	}
 	return nil
 }
@@ -305,7 +353,7 @@ func (s *Service) briefAt(ctx context.Context, t Task, place placement, r model.
 		s.Warn(fmt.Sprintf("could not start the %s of %s", r, t.ID))
 		return nil
 	}
-	if s.Mux.Prompt(ctx, name, cycle.Briefing(t.ID, what, t.Notes.Cycle())+s.Env.BriefSuffix) != nil {
+	if s.Mux.Prompt(ctx, name, cycle.Briefing(t.ID, what, t.Notes.Cycle(), s.Env.Brief[string(r)])+s.Env.BriefSuffix) != nil {
 		s.Warn("could not brief " + name)
 	}
 	t.Notes.Log(fmt.Sprintf("cycle: %s → %s (%s) briefed", what, r, name))

@@ -18,9 +18,21 @@ func RoleOf(s model.Stage) model.Role {
 	return ""
 }
 
+// BriefedRole is the role a briefing is for: "test" the tester, the rest as RoleOf ("plan-approved": the implementer).
+func BriefedRole(what string) model.Role {
+	switch what {
+	case "test":
+		return model.RoleTester
+	case "plan-approved":
+		return model.RoleImplementer
+	}
+	return RoleOf(model.Stage(what))
+}
+
 // Briefing is the message a role gets when its part starts: what (a stage, "plan-approved" or "test"), the part's
-// instructions, then where the cycle stands (Snapshot.Brief). Ported from cycle_briefing (dotfiles task/cycle.sh).
-func Briefing(id, what string, s Snapshot) string {
+// instructions and the role's own extra ones (extra: config.toml's [roles.<role>] brief, the place for company tools),
+// then where the cycle stands (Snapshot.Brief). Ported from cycle_briefing (dotfiles task/cycle.sh).
+func Briefing(id, what string, s Snapshot, extra string) string {
 	var part string
 	switch what {
 	case "build":
@@ -42,13 +54,16 @@ func Briefing(id, what string, s Snapshot) string {
 	case "check":
 		part = `fresh review, read-only. Skip style; report only correctness, security, data and behaviour problems. Use the skill agent-skills:code-review-and-quality, and agent-skills:security-and-hardening when the change touches money, auth or personal data. Scope: every repository and branch of the task (production ports too, checked against develop). In a new round first verify every open finding (listed below), then review the diff since its recorded sha. Record each finding: task review-finding . add <blocking|minor> <file[:line]> "<summary>"; mark fixed ones: task review-finding . set <id> fixed. When done: task ready . check --note "review done" (an open blocking finding sends the task back to build by itself; otherwise the tester starts).`
 	case "test":
-		part = `run every acceptance criterion (listed below; an older task without criteria: the ## Acceptance section of TASK.md) for real and record each one: task accept . pass|fail <id> --note "<evidence>" (only you flip them). Skills: agent-skills:test-driven-development (a bug = a failing test first), agent-skills:browser-testing-with-devtools (front ends), postman:api-testing (HTTP); in Wiipo also the swap agent, wsql (read-only DB) and the lookup agent. Write no feature code. All pass: task ready . ship --note "<evidence>" (the user decides to ship). A failure: task ready . build --note "repro: <steps>" (back to build by itself).`
+		part = `run every acceptance criterion (listed below; an older task without criteria: the ## Acceptance section of TASK.md) for real and record each one: task accept . pass|fail <id> --note "<evidence>" (only you flip them). Skills: agent-skills:test-driven-development (a bug = a failing test first), agent-skills:browser-testing-with-devtools (front ends), postman:api-testing (HTTP). Write no feature code. All pass: task ready . ship --note "<evidence>" (the user decides to ship). A failure: task ready . build --note "repro: <steps>" (back to build by itself).`
 	case "ship":
 		part = `prepare the pull request: task pr-body . gives the description (posting needs the user's approval). Colleague comments come to you as input; a change they ask for: task ready . build --note "PR round: <summary>" (back to build by itself).`
 	}
 	round := ""
 	if s.State.Rounds > 0 {
 		round = fmt.Sprintf(" (round %d)", s.State.Rounds)
+	}
+	if extra != "" {
+		part += " " + extra
 	}
 	return fmt.Sprintf("Task %s, %s%s. Your part: %s Keep the first line of TASK.md Next step current (one sentence, in English; the block under it is written by task); talk to the user in their own language (usually Brazilian Portuguese). %s",
 		id, what, round, part, s.Brief())

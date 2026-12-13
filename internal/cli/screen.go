@@ -9,6 +9,7 @@ import (
 	"github.com/KeveenMenezes/baton/internal/agent/claude"
 	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/memory"
+	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/screen"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
@@ -28,7 +29,7 @@ func init() {
 			if err != nil {
 				return err
 			}
-			_, err = fmt.Fprint(out, cycle.Briefing(r.ID, args[1], e.snapshot(r.NoteDir)))
+			_, err = fmt.Fprint(out, cycle.Briefing(r.ID, args[1], e.snapshot(r.NoteDir), e.Screen.Brief[string(cycle.BriefedRole(args[1]))]))
 			return err
 		}})
 }
@@ -50,6 +51,13 @@ func (n taskNotes) SessionExists(uuid string) bool {
 	return store.SessionFile(n.e.ClaudeDirs, uuid) != ""
 }
 func (n taskNotes) Cycle() cycle.Snapshot { return n.e.snapshot(n.r.NoteDir) }
+func (n taskNotes) SetEnvBlocked(p []string) error {
+	_, err := n.e.st.UpdateState(n.r.NoteDir, func(st model.State) (model.State, []string, error) {
+		st.EnvBlocked = append([]string{}, p...)
+		return st, []string{"env_blocked"}, nil
+	})
+	return err
+}
 
 // newSession is a random (version 4) UUID, lowercase: a role's new session id. Ported from new_uuid (dotfiles
 // task/epic.sh).
@@ -69,7 +77,8 @@ func (e *env) runEffects(r store.Ref, effs []cycle.Effect) []cycle.Effect {
 	}
 	s := &screen.Service{
 		Mux: e.muxOf(), Runtime: claude.Runtime{}, Env: e.Screen, Roles: !e.CycleOff,
-		Warn: e.warn, NewID: newSession,
+		Warn: e.warn, NewID: newSession, Prog: e.Prog,
+		Preflight: func(ctx context.Context, _ screen.Task) []string { return e.preflight(ctx, r) },
 	}
 	return s.Run(context.Background(), screen.Task{ID: r.ID, Dir: r.Dir, NoteDir: r.NoteDir, Notes: taskNotes{e, r}}, effs)
 }

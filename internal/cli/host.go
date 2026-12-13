@@ -30,6 +30,8 @@ type Host struct {
 	Environ func() []string
 	// Mux replaces the multiplexer the environment names (tests: an in-memory one); nil in main.
 	Mux mux.Mux
+	// Preflight replaces the preflight checks of a task (tests); nil in main.
+	Preflight func(id string) []string
 }
 
 var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols, Environ: os.Environ}

@@ -35,11 +35,19 @@ func TestBriefing(t *testing.T) {
 		{"ship", "ship", Snapshot{State: model.State{Stage: model.StageShip}}, []string{"Your part: prepare the pull request"}},
 	}
 	for _, c := range cases {
-		got := Briefing("x", c.what, c.s)
+		got := Briefing("x", c.what, c.s, "")
 		for _, h := range c.has {
 			if !strings.Contains(got, h) {
 				t.Errorf("%s: no %q in\n%s", c.name, h, got)
 			}
+		}
+	}
+	if got := Briefing("x", "test", Snapshot{State: model.State{Stage: model.StageCheck}}, "Use the db tool."); !strings.Contains(got, "(back to build by itself). Use the db tool. Keep the first line") || strings.Contains(got, "Wiipo") {
+		t.Errorf("extra:\n%s", got)
+	}
+	for what, r := range map[string]model.Role{"build": model.RoleImplementer, "plan-approved": model.RoleImplementer, "check": model.RoleReviewer, "test": model.RoleTester, "ship": model.RoleImplementer} {
+		if BriefedRole(what) != r {
+			t.Errorf("BriefedRole(%s) = %s", what, BriefedRole(what))
 		}
 	}
 	if RoleOf(model.StageCheck) != model.RoleReviewer || RoleOf(model.StageShip) != model.RoleImplementer || RoleOf(model.StageDone) != "" {

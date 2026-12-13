@@ -6,7 +6,8 @@ tracker or agent runtime is in use.
 
 ```mermaid
 flowchart LR
-  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config
+  cli[internal/cli] --> store & tracker & mux & agent & screen & watch & board & mapgraph & stats & cycle & memory & config & preflight
+  preflight[internal/preflight] --> config
   screen[internal/screen] --> cycle & mux & agent & board
   watch[internal/watch] --> store & mux
   board[internal/board] --> model & mux
@@ -32,6 +33,7 @@ flowchart LR
 | `internal/mapgraph` | `map render`: layered drawing of the change map in box characters (no graph-easy), work order, legend | `cycle`, `model` | none |
 | `internal/board` | the rows of `status` and `list` (JSON and text) from tasks + a mux snapshot | `model`, `mux` (types) | none |
 | `internal/config` | `config.toml` (spaces, mux, roles, limits, watch; `Load`, `Parse`, `Init`) and `Env`: each setting from the environment, else the file, else its default, with its source (ADR 0006) | – | reads the config file; `init` writes it |
+| `internal/preflight` | the checks before the tester starts: the `[[preflight]]` list of `config.toml` (a shell command each, by space, with a timeout) and the GitHub check of the task's first repository (ADR 0008) | `config` | runs the checks (`sh -c`, `gh`) |
 | `internal/store` | notes + state, in either layout (vault or old); `doctor migrate`'s plan and moves | `model`, `cycle`, `memory`, `config` | notes folder |
 | `internal/tracker[/…]` | the port (`Item`, `Start`, `PRLine`); `github/` (gh with the folder's account: PR line, issue, start = assign + linked branch), `azure/` (Boards REST with a token from az, sent in a header, never on a command line), `prcache/` (the PR line cache, the bash's files), `fake/` | `model`, `config` | network via adapters, cache files |
 | `internal/screen` | runs the cycle's effects on the multiplexer (stage tokens, ready notification, role agents parked, started and briefed); hands the rest back to the bash (ADR 0005) | `model`, `cycle`, `board`, `mux`, `agent`, `config` | through the ports; the notes through an interface |

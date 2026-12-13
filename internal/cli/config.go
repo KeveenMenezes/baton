@@ -35,7 +35,11 @@ func runConfig(args []string, out, _ io.Writer) error {
 			_, err = fmt.Fprintf(out, "no config file (%s): the defaults and the environment\n", or(path, "no path"))
 			return err
 		}
-		_, err = fmt.Fprintf(out, "%s: ok (%d spaces)\n", c.File, len(c.Spaces))
+		n := len(c.Spaces)
+		if c.DefaultSpaces {
+			n = 0
+		}
+		_, err = fmt.Fprintf(out, "%s: ok (%d spaces, %d preflight checks)\n", c.File, n, len(c.Preflight))
 		return err
 	case "show":
 		c, err := config.Load(host.Getenv)

@@ -30,8 +30,12 @@ func TestSpaces(t *testing.T) {
 
 func TestClaudeDirsAndHerdr(t *testing.T) {
 	e := FromEnv(env(map[string]string{"BATON_ROOTS": "/w", "HOME": "/h"}), Config{})
-	if !reflect.DeepEqual(e.ClaudeDirs, []string{"/h/.claude", "/h/.claude-wiipo"}) || e.Herdr != "herdr" || e.Mux != "herdr" {
+	if !reflect.DeepEqual(e.ClaudeDirs, []string{"/h/.claude"}) || e.Herdr != "herdr" || e.Mux != "herdr" {
 		t.Errorf("defaults: %+v", e)
+	}
+	e = FromEnv(env(map[string]string{"BATON_ROOTS": "/w", "HOME": "/h", "CLAUDE_CONFIG_DIR": "/h/.claude-work/"}), Config{})
+	if !reflect.DeepEqual(e.ClaudeDirs, []string{"/h/.claude", "/h/.claude-work"}) {
+		t.Errorf("CLAUDE_CONFIG_DIR: %v", e.ClaudeDirs)
 	}
 	e = FromEnv(env(map[string]string{"BATON_ROOTS": "/w", "TASK_CLAUDE_DIRS": "/a /b", "HERDR_BIN_PATH": "/bin/h", "BATON_MUX": "none"}), Config{})
 	if !reflect.DeepEqual(e.ClaudeDirs, []string{"/a", "/b"}) || e.Herdr != "/bin/h" || e.Mux != "none" {
@@ -167,6 +171,16 @@ func TestParsePreflightAndTmux(t *testing.T) {
 	off := FromEnv(env(map[string]string{"HOME": "/h", "TASK_PREFLIGHT": "off", "TASK_PREFLIGHT_FAIL": "VPN off"}), c)
 	if !off.Preflight.Off || off.Preflight.Fail != "VPN off" {
 		t.Errorf("off: %+v", off.Preflight)
+	}
+}
+
+func TestFileWithoutSpacesShowsDefault(t *testing.T) {
+	c, err := Parse([]byte("notify = false\n"), "c.toml", vars)
+	if err != nil || !c.DefaultSpaces {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if e := FromEnv(env(map[string]string{"HOME": "/h"}), c); e.Sources["spaces"] != "default" || e.Sources["notify"] != "file" {
+		t.Errorf("sources %v", e.Sources)
 	}
 }
 

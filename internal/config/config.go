@@ -75,18 +75,20 @@ type WatchConfig struct {
 // Config is the whole configuration file. A zero value is a setting the file leaves out: the environment or the
 // default decides it.
 type Config struct {
-	File       string          `toml:"-"`           // the file it was read from; "" without one
-	Mux        string          `toml:"mux"`         // herdr | tmux | none
-	TmuxSocket string          `toml:"tmux_socket"` // mux = "tmux": the server's socket name (tmux -L); "" the default server
-	Runtime    string          `toml:"runtime"`     // claude
-	ClaudeDirs []string        `toml:"claude_dirs"`
-	Notify     *bool           `toml:"notify"`
-	Visual     *bool           `toml:"visual"`
-	Limits     Limits          `toml:"limits"`
-	Roles      map[string]Role `toml:"roles"`
-	Watch      WatchConfig     `toml:"watch"`
-	Spaces     []Space         `toml:"spaces"`
-	Preflight  []Check         `toml:"preflight"`
+	File string `toml:"-"` // the file it was read from; "" without one
+	// DefaultSpaces: the file names no space, Spaces are Default's (config show tells the source).
+	DefaultSpaces bool            `toml:"-"`
+	Mux           string          `toml:"mux"`         // herdr | tmux | none
+	TmuxSocket    string          `toml:"tmux_socket"` // mux = "tmux": the server's socket name (tmux -L); "" the default server
+	Runtime       string          `toml:"runtime"`     // claude
+	ClaudeDirs    []string        `toml:"claude_dirs"`
+	Notify        *bool           `toml:"notify"`
+	Visual        *bool           `toml:"visual"`
+	Limits        Limits          `toml:"limits"`
+	Roles         map[string]Role `toml:"roles"`
+	Watch         WatchConfig     `toml:"watch"`
+	Spaces        []Space         `toml:"spaces"`
+	Preflight     []Check         `toml:"preflight"`
 }
 
 // Roles are the role agents a [roles.<name>] table may name.
@@ -207,7 +209,7 @@ func Parse(b []byte, file string, getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("%s: %w", file, err)
 	}
 	if len(c.Spaces) == 0 {
-		c.Spaces = Default(home).Spaces
+		c.Spaces, c.DefaultSpaces = Default(home).Spaces, true
 	}
 	return c, nil
 }
