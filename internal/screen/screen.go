@@ -241,6 +241,11 @@ func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) err
 // one closes; a working or blocked reviewer is left alone (false). Ported from cycle_fresh_reviewer (task/cycle.sh).
 func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, old string) bool {
 	a, ok := s.agentOf(ctx, old)
+	if !ok { // after a /clear the old reviewer runs a new session under the same name: it makes way too
+		if b, found, err := s.Mux.Agent(ctx, s.name(t, model.RoleReviewer)); err == nil && found {
+			a, ok = b, true
+		}
+	}
 	if !ok {
 		return true
 	}

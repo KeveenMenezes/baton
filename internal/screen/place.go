@@ -176,7 +176,11 @@ func (s *Service) roleUp(ctx context.Context, t Task, p placement, r model.Role,
 		}
 		s.sleep(250 * time.Millisecond)
 	}
-	if err != nil && !errors.Is(err, mux.ErrAgentNotReady) { // not ready: waiting on the trust prompt, named anyway
+	if errors.Is(err, mux.ErrAgentNotReady) { // waiting on the trust prompt: named anyway, as role_up does
+		s.Warn(fmt.Sprintf("%s is waiting in pane %s (first time in this folder tree: accept the trust prompt once)", name, pane))
+		return name, nil
+	}
+	if err != nil {
 		return "", fmt.Errorf("start %s: %w", name, err)
 	}
 	return name, nil

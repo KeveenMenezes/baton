@@ -205,6 +205,10 @@ func TestStartRetriesAndFailures(t *testing.T) {
 	if name, err := s.roleUp(ctx, Task{ID: id, Notes: n}, p, model.RoleReviewer, false); err != nil || name == "" || sleeps != 2 {
 		t.Errorf("not ready still names it: %q %v sleeps %d", name, err, sleeps)
 	}
+	if !reflect.DeepEqual(warns, []string{"t8880-migracao-plataforma-rev is waiting in pane w2:p102 (first time in this folder tree: accept the trust prompt once)"}) {
+		t.Errorf("not ready warns as role_up: %v", warns)
+	}
+	warns = nil
 	m = open()
 	m.Fail = map[string]error{"StartAgent": errors.New("boom")}
 	s = service(m, &warns)
@@ -268,6 +272,37 @@ func TestRolesFreshReviewer(t *testing.T) {
 	if len(m.Calls) != 0 || !reflect.DeepEqual(warns, []string{"the reviewer of " + id + " is working: the fresh review waits"}) ||
 		!reflect.DeepEqual(n.logs, []string{"check: the previous reviewer is still busy; the fresh review waits (task stage " + id + " check again when it is idle)"}) {
 		t.Errorf("busy: calls %v warns %v logs %v", m.Calls, warns, n.logs)
+	}
+}
+
+// After a /clear the reviewer's agent runs a session the notes do not know: it is found by name and makes way.
+func TestRolesFreshReviewerAfterClear(t *testing.T) {
+	ctx := context.Background()
+	m, warns := open(), []string{}
+	m.TabList = append(m.TabList, mux.Tab{ID: "w2:t2", Label: "review", WorkspaceID: "w2"})
+	m.PaneList = append(m.PaneList, mux.Pane{ID: "w2:p9", TabID: "w2:t2", WorkspaceID: "w2", Label: "reviewer"})
+	m.Agents = []mux.Agent{{PaneID: "w2:p9", Name: "t8880-migracao-plataforma-rev", Session: "rev-cleared", Status: "idle"}}
+	s := service(m, &warns)
+	n := newNotes(model.State{Stage: model.StageCheck, StageLog: []model.Transition{{Stage: "check", By: "agent"}}})
+	n.fields["session_reviewer"] = "rev-1"
+	s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "build", "check")})
+	if !reflect.DeepEqual(m.Calls[:3], []string{"split w2:p9 down", "close w2:p9", "rename-pane w2:p101 reviewer"}) ||
+		!strings.HasSuffix(m.Calls[3], "--session-id uuid-1") {
+		t.Errorf("the cleared reviewer makes way for a fresh one\n%s", strings.Join(m.Calls, "\n"))
+	}
+	if n.fields["previous_reviewer"] != "rev-1" || n.fields["session_reviewer"] != "uuid-1" {
+		t.Errorf("fields %v", n.fields)
+	}
+	// busy after a /clear: it waits, as with its own session
+	m, warns = open(), nil
+	m.TabList = append(m.TabList, mux.Tab{ID: "w2:t2", Label: "review", WorkspaceID: "w2"})
+	m.PaneList = append(m.PaneList, mux.Pane{ID: "w2:p9", TabID: "w2:t2", WorkspaceID: "w2", Label: "reviewer"})
+	m.Agents = []mux.Agent{{PaneID: "w2:p9", Name: "t8880-migracao-plataforma-rev", Session: "rev-cleared", Status: "working"}}
+	s = service(m, &warns)
+	n.fields = map[string]string{"session_reviewer": "rev-1"}
+	s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "build", "check")})
+	if len(m.Calls) != 0 || n.fields["session_reviewer"] != "rev-1" {
+		t.Errorf("busy after /clear: calls %v fields %v", m.Calls, n.fields)
 	}
 }
 
