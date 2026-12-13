@@ -97,6 +97,28 @@ func TestUpWorkspaces(t *testing.T) {
 	}
 }
 
+func TestPanelsUpSaysWhatItAdded(t *testing.T) {
+	for _, maps := range []bool{true, false} {
+		m := &fake.Mux{Workspaces: []mux.Workspace{{ID: "w1", Label: "controller", Group: "ENV"}}}
+		var warns, infos []string
+		s := lifeService(m, &desk{maps: maps}, &warns, &infos)
+		s.Env.Panels = false // Up brings no panels: PanelsUp adds them
+		n := newNotes(model.State{Stage: model.StageBuild})
+		_, tab, err := s.Up(context.Background(), task(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg, err := s.PanelsUp(context.Background(), task(n), false)
+		want, panes := "8880 · migracao-plataforma: cycle panel added (no change map: the map panel comes with its first node)", 2
+		if maps {
+			want, panes = "8880 · migracao-plataforma: cycle and map panels added", 3
+		}
+		if err != nil || msg != want || len(panesOf(m, tab)) != panes {
+			t.Errorf("maps %v: %q %v, panes %v", maps, msg, err, panesOf(m, tab))
+		}
+	}
+}
+
 func TestUpTabs(t *testing.T) {
 	m := &fake.Mux{NoGroups: true}
 	var warns, infos []string

@@ -818,5 +818,8 @@ func (s *Service) PanelsUp(ctx context.Context, t Task, rearrange bool) (string,
 	}
 	s.Panels(ctx, t, impl.ID, true)
 	s.relabel(ctx, t)
-	return label + ": cycle and map panels added", nil
+	if s.Desk != nil && s.Desk.HasMap(t) {
+		return label + ": cycle and map panels added", nil
+	}
+	return label + ": cycle panel added (no change map: the map panel comes with its first node)", nil
 }
