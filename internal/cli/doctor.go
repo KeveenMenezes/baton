@@ -14,15 +14,17 @@ import (
 
 // doctor: repairs and migrations of the folders on disk. migrate: the notes out of the code folders into the vault
 // (ADR 0007) and into the front matter of ADR 0008; vault: the vault's generated Bases views (ADR 0008); hooks: the
-// folders' .claude/settings.json; roles: where each role and template comes from.
+// folders' .claude/settings.json; roles: where each role and template comes from; relayout: an epic's tasks moved to
+// the current screen layout.
 
 const doctorUsage = "doctor migrate [<id>…|--all] [--apply] [--include-idle] | doctor vault [--apply] | " +
-	"doctor hooks [--apply] | doctor roles"
+	"doctor hooks [--apply] | doctor roles | doctor relayout <epic> [--apply]"
 
 func init() {
 	register(Command{Name: "doctor", Usage: doctorUsage,
 		Summary: "migrate: notes into the vault and its front matter (ADR 0007, 0008); vault: its Bases views; " +
-			"hooks: every folder's .claude/settings.json (dry runs unless --apply); roles: where each role and template comes from",
+			"hooks: every folder's .claude/settings.json; relayout: an epic's tasks to the current screen layout " +
+			"(dry runs unless --apply); roles: where each role and template comes from",
 		Run: runDoctor})
 }
 
@@ -37,6 +39,15 @@ func runDoctor(args []string, out, errw io.Writer) error {
 			return doctorHooks(e, out, false)
 		case len(args) == 2 && args[1] == "--apply":
 			return doctorHooks(e, out, true)
+		}
+		return e.usage(doctorUsage)
+	}
+	if len(args) > 0 && args[0] == "relayout" {
+		switch {
+		case len(args) == 2:
+			return e.relayout(out, args[1], false)
+		case len(args) == 3 && args[2] == "--apply":
+			return e.relayout(out, args[1], true)
 		}
 		return e.usage(doctorUsage)
 	}

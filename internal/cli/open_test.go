@@ -94,3 +94,35 @@ func TestOpenParkOnScreen(t *testing.T) {
 		t.Errorf("bad role = %d %s", code, errw)
 	}
 }
+
+// doctor relayout: a dry run prints the plan, --apply runs it (the screen side is internal/screen's test).
+func TestDoctorRelayout(t *testing.T) {
+	dir, run := fixture(t, map[string]string{"TASK_BATON_EFFECTS": ""})
+	root := filepath.Dir(dir)
+	if err := os.MkdirAll(filepath.Join(root, "_epics", "e1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "_epics", "e1", "EPIC.md"), []byte("---\nshort: ENV\ntitle: Environment\n---\n# e1\n\n## Log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	md, _ := os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if err := os.WriteFile(filepath.Join(dir, "TASK.md"), append([]byte("---\ntitle: t1\nstage: build\nepic: e1\n---\n"), md...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := &fake.Mux{}
+	host.Mux = m
+	ok := must(t)
+	out := ok(run("doctor", "relayout", "e1"))
+	if !strings.Contains(out, "layout: workspaces") || !strings.Contains(out, "off      t1  not on screen") ||
+		!strings.Contains(out, "Dry run") || len(m.Calls) != 0 {
+		t.Errorf("dry run:\n%s\n%q", out, m.Calls)
+	}
+	ok(run("doctor", "relayout", "e1", "--apply"))
+	epic, _ := os.ReadFile(filepath.Join(root, "_epics", "e1", "EPIC.md"))
+	if !m.Has("workspace controller ENV") || !strings.Contains(string(epic), "relayout to the workspaces layout") {
+		t.Errorf("apply: %q\n%s", m.Calls, epic)
+	}
+	if code, _, _ := run("doctor", "relayout", "nope"); code == 0 {
+		t.Error("an unknown epic")
+	}
+}
