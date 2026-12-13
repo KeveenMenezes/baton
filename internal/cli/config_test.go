@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -86,4 +88,35 @@ func regexpLine(out, key, source string) bool {
 		}
 	}
 	return false
+}
+
+// config spaces: what the scripts around baton read (a space's repos folder, its inbox) without parsing the file.
+func TestConfigSpacesList(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "c.toml")
+	body := "[[spaces]]\nname = \"acme\"\nroot = \"/w/tasks\"\nrepos = \"/w/projects\"\ninbox = \"/w/In.md\"\ntracker = \"none\"\n" +
+		"[[spaces]]\nname = \"personal\"\nroot = \"/p/tasks\"\nnotes = \"/p/notes\"\n"
+	if err := os.WriteFile(cfg, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, run := fixture(t, map[string]string{"BATON_CONFIG": cfg, "HOME": "/h"})
+	saved := host.Getenv
+	host.Getenv = func(k string) string {
+		if k == "BATON_ROOTS" {
+			return ""
+		}
+		return saved(k)
+	}
+	out := must(t)(run("config", "spaces", "--json"))
+	var rows []spaceRow
+	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 2 {
+		t.Fatalf("%v %q", err, out)
+	}
+	want := []spaceRow{{"acme", "/w/tasks", "", "/w/projects", "none", "feature", "/w/In.md"},
+		{"personal", "/p/tasks", "/p/notes", "", "github", "feat", "/p/Inbox.md"}}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("got %+v\nwant %+v", rows, want)
+	}
+	if out := must(t)(run("config", "spaces")); !strings.Contains(out, "acme") || !strings.Contains(out, "/p/notes") {
+		t.Errorf("table %q", out)
+	}
 }

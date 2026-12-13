@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
+	"text/tabwriter"
 
 	"github.com/KeveenMenezes/baton/internal/config"
 )
@@ -10,13 +12,19 @@ import (
 // baton config: the config file (~/.config/baton/config.toml, ADR 0006).
 
 func init() {
-	register(Command{Name: "config", Usage: "config path|show|check|init",
-		Summary: "the config file: where it is, the values in use, validate it, write a template", Run: runConfig})
+	register(Command{Name: "config", Usage: configUsage,
+		Summary: "the config file: where it is, the values in use, validate it, write a template, the spaces (--json for scripts)",
+		Run:     runConfig})
 }
 
+const configUsage = "config path|show|check|init|spaces [--json]"
+
 func runConfig(args []string, out, _ io.Writer) error {
+	if len(args) == 2 && args[0] == "spaces" && args[1] == "--json" || len(args) == 1 && args[0] == "spaces" {
+		return configSpaces(out, len(args) == 2)
+	}
 	if len(args) != 1 {
-		return fmt.Errorf("usage: %s config path|show|check|init", prog())
+		return fmt.Errorf("usage: %s %s", prog(), configUsage)
 	}
 	path := config.Path(host.Getenv)
 	switch args[0] {
@@ -62,7 +70,50 @@ func runConfig(args []string, out, _ io.Writer) error {
 		_, err := fmt.Fprintf(out, "wrote %s: edit its spaces, then %s config check\n", path, prog())
 		return err
 	}
-	return fmt.Errorf("usage: %s config path|show|check|init", prog())
+	return fmt.Errorf("usage: %s %s", prog(), configUsage)
+}
+
+// spaceRow is one space as config spaces --json prints it: what the scripts around baton need (a repos folder, an
+// inbox) without reading the file themselves.
+type spaceRow struct {
+	Name         string `json:"name"`
+	Root         string `json:"root"`
+	Notes        string `json:"notes"`
+	Repos        string `json:"repos"`
+	Tracker      string `json:"tracker"`
+	BranchPrefix string `json:"branch_prefix"`
+	Inbox        string `json:"inbox"`
+}
+
+// configSpaces prints the spaces in use (the file's, or the environment's), as the life-cycle commands see them.
+func configSpaces(out io.Writer, asJSON bool) error {
+	c, err := config.Load(host.Getenv)
+	if err != nil {
+		return err
+	}
+	e := config.FromEnv(host.Getenv, c)
+	at := func(l []string, i int) string {
+		if i < len(l) {
+			return l[i]
+		}
+		return ""
+	}
+	rows := []spaceRow{}
+	for i, root := range e.Roots {
+		rows = append(rows, spaceRow{Name: at(e.Spaces, i), Root: root, Notes: at(e.Notes, i), Repos: at(e.Life.Repos, i),
+			Tracker: at(e.Life.Trackers, i), BranchPrefix: at(e.Life.Prefixes, i), Inbox: at(e.Life.Inboxes, i)})
+	}
+	if asJSON {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		return enc.Encode(rows)
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NAME\tROOT\tNOTES\tREPOS\tTRACKER")
+	for _, r := range rows {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Root, or(r.Notes, "-"), or(r.Repos, "-"), r.Tracker)
+	}
+	return tw.Flush()
 }
 
 func or(s, def string) string {

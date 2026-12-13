@@ -46,13 +46,13 @@ func TestClaudeDirsAndHerdr(t *testing.T) {
 
 func TestScreen(t *testing.T) {
 	s := FromEnv(env(map[string]string{"HOME": "/h"}), Config{}).Screen
-	if s.Bash || !s.Notify || !s.Visual || s.RolesDir != "" || s.AgentKind != "claude" || s.Window1M["reviewer"] {
+	if s.Record || !s.Notify || !s.Visual || s.RolesDir != "" || s.AgentKind != "claude" || s.Window1M["reviewer"] {
 		t.Errorf("defaults: %+v", s)
 	}
-	s = FromEnv(env(map[string]string{"HOME": "/h", "TASK_BATON_EFFECTS": "bash", "TASK_NOTIFY": "0", "TASK_VISUAL": "0",
+	s = FromEnv(env(map[string]string{"HOME": "/h", "BATON_EFFECTS_ONLY": "1", "TASK_NOTIFY": "0", "TASK_VISUAL": "0",
 		"TASK_DOTFILES": "/d", "TASK_MODEL_reviewer": "opus", "TASK_EFFORT_tester": "low", "TASK_1M_implementer": "1",
 		"TASK_BRIEF_SUFFIX": " ok"}), Config{}).Screen
-	if !s.Bash || s.Notify || s.Visual || s.RolesDir != "" || s.Model["reviewer"] != "opus" ||
+	if !s.Record || s.Notify || s.Visual || s.RolesDir != "" || s.Model["reviewer"] != "opus" ||
 		s.Effort["tester"] != "low" || !s.Window1M["implementer"] || s.BriefSuffix != " ok" {
 		t.Errorf("set: %+v", s)
 	}
@@ -321,8 +321,39 @@ func TestSettings(t *testing.T) {
 	if s := got["mux"]; s.Value != "herdr" || s.Source != "default" {
 		t.Errorf("mux: %+v", s)
 	}
-	if len(got) != 12+4*len(Roles)+4+4 {
+	if len(got) != 12+4*len(Roles)+4+4+5 {
 		t.Errorf("%d settings", len(got))
+	}
+}
+
+// The settings config.sh held (layout, WIP, park hours, the work name, the bootstrap, the hub's folders, a space's
+// inbox) come from the file; the environment still wins.
+func TestScreenSettingsFromFile(t *testing.T) {
+	c, err := Parse([]byte(`layout = "tabs"
+wip_limit = 5
+park_hours = 4
+work_name = "acme"
+bootstrap = "~/boot.sh"
+hub_dirs = ["~/code"]
+[[spaces]]
+root = "/h/tasks"
+inbox = "~/In.md"
+`), "c.toml", vars)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := FromEnv(env(map[string]string{"HOME": "/h"}), c)
+	if e.Screen.Layout != "tabs" || e.Screen.WIPLimit != 5 || e.UI.WIPLimit != 5 || e.Screen.ParkHours != 4 ||
+		e.UI.WorkName != "acme" || e.Life.Bootstrap != "/h/boot.sh" || strings.Join(e.UI.HubDirs, ":") != "/h/code" ||
+		e.Life.Inboxes[0] != "/h/In.md" || e.Sources["layout"] != "file" {
+		t.Errorf("from the file: %+v %+v %+v", e.Screen, e.UI, e.Life)
+	}
+	e = FromEnv(env(map[string]string{"HOME": "/h", "TASK_LAYOUT": "auto", "TASK_WIP_LIMIT": "2"}), c)
+	if e.Screen.Layout != "auto" || e.UI.WIPLimit != 2 || e.Sources["wip_limit"] != "env TASK_WIP_LIMIT" {
+		t.Errorf("the environment wins: %+v %+v", e.Screen, e.UI)
+	}
+	if _, err := Parse([]byte(`layout = "grid"`), "c.toml", vars); err == nil || !strings.Contains(err.Error(), "layout") {
+		t.Errorf("bad layout: %v", err)
 	}
 }
 

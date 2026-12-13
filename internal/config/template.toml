@@ -1,6 +1,6 @@
 # baton's configuration (baton config init wrote it; baton config check validates it, baton config show prints the
 # values in use and where each came from). Every setting is optional: what is left out takes its default.
-# An environment variable still wins over this file (the bash `task` passes its own values): see `baton config show`.
+# An environment variable still wins over this file: see `baton config show`.
 # Paths take ~ and $VARS.
 
 # Multiplexer: herdr | tmux | none. Default herdr. With tmux, a task's session is the one named, or labelled, after the
@@ -20,6 +20,19 @@
 # notify = true
 # visual = true
 
+# The screen: auto opens a task in its own workspace when the multiplexer has groups (herdr), else in a tab; tabs
+# always uses tabs. wip_limit: tasks of an epic open at once before `open` warns; park_hours: idle hours before
+# autopark closes a task's screen (never with a working agent). work_name: the work account's name in the board.
+# layout = "auto"
+# wip_limit = 3
+# park_hours = 8
+# work_name = "work"
+
+# A script run in every new worktree (dependencies, .env links), with the worktree's path; none by default.
+# bootstrap = "~/bin/worktree-bootstrap.sh"
+# The folders whose repositories the hub lists (default: the spaces' repos).
+# hub_dirs = ["~/Documents/work/projects", "~/code"]
+
 # Spaces: where tasks live. One folder per task under root (one worktree per repository; the agents run there).
 # notes is the notes vault (an Obsidian vault: tasks/<id>/<id>.md, epics/<id>/<id>.md); without it the notes stay
 # in root (TASK.md beside the worktrees). `baton doctor migrate` moves them.
@@ -32,6 +45,7 @@ notes = "~/Documents/work/notes"
 repos = "~/Documents/work/projects"
 tracker = "github"        # github | azure | none
 branch_prefix = "feature"
+# inbox = "~/Documents/work/Inbox.md"   # `capture` outside a task; default the root's parent's Inbox.md
 # gh_orgs = ["my-company"]
 # With tracker = "azure" (one space at most):
 # azure = { org = "my-org", project = "My Project" }
