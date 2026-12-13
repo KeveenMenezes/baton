@@ -23,7 +23,6 @@ func init() {
 	register(Command{Name: "handoff", Usage: "handoff <task-id> <pane|agent>",
 		Summary: "ask an agent to write what it knows about a task into its note (moving a conversation to the task)",
 		Run:     runHandoff})
-	portedHere("handoff")
 }
 
 func runHandoff(args []string, out, errw io.Writer) error {

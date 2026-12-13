@@ -154,7 +154,7 @@ func TestKeys(t *testing.T) {
 			"pr 8880-migracao-fees drafts --post --yes"},
 		{"a with none", build, []string{"a"}, "no drafts", ""},
 		{"? helps", build, []string{"?"}, Help, ""},
-		{"s asks the implementer", build, []string{"s"}, "", "cycle t --key s"},
+		{"s asks the implementer", build, []string{"s"}, "", "cycle t --ask-stage"},
 		{"c sends the comments", build, []string{"c"}, "", "pr t comments --send"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

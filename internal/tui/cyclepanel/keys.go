@@ -18,7 +18,7 @@ const Help = "y approve plan / confirm · k check yes/no · g go to a stage · p
 
 // Keys are the panel's keys. y approves the plan, confirms a proposal or exits a merged PR to done; g then a letter
 // jumps to a stage (b build, c check, s ship, d done, x discarded, p paused); an unusual step needs the key twice
-// within a minute. The actions run through Act (baton, or the bash task for --key), as the user (TASK_STAGE_BY=user is in its environment).
+// within a minute. The actions run through Act (baton), as the user (TASK_STAGE_BY=user is in its environment).
 // Ported from cycle_key (dotfiles task/cycle.sh).
 type Keys struct {
 	ID   string
@@ -98,8 +98,8 @@ func (k *Keys) Key(key string) tea.Cmd {
 				}
 				return panel.Msg("check: " + cur)
 			}
-		case "s": // the implementer proposes a stage from the development work (the bash sends the prompt)
-			return k.run("cycle", k.ID, "--key", "s")
+		case "s": // the implementer proposes a stage from the development work
+			return k.run("cycle", k.ID, "--ask-stage")
 		case "c":
 			return k.run("pr", k.ID, "comments", "--send")
 		case "a":

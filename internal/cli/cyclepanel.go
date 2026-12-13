@@ -1,19 +1,23 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
+	"github.com/KeveenMenezes/baton/internal/agent"
 	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/memory"
+	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tui/cyclepanel"
 	"github.com/KeveenMenezes/baton/internal/tui/panel"
 )
 
 func init() {
-	register(Command{Name: "cycle", Usage: "cycle <id|.> [--watch] | --history [--json]",
+	register(Command{Name: "cycle", Usage: "cycle <id|.> [--watch] | --history [--json] | --ask-stage",
 		Summary: "the cycle panel of a task (keys y k g p s c a r ? q), or its stage history with the time per stage",
 		Run:     runCycle})
 }
@@ -67,16 +71,18 @@ func cycleSig(r store.Ref) string {
 }
 
 // runCycle is `cycle`. Ported from cmd_cycle (dotfiles task/cycle.sh): the panel (--watch), the frame once (no
-// flag) and the history (loop.py). --json of the state, --key and --tick stay in the bash until Phase 5a.
+// flag), the history (loop.py) and --ask-stage (the panel's key s).
 func runCycle(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
 		return err
 	}
-	usage := "cycle <id|.> [--watch] | --history [--json]"
-	id, watch, hist, asJSON := "", false, false, false
+	usage := "cycle <id|.> [--watch] | --history [--json] | --ask-stage"
+	id, watch, hist, asJSON, ask := "", false, false, false, false
 	for _, a := range args {
 		switch a {
+		case "--ask-stage":
+			ask = true
 		case "--watch":
 			watch = true
 		case "--history":
@@ -90,11 +96,15 @@ func runCycle(args []string, out, errw io.Writer) error {
 			id = a
 		}
 	}
-	if asJSON && !hist || watch && hist {
+	if asJSON && !hist || watch && hist || ask && (watch || hist) {
 		return e.usage(usage)
 	}
 	r, err := e.task(id)
 	if err != nil {
+		return err
+	}
+	if ask {
+		_, err = fmt.Fprintln(out, e.askStage(context.Background(), r))
 		return err
 	}
 	if hist {
@@ -129,4 +139,24 @@ func runCycle(args []string, out, errw io.Writer) error {
 		m.Trace = func(s string) { host.Append(t, s) }
 	}
 	return e.screen(m, "this panel needs a terminal")
+}
+
+// askStagePrompt is what key s sends the implementer.
+const askStagePrompt = "The user asks you to propose the stage of this task. Judge only the development work (plan written? " +
+	"map built? code done? automated tests passing? QA running?), never the PR, the branch or the Azure/GitHub state. " +
+	"Then run: task ready . <stage> --note \"<why>\"."
+
+// askStage asks the task's implementer to propose a stage and returns the panel's message.
+// Ported from cycle_ask_stage (dotfiles task/cycle.sh).
+func (e *env) askStage(ctx context.Context, r store.Ref) string {
+	text, _ := store.ReadNote(r.Note)
+	name := agent.TaskName(r.ID, memory.FrontMatter(text, "ticket"), model.RoleImplementer)
+	m := e.muxOf(io.Discard)
+	if _, ok, err := m.Agent(ctx, name); err != nil || !ok {
+		return fmt.Sprintf("no implementer running (%s agent %s implementer)", e.Prog, r.ID)
+	}
+	if err := m.Prompt(ctx, name, askStagePrompt); err != nil {
+		return "could not reach " + name
+	}
+	return "asked " + name + " to propose a stage"
 }
