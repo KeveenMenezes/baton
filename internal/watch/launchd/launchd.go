@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Plist is what the agent runs: Program with Args, the environment, the home folder and the log.
@@ -90,6 +91,61 @@ type Agent struct {
 	Launchctl bool
 	// Run runs a tool and returns its output (nil: os/exec).
 	Run func(ctx context.Context, name string, args ...string) (string, error)
+	// Sleep waits between launchctl polls and retries (nil: time.Sleep).
+	Sleep func(time.Duration)
+}
+
+// The bootout of a loaded agent returns before launchd has removed it, and a bootstrap in that window fails
+// ("Bootstrap failed: 5: Input/output error"): Install polls until launchctl no longer knows the label, then
+// bootstraps, retrying a few times.
+const (
+	goneEvery    = 200 * time.Millisecond
+	goneTries    = 50 // 10s
+	bootTries    = 3
+	bootTryAfter = time.Second
+)
+
+func (a Agent) sleep(d time.Duration) {
+	if a.Sleep != nil {
+		a.Sleep(d)
+		return
+	}
+	time.Sleep(d)
+}
+
+// waitGone polls `launchctl print` until it fails (the label is unloaded) or the tries run out.
+func (a Agent) waitGone(ctx context.Context) bool {
+	for i := 0; i < goneTries; i++ {
+		if _, err := a.run(ctx, "launchctl", "print", a.target()); err != nil {
+			return true
+		}
+		if ctx.Err() != nil {
+			return false
+		}
+		a.sleep(goneEvery)
+	}
+	return false
+}
+
+// load unloads any agent with the label, waits for launchd to let it go, and bootstraps the plist f.
+func (a Agent) load(ctx context.Context, f string) error {
+	var out string
+	var err error
+	for i := 0; i < bootTries; i++ {
+		_, _ = a.run(ctx, "launchctl", "bootout", a.target())
+		a.waitGone(ctx)
+		if out, err = a.run(ctx, "launchctl", "bootstrap", "gui/"+strconv.Itoa(os.Getuid()), f); err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		a.sleep(bootTryAfter)
+	}
+	if out = strings.TrimSpace(out); out != "" {
+		return fmt.Errorf("launchctl bootstrap failed (%s): %s", f, out)
+	}
+	return fmt.Errorf("launchctl bootstrap failed (%s)", f)
 }
 
 // Path is the plist's file.
@@ -106,7 +162,7 @@ func (a Agent) run(ctx context.Context, name string, args ...string) (string, er
 func (a Agent) target() string { return "gui/" + strconv.Itoa(os.Getuid()) + "/" + a.Label }
 
 // Install writes the plist (linted with plutil when there is one), then unloads any agent with the label (the
-// bash one included) and loads this one.
+// bash one included), waits until launchd has let it go, and loads this one (retrying the bootstrap).
 func (a Agent) Install(ctx context.Context, plist string) error {
 	if err := os.MkdirAll(a.Dir, 0o755); err != nil {
 		return fmt.Errorf("launch agents folder: %w", err)
@@ -126,10 +182,7 @@ func (a Agent) Install(ctx context.Context, plist string) error {
 		return fmt.Errorf("write %s: %w", f, err)
 	}
 	if a.Launchctl {
-		_, _ = a.run(ctx, "launchctl", "bootout", a.target())
-		if _, err := a.run(ctx, "launchctl", "bootstrap", "gui/"+strconv.Itoa(os.Getuid()), f); err != nil {
-			return fmt.Errorf("launchctl bootstrap failed (%s)", f)
-		}
+		return a.load(ctx, f)
 	}
 	return nil
 }
