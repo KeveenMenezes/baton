@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,9 +23,7 @@ func TestVisualTrail(t *testing.T) {
 	if out := ok(run("visual", "trail")); !strings.Contains(out, tui.Amber+"● check") || !strings.HasSuffix(out, tui.Red+"⚑ 1"+tui.Reset) {
 		t.Errorf("in t1: %q", out)
 	}
-	// a proposal on an active task counts; outside a task only the flag shows
-	md, _ := os.ReadFile(filepath.Join(dir, "TASK.md"))
-	_ = os.WriteFile(filepath.Join(dir, "TASK.md"), append([]byte("---\nstatus: active\n---\n"), md...), 0o644)
+	// a proposal on an active task counts (the fixture's front matter says status: active); outside a task only the flag shows
 	ok(run("ready", "t1", "ship", "--note", "done"))
 	if out := ok(run("visual", "trail", root)); out != tui.Red+"⚑ 2"+tui.Reset {
 		t.Errorf("outside a task: %q", out)

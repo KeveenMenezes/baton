@@ -61,7 +61,7 @@ func (e *env) flags() int {
 			continue
 		}
 		txt, err := store.ReadNote(r.Note)
-		if s := memory.FrontMatter(txt, "status"); err == nil && (s == "active" || s == "ativa") {
+		if err == nil && memory.OpenTask(txt) {
 			n++
 		}
 	}
