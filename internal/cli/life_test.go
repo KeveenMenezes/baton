@@ -195,7 +195,7 @@ func TestNewAddRepoClose(t *testing.T) {
 		!store.Exists(filepath.Join(d, ".claude", "settings.json")) {
 		t.Errorf("task folder incomplete: %v", store.Repos(d))
 	}
-	if s := read(t, filepath.Join(d, ".claude", "settings.json")); !strings.Contains(s, "/hooks/session-start.sh") {
+	if s := read(t, filepath.Join(d, ".claude", "settings.json")); !strings.Contains(s, " hook session-start") {
 		t.Errorf("settings without the hooks:\n%s", s)
 	}
 	if !store.Exists(filepath.Join(w.root, "_epics", "0-loose")) {

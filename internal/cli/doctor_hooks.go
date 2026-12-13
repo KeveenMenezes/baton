@@ -12,36 +12,14 @@ import (
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
-// hookScripts is the folder of the bash hooks the settings fall back to when baton is not in PATH (until 5c):
-// TASK_HOOK_DIR, else $TASK_DOTFILES/task/hooks, else ~/dotfiles/task/hooks. Ported from HOOK_DIR (dotfiles
-// task/epic.sh).
-func hookScripts() string {
-	if d := host.Getenv("TASK_HOOK_DIR"); d != "" {
-		return d
-	}
-	dot := host.Getenv("TASK_DOTFILES")
-	if dot == "" {
-		dot = filepath.Join(host.Getenv("HOME"), "dotfiles")
-	}
-	d := filepath.Join(dot, "task", "hooks")
-	if a, err := filepath.Abs(d); err == nil {
-		return a
-	}
-	return d
-}
-
-// renderSettings is a task's or epic's .claude/settings.json: the template (embedded, or its override) with the
-// bash hooks it falls back to. Ported from render_settings (dotfiles task/epic.sh).
+// renderSettings is a task's or epic's .claude/settings.json: the template, embedded or its override. Ported from
+// render_settings (dotfiles task/epic.sh).
 func renderSettings() ([]byte, error) {
 	t, _, err := assetSet().Template("settings.json")
 	if err != nil {
 		return nil, err
 	}
-	d := hookScripts()
-	return []byte(assets.Render(t, map[string]string{
-		"HOOK": filepath.Join(d, "session-start.sh"), "STOP_HOOK": filepath.Join(d, "stop-reminder.sh"),
-		"POST_HOOK": filepath.Join(d, "post-tool.sh"), "STATE_HOOK": filepath.Join(d, "agent-state.sh"),
-	})), nil
+	return []byte(assets.Render(t, nil)), nil
 }
 
 // doctorHooks brings every task's and vault epic's .claude/settings.json to the current template (a dry run unless

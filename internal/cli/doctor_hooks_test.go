@@ -14,7 +14,7 @@ import (
 func TestDoctorHooks(t *testing.T) {
 	vault := t.TempDir()
 	home := t.TempDir()
-	dir, run := fixture(t, map[string]string{"BATON_NOTES": vault, "HOME": home, "TASK_DOTFILES": "/dot"})
+	dir, run := fixture(t, map[string]string{"BATON_NOTES": vault, "HOME": home})
 	root := filepath.Dir(dir)
 	for _, p := range []string{
 		store.VaultTask(vault, "t2"), store.VaultTask(vault, "t3"), store.VaultEpic(vault, "e2"),
@@ -28,7 +28,7 @@ func TestDoctorHooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(want), "'/dot/task/hooks/session-start.sh'") || !strings.Contains(string(want), "hook stop ||") {
+	if !strings.Contains(string(want), `"${BATON_BIN:-baton}\" hook stop"`) || strings.Contains(string(want), ".sh") {
 		t.Fatalf("settings: %s", want)
 	}
 	must0(t, store.WriteSettings(filepath.Join(root, "t2"), want))
