@@ -1,0 +1,344 @@
+package config
+
+import (
+	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// Env is the settings baton runs with: each one from the environment (the bash task's names), else the config file,
+// else its default (ADR 0006).
+type Env struct {
+	Roots    []string // BATON_ROOTS (colon-separated); else every space's root
+	LogKeep  int      // newest Log entries a note keeps: BATON_LOG_KEEP / TASK_LOG_KEEP, limits.log_keep, default 8
+	TaskKB   int      // TASK.md size limit: TASK_MD_MAX_KB, limits.task_kb, default 12
+	EpicKB   int      // EPIC.md size limit: EPIC_MD_MAX_KB, limits.epic_kb, default 10
+	Prog     string   // the name errors carry: BATON_PROG (the bash task sets "task"), default "baton"
+	Effects  string   // BATON_EFFECTS: file the transitions' effects are appended to (one JSON array a line: id, kind, arguments)
+	StageBy  string   // who moves a stage: TASK_STAGE_BY, default "user"
+	CycleOff bool     // TASK_CYCLE_ROLES=0: no role effects (tests)
+	// Spaces names the roots, in their order: BATON_SPACES (colon-separated); else the config's spaces, or with
+	// BATON_ROOTS "work" and "personal" (the order the bash task passes them), then the root's folder name.
+	Spaces     []string
+	ClaudeDirs []string // the agent runtime's folders (transcripts): TASK_CLAUDE_DIRS (space-separated), claude_dirs, default ~/.claude ~/.claude-wiipo
+	Herdr      string   // the herdr binary: HERDR_BIN_PATH, default herdr
+	Mux        string   // BATON_MUX, mux: herdr (default while the bash task calls) | none
+	Tracker    Tracker
+	Screen     Screen
+	Watch      Watch
+	// File is the config file read ("" without one); Sources says where each setting the file can hold came from
+	// (`baton config show`): "env <NAME>", "file" or "default".
+	File    string
+	Sources map[string]string
+}
+
+// Watch is what `baton watch` takes from the environment (the bash task watch's names) and [watch].
+type Watch struct {
+	Interval      int    // seconds between ticks: TASK_WATCH_INTERVAL, default 60
+	SyncEvery     int    // epic sync --all: TASK_WATCH_SYNC_EVERY, default 900
+	AutoparkEvery int    // autopark: TASK_AUTOPARK_EVERY, default 900
+	PRTTL         int    // a ship task's PR state is refreshed this old: TASK_PR_CACHE_TTL, default 300
+	Label         string // the launchd label: TASK_WATCH_LABEL, default dev.task.watch
+	LaunchAgents  string // TASK_LAUNCHAGENTS, default ~/Library/LaunchAgents
+	Launchctl     bool   // TASK_WATCH_LAUNCHCTL, default 1: install/uninstall load and unload the agent
+	Dotfiles      string // the home checkout, the only one that may epic sync: TASK_DOTFILES, default ~/dotfiles
+	Task          string // the bash task the steps it still owns run with: TASK_BIN, default task (in PATH)
+	Cache         string // ${XDG_CACHE_HOME:-~/.cache}/task: the stamps and watch-blocked.json
+	Log           string // the launchd agent's log: ~/Library/Logs/task-watch.log
+	Home          string
+}
+
+// Screen is what the cycle effects baton runs on the multiplexer take from the environment (the bash names).
+type Screen struct {
+	Bash        bool   // TASK_BATON_EFFECTS=bash: every effect goes back to the bash (BATON_EFFECTS), none runs here
+	Notify      bool   // TASK_NOTIFY, notify, default 1: the ready notification
+	Visual      bool   // TASK_VISUAL, visual, default 1: the workspace's stage / needs_you tokens
+	RolesDir    string // TASK_ROLES_DIR, default ${TASK_DOTFILES:-~/dotfiles}/task/roles: <role>.md and settings-200k.json
+	AgentKind   string // TASK_AGENT_KIND, runtime, default claude
+	BriefSuffix string // TASK_BRIEF_SUFFIX: appended to every briefing (tests: "reply only OK")
+	// Per role (implementer, reviewer, tester, controller): TASK_MODEL_<role>, TASK_EFFORT_<role>, TASK_1M_<role>=1,
+	// else [roles.<role>].
+	Model, Effort map[string]string
+	Window1M      map[string]bool
+}
+
+// Tracker is what the tracker adapters and the PR cache take from the environment (the bash task's names) and the
+// spaces.
+type Tracker struct {
+	GH          string   // TASK_GH, default gh
+	Direnv      bool     // gh runs with the folder's account through direnv: TASK_DIRENV, default 1
+	WorkGHOrgs  []string // TASK_WORK_GH_ORGS (space-separated), else the first space's gh_orgs: the owners on the work account
+	PersonalDir string   // the personal account's folder: TASK_PERSONAL_REPOS_DIR, else the second space's repos, default HOME
+	Az, Curl    string   // TASK_AZ (default az), TASK_CURL ("" = Go's HTTP client)
+	AdoOrg      string   // TASK_ADO_ORG, else the azure space's azure.org
+	AdoProject  string   // TASK_ADO_PROJECT, else the azure space's azure.project
+	AzureConfig string   // AZURE_CONFIG_DIR, default ~/.azure
+	PRCacheDir  string   // ${XDG_CACHE_HOME:-~/.cache}/task/pr
+	PRCacheTTL  int      // TASK_PR_CACHE_TTL seconds, else watch.pr_cache_ttl; -1 when neither (no cache)
+	PRCacheOnly bool     // TASK_PR_CACHE_ONLY set
+	PRJobs      int      // TASK_PR_JOBS, default 8
+	Home        string
+}
+
+// sources resolves a setting from the environment, the file or its default, and remembers which one.
+type sources struct {
+	getenv func(string) string
+	m      map[string]string
+}
+
+// str is the first env name set, else the file's value, else def.
+func (s sources) str(key string, envs []string, file, def string) string {
+	for _, n := range envs {
+		if v := s.getenv(n); v != "" {
+			s.m[key] = "env " + n
+			return v
+		}
+	}
+	if file != "" {
+		s.m[key] = "file"
+		return file
+	}
+	s.m[key] = "default"
+	return def
+}
+
+// num is the first env name holding an integer, else the file's value when positive, else def.
+func (s sources) num(key string, envs []string, file, def int) int {
+	for _, n := range envs {
+		if v, err := strconv.Atoi(strings.TrimSpace(s.getenv(n))); err == nil {
+			s.m[key] = "env " + n
+			return v
+		}
+	}
+	if file > 0 {
+		s.m[key] = "file"
+		return file
+	}
+	s.m[key] = "default"
+	return def
+}
+
+// flag is the env name ("1" true, anything else false), else the file's value, else def.
+func (s sources) flag(key, env string, file *bool, def bool) bool {
+	if v := s.getenv(env); v != "" {
+		s.m[key] = "env " + env
+		return v == "1"
+	}
+	if file != nil {
+		s.m[key] = "file"
+		return *file
+	}
+	s.m[key] = "default"
+	return def
+}
+
+// FromEnv resolves Env with getenv (the host's in main; a map in tests) over the config c (Load's; Config{} for no
+// file and no default space).
+func FromEnv(getenv func(string) string, c Config) Env {
+	s := sources{getenv: getenv, m: map[string]string{}}
+	e := Env{Prog: "baton", StageBy: "user", File: c.File, Sources: s.m}
+	// The spaces are all or nothing: with BATON_ROOTS (the bash task) the file's spaces, and what comes from them
+	// (gh_orgs, repos, azure), are left out, so roots from one place never mix with accounts from another.
+	var spaces []Space
+	if r := getenv("BATON_ROOTS"); r != "" {
+		for _, p := range filepath.SplitList(r) {
+			if p != "" {
+				e.Roots = append(e.Roots, p)
+			}
+		}
+		s.m["spaces"] = "env BATON_ROOTS"
+	} else {
+		spaces = c.Spaces
+		for _, sp := range spaces {
+			e.Roots = append(e.Roots, sp.Root)
+			e.Spaces = append(e.Spaces, sp.Name)
+		}
+		s.m["spaces"] = "file"
+		if c.File == "" {
+			s.m["spaces"] = "default"
+		}
+	}
+	if v := getenv("BATON_SPACES"); v != "" {
+		e.Spaces = strings.Split(v, ":")
+	}
+	for i := len(e.Spaces); i < len(e.Roots); i++ {
+		e.Spaces = append(e.Spaces, positional(i, e.Roots[i]))
+	}
+	e.LogKeep = s.num("limits.log_keep", []string{"BATON_LOG_KEEP", "TASK_LOG_KEEP"}, c.Limits.LogKeep, 8)
+	e.TaskKB = s.num("limits.task_kb", []string{"TASK_MD_MAX_KB"}, c.Limits.TaskKB, 12)
+	e.EpicKB = s.num("limits.epic_kb", []string{"EPIC_MD_MAX_KB"}, c.Limits.EpicKB, 10)
+	e.Prog = first(getenv("BATON_PROG"), e.Prog)
+	e.Effects = getenv("BATON_EFFECTS")
+	e.StageBy = first(getenv("TASK_STAGE_BY"), e.StageBy)
+	e.CycleOff = getenv("TASK_CYCLE_ROLES") == "0"
+	var defDirs []string
+	if home := getenv("HOME"); home != "" {
+		defDirs = []string{filepath.Join(home, ".claude"), filepath.Join(home, ".claude-wiipo")}
+	}
+	e.ClaudeDirs = strings.Fields(s.str("claude_dirs", []string{"TASK_CLAUDE_DIRS"}, strings.Join(c.ClaudeDirs, " "), strings.Join(defDirs, " ")))
+	e.Herdr = first(getenv("HERDR_BIN_PATH"), "herdr")
+	e.Mux = s.str("mux", []string{"BATON_MUX"}, c.Mux, "herdr")
+	e.Tracker = trackerEnv(s, c, spaces)
+	e.Screen = screenEnv(s, c)
+	e.Watch = watchEnv(s, c)
+	return e
+}
+
+// Setting is one line of `baton config show`.
+type Setting struct{ Key, Value, Source string }
+
+// Settings are the values the config file can set, as resolved, with where each came from.
+func (e Env) Settings() []Setting {
+	src := func(k string) string { return first(e.Sources[k], "default") }
+	var out []Setting
+	add := func(k string, v any) { out = append(out, Setting{k, fmt.Sprint(v), src(k)}) }
+	sp := make([]string, len(e.Roots))
+	for i, r := range e.Roots {
+		name := ""
+		if i < len(e.Spaces) {
+			name = e.Spaces[i]
+		}
+		sp[i] = name + "=" + r
+	}
+	add("spaces", strings.Join(sp, " "))
+	add("mux", e.Mux)
+	add("runtime", e.Screen.AgentKind)
+	add("claude_dirs", strings.Join(e.ClaudeDirs, " "))
+	add("notify", e.Screen.Notify)
+	add("visual", e.Screen.Visual)
+	add("limits.log_keep", e.LogKeep)
+	add("limits.task_kb", e.TaskKB)
+	add("limits.epic_kb", e.EpicKB)
+	for _, r := range Roles {
+		add("roles."+r+".model", e.Screen.Model[r])
+		add("roles."+r+".effort", e.Screen.Effort[r])
+		add("roles."+r+".window_1m", e.Screen.Window1M[r])
+	}
+	add("watch.interval", e.Watch.Interval)
+	add("watch.sync_every", e.Watch.SyncEvery)
+	add("watch.autopark_every", e.Watch.AutoparkEvery)
+	add("watch.pr_cache_ttl", e.Watch.PRTTL)
+	add("tracker.work_gh_orgs", strings.Join(e.Tracker.WorkGHOrgs, " "))
+	add("tracker.personal_repos", e.Tracker.PersonalDir)
+	add("tracker.azure_org", e.Tracker.AdoOrg)
+	add("tracker.azure_project", e.Tracker.AdoProject)
+	return out
+}
+
+func watchEnv(s sources, c Config) Watch {
+	getenv := s.getenv
+	home := getenv("HOME")
+	cache := getenv("XDG_CACHE_HOME")
+	if cache == "" {
+		cache = filepath.Join(home, ".cache")
+	}
+	return Watch{
+		Interval:      s.num("watch.interval", []string{"TASK_WATCH_INTERVAL"}, c.Watch.Interval, 60),
+		SyncEvery:     s.num("watch.sync_every", []string{"TASK_WATCH_SYNC_EVERY"}, c.Watch.SyncEvery, 900),
+		AutoparkEvery: s.num("watch.autopark_every", []string{"TASK_AUTOPARK_EVERY"}, c.Watch.AutoparkEvery, 900),
+		PRTTL:         s.num("watch.pr_cache_ttl", []string{"TASK_PR_CACHE_TTL"}, c.Watch.PRCacheTTL, 300),
+		Label:         first(getenv("TASK_WATCH_LABEL"), "dev.task.watch"),
+		LaunchAgents:  first(getenv("TASK_LAUNCHAGENTS"), filepath.Join(home, "Library", "LaunchAgents")),
+		Launchctl:     first(getenv("TASK_WATCH_LAUNCHCTL"), "1") == "1",
+		Dotfiles:      first(getenv("TASK_DOTFILES"), filepath.Join(home, "dotfiles")),
+		Task:          first(getenv("TASK_BIN"), "task"),
+		Cache:         filepath.Join(cache, "task"),
+		Log:           filepath.Join(home, "Library", "Logs", "task-watch.log"),
+		Home:          home,
+	}
+}
+
+func screenEnv(s sources, c Config) Screen {
+	getenv := s.getenv
+	sc := Screen{
+		Bash:        getenv("TASK_BATON_EFFECTS") == "bash",
+		Notify:      s.flag("notify", "TASK_NOTIFY", c.Notify, true),
+		Visual:      s.flag("visual", "TASK_VISUAL", c.Visual, true),
+		RolesDir:    getenv("TASK_ROLES_DIR"),
+		AgentKind:   s.str("runtime", []string{"TASK_AGENT_KIND"}, c.Runtime, "claude"),
+		BriefSuffix: getenv("TASK_BRIEF_SUFFIX"),
+		Model:       map[string]string{},
+		Effort:      map[string]string{},
+		Window1M:    map[string]bool{},
+	}
+	if sc.RolesDir == "" {
+		dot := getenv("TASK_DOTFILES")
+		if dot == "" {
+			dot = filepath.Join(getenv("HOME"), "dotfiles")
+		}
+		sc.RolesDir = filepath.Join(dot, "task", "roles")
+	}
+	for _, r := range Roles {
+		role := c.Roles[r]
+		if v := s.str("roles."+r+".model", []string{"TASK_MODEL_" + r}, role.Model, ""); v != "" {
+			sc.Model[r] = v
+		}
+		if v := s.str("roles."+r+".effort", []string{"TASK_EFFORT_" + r}, role.Effort, ""); v != "" {
+			sc.Effort[r] = v
+		}
+		var w *bool
+		if _, ok := c.Roles[r]; ok {
+			w = &role.Window1M
+		}
+		sc.Window1M[r] = s.flag("roles."+r+".window_1m", "TASK_1M_"+r, w, false)
+	}
+	return sc
+}
+
+// trackerEnv: the settings that come from spaces (gh_orgs, repos, azure) read only the spaces in use (FromEnv).
+func trackerEnv(s sources, c Config, spaces []Space) Tracker {
+	getenv := s.getenv
+	home := getenv("HOME")
+	cache := getenv("XDG_CACHE_HOME")
+	if cache == "" {
+		cache = filepath.Join(home, ".cache")
+	}
+	var orgs []string
+	var personal string
+	var az Azure
+	if len(spaces) > 0 {
+		orgs = spaces[0].GHOrgs
+	}
+	if len(spaces) > 1 {
+		personal = spaces[1].Repos
+	}
+	for _, sp := range spaces {
+		if sp.Tracker == "azure" {
+			az = sp.Azure
+		}
+	}
+	t := Tracker{
+		GH: first(getenv("TASK_GH"), "gh"), Direnv: first(getenv("TASK_DIRENV"), "1") == "1",
+		WorkGHOrgs:  strings.Fields(s.str("tracker.work_gh_orgs", []string{"TASK_WORK_GH_ORGS"}, strings.Join(orgs, " "), "")),
+		PersonalDir: s.str("tracker.personal_repos", []string{"TASK_PERSONAL_REPOS_DIR"}, personal, home),
+		Az:          first(getenv("TASK_AZ"), "az"), Curl: getenv("TASK_CURL"),
+		AdoOrg:      s.str("tracker.azure_org", []string{"TASK_ADO_ORG"}, az.Org, ""),
+		AdoProject:  s.str("tracker.azure_project", []string{"TASK_ADO_PROJECT"}, az.Project, ""),
+		AzureConfig: first(getenv("AZURE_CONFIG_DIR"), filepath.Join(home, ".azure")),
+		PRCacheDir:  filepath.Join(cache, "task", "pr"), PRCacheTTL: -1,
+		PRCacheOnly: getenv("TASK_PR_CACHE_ONLY") != "", PRJobs: 8,
+		Home: home,
+	}
+	if v := getenv("TASK_PR_CACHE_TTL"); v != "" {
+		t.PRCacheTTL = 0
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			t.PRCacheTTL = n
+		}
+	} else if c.Watch.PRCacheTTL > 0 {
+		t.PRCacheTTL = c.Watch.PRCacheTTL
+	}
+	if n, err := strconv.Atoi(getenv("TASK_PR_JOBS")); err == nil && n > 0 {
+		t.PRJobs = n
+	}
+	return t
+}
+
+func first(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}

@@ -21,7 +21,11 @@ type env struct {
 }
 
 func newEnv(out, errw io.Writer) (*env, error) {
-	e := config.FromEnv(host.Getenv, config.Default())
+	c, err := config.Load(host.Getenv) // a broken file stops every command: other roots would take the notes
+	if err != nil {
+		return nil, err
+	}
+	e := config.FromEnv(host.Getenv, c)
 	cwd, err := host.Getwd()
 	if err != nil {
 		return nil, fmt.Errorf("working folder: %w", err)

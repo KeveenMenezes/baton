@@ -22,9 +22,19 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
 ```sh
 go install github.com/KeveenMenezes/baton/cmd/baton@latest   # or: make build && ./bin/baton help
 ```
-baton finds the notes through `BATON_ROOTS` (colon-separated folders holding `<id>/TASK.md` and
-`_epics/<id>/EPIC.md`); the bash `task` sets it. The other variables are in
-[docs/architecture.md](docs/architecture.md#the-seam-with-the-bash-task-fase-2).
+## Config
+`~/.config/baton/config.toml` (`$XDG_CONFIG_HOME/baton/`, or the file `BATON_CONFIG` names) holds the spaces (where
+tasks live: root, repos, tracker, accounts), the multiplexer, the roles' models, the notes' limits and the watch
+timings:
+```sh
+baton config init    # a commented template
+baton config check   # validate it (an invalid file stops every command)
+baton config show    # the values in use and where each came from: env, file or default
+```
+An environment variable still wins over the file: the bash `task` passes its roots as `BATON_ROOTS` (colon-separated
+folders holding `<id>/TASK.md` and `_epics/<id>/EPIC.md`) and its other values; the variables are in
+[docs/architecture.md](docs/architecture.md#the-seam-with-the-bash-task-fase-2), the decision in
+[ADR 0006](docs/adr/0006-config-file.md). Without a file and without `BATON_ROOTS`: `~/baton/notes`.
 
 ## Contributing (people and agents)
 Start with [AGENTS.md](AGENTS.md), then [docs/architecture.md](docs/architecture.md). `make check` must be green.

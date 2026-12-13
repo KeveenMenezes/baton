@@ -1,0 +1,57 @@
+# baton's configuration (baton config init wrote it; baton config check validates it, baton config show prints the
+# values in use and where each came from). Every setting is optional: what is left out takes its default.
+# An environment variable still wins over this file (the bash `task` passes its own values): see `baton config show`.
+# Paths take ~ and $VARS.
+
+# Multiplexer: herdr | tmux | none. Default herdr.
+# mux = "herdr"
+
+# Agent runtime of the role agents: claude.
+# runtime = "claude"
+
+# The agent runtime's folders (session transcripts, for stats and resuming roles).
+# claude_dirs = ["~/.claude"]
+
+# The ready notification, and the workspace's stage tokens. Default true.
+# notify = true
+# visual = true
+
+# Spaces: where tasks live. One folder per task under root (TASK.md + one worktree per repository).
+# The first space is the work one: its gh_orgs are the organizations of the work GitHub account; the second space's
+# repos folder is where the personal account's direnv applies. Without any space: ~/baton/notes.
+[[spaces]]
+name = "work"
+root = "~/Documents/work/tasks"
+repos = "~/Documents/work/projects"
+tracker = "github"        # github | azure | none
+branch_prefix = "feature"
+# gh_orgs = ["my-company"]
+# With tracker = "azure" (one space at most):
+# azure = { org = "my-org", project = "My Project" }
+
+# [[spaces]]
+# name = "personal"
+# root = "~/Documents/personal/tasks"
+# repos = "~/Documents/personal/projects"
+# tracker = "github"
+# branch_prefix = "feat"
+
+# Notes' limits.
+[limits]
+# log_keep = 8   # newest Log entries a note keeps (older go to LOG.md)
+# task_kb = 12   # TASK.md size limit
+# epic_kb = 10   # EPIC.md size limit
+
+# Model and effort per role: implementer, reviewer, tester, controller (empty: the account default).
+# window_1m keeps the 1M context window for that role (role agents run with 200k).
+# [roles.controller]
+# model = "sonnet"
+# effort = "medium"
+# window_1m = false
+
+# The watch daemon, in seconds.
+[watch]
+# interval = 60
+# sync_every = 900
+# autopark_every = 900
+# pr_cache_ttl = 300

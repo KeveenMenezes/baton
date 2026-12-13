@@ -31,7 +31,7 @@ flowchart LR
 | `internal/stats` | `stats`: token use per session from the agent runtime's transcripts, the task cycle's numbers, the agents' task calls (stats.py's JSON and text); reads the notes read-only, `--save` writes through `store` | – | reads transcripts and notes |
 | `internal/mapgraph` | `map render`: layered drawing of the change map in box characters (no graph-easy), work order, legend | `cycle`, `model` | none |
 | `internal/board` | the rows of `status` and `list` (JSON and text) from tasks + a mux snapshot | `model`, `mux` (types) | none |
-| `internal/config` | config file | – | reads config |
+| `internal/config` | `config.toml` (spaces, mux, roles, limits, watch; `Load`, `Parse`, `Init`) and `Env`: each setting from the environment, else the file, else its default, with its source (ADR 0006) | – | reads the config file; `init` writes it |
 | `internal/store` | notes + state | `model`, `cycle`, `memory`, `config` | notes folder |
 | `internal/tracker[/…]` | the port (`Item`, `Start`, `PRLine`); `github/` (gh with the folder's account: PR line, issue, start = assign + linked branch), `azure/` (Boards REST with a token from az, sent in a header, never on a command line), `prcache/` (the PR line cache, the bash's files), `fake/` | `model`, `config` | network via adapters, cache files |
 | `internal/screen` | runs the cycle's effects on the multiplexer (stage tokens, ready notification, role agents parked, started and briefed); hands the rest back to the bash (ADR 0005) | `model`, `cycle`, `board`, `mux`, `agent`, `config` | through the ports; the notes through an interface |
@@ -43,7 +43,7 @@ The table is enforced by `internal/archtest`.
 
 ## Data on disk
 **Today** (Fase 2) baton reads and writes the layout of the bash `task`, under the roots in `BATON_ROOTS`
-(colon-separated; else every space's root):
+(colon-separated; else every space's root in `~/.config/baton/config.toml`, ADR 0006):
 ```
 <root>/<id>/TASK.md                the task's note: Context, Plan, Decisions, Next step, Log
 <root>/<id>/LOG.md                 older Log entries (memory.Rotate moves them)
@@ -86,9 +86,14 @@ that would open the task on screen), and every effect after the first that goes 
 tick; `epic sync`, `autopark` and the PR sync run as `task` subprocesses. `internal/cli/host.go` holds what a command takes from the process
 (environment, working folder, clock, the yes/no prompt), so the commands are tested without one.
 
+Every variable below wins over `config.toml` (ADR 0006); `baton config show` prints each setting the file can hold
+with its source.
+
 | Variable | Meaning |
 |---|---|
-| `BATON_ROOTS` | notes roots, colon-separated |
+| `BATON_CONFIG` | the config file (default `${XDG_CONFIG_HOME:-~/.config}/baton/config.toml`) |
+| `BATON_ROOTS` | notes roots, colon-separated (with it the file's `[[spaces]]` are left out whole) |
+| `BATON_SPACES` | the roots' names, colon-separated |
 | `BATON_EFFECTS` | file the effects are appended to (none: dropped) |
 | `BATON_PROG` | the program name in messages (`task` when the bash calls) |
 | `BATON_LOG_KEEP` / `TASK_LOG_KEEP` | Log entries a note keeps (default 8) |

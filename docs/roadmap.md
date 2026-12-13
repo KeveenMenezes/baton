@@ -17,5 +17,6 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
      cycle's effects on herdr (ADR 0005), `baton watch` with its launchd agent in place of `task watch`. Still in
      bash: opening, parking and closing tasks on screen, the preflight, the map pane, the steps `watch` runs as
      `task` subprocesses (epic sync, autopark, PR sync and nudge).
-   - 4b: tmux and none complete, config.toml with spaces, embedded roles, Linux.
+   - 4b: tmux and none complete, embedded roles, Linux. Done: `config.toml` with spaces (`baton config
+     path|show|check|init`; the environment still wins, so the bash passes its values; ADR 0006).
 5. **Retire the bash tool**: TUI (board, hub, cycle panel) in Bubble Tea; the e2e in Go.

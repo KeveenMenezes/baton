@@ -15,5 +15,6 @@
 - [internal/model](internal/model): domain types
 - [internal/memory](internal/memory): notes' Log, LOG.md rotation, Next step block, size lint (pure)
 - [internal/store](internal/store): today's notes layout, the bash locks, the effects file
+- [internal/config](internal/config): config.toml and the environment (env > file > default)
 - [internal/cli](internal/cli): one file per command group; host.go is the process seam
 - [internal/archtest](internal/archtest): the layering rules as a test
