@@ -187,6 +187,15 @@ func (s *Store) ArchiveEpic(i int, id string) (string, error) {
 	return dst, nil
 }
 
+// ArchivedEpics is the code folder of every archived epic (<root>/_epics/_archive/<id>), every root.
+func (s *Store) ArchivedEpics() []string {
+	var out []string
+	for _, r := range s.Roots {
+		out = append(out, dirs(filepath.Join(r, "_epics", "_archive"))...)
+	}
+	return out
+}
+
 // Rename moves a folder or file (its parent made when missing; across file systems, a copy); a missing src is
 // nothing to do and an existing dst an error.
 func Rename(src, dst string) error { return rename(src, dst) }

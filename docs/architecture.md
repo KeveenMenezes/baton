@@ -112,8 +112,9 @@ tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem 
 | `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; a broken config said once |
 | `agent-state` | every event | the agents' registry (ADR 0009) |
 
-`baton doctor hooks [--apply]` brings every task's and vault epic's settings to the template and every task's and
-epic's CLAUDE.md to its template (a dry run by default; `install.sh` in the dotfiles applies it).
+`baton doctor hooks [--apply]` brings every task's and epic's settings to the template (an archived epic's too,
+`_epics/_archive/<id>`, when it has one: a session opened there still runs its hooks) and every task's and epic's
+CLAUDE.md to its template (a dry run by default; `install.sh` in the dotfiles applies it).
 
 The roles and templates are embedded (`internal/assets`); `~/.config/baton/roles/<name>.md` (or `templates/`)
 replaces one and `<name>.local.md` is appended to it. An agent reads its role from a file, so baton writes the

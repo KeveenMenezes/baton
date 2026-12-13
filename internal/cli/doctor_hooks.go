@@ -23,8 +23,8 @@ func renderSettings() ([]byte, error) {
 	return []byte(assets.Render(t, nil)), nil
 }
 
-// doctorHooks brings every task's and vault epic's .claude/settings.json, and every task's and epic's CLAUDE.md, to
-// the current templates (a dry run unless apply); running agents read them on their next session. Ported from
+// doctorHooks brings every task's and epic's .claude/settings.json (an archived epic's too, when it has one), and
+// every task's and epic's CLAUDE.md, to the current templates (a dry run unless apply); running agents read them on their next session. Ported from
 // cmd_hooks (dotfiles task/cycle.sh).
 func doctorHooks(e *env, out io.Writer, apply bool) error {
 	want, err := renderSettings()
@@ -87,6 +87,15 @@ func doctorHooks(e *env, out io.Writer, apply bool) error {
 			return err
 		}
 		if err := claude(dir, md); err != nil {
+			return err
+		}
+	}
+	// an archived epic keeps its folder: a session opened there still runs its hooks (its CLAUDE.md is left as it is)
+	for _, dir := range e.st.ArchivedEpics() {
+		if !store.Exists(store.SettingsFile(dir)) {
+			continue
+		}
+		if err := settings(dir); err != nil {
 			return err
 		}
 	}

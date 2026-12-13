@@ -34,26 +34,31 @@ func TestDoctorHooks(t *testing.T) {
 	}
 	must0(t, store.WriteSettings(filepath.Join(root, "t2"), want))
 	must0(t, store.WriteSettings(filepath.Join(root, "t1"), []byte("{}\n")))
+	// an archived epic: its old settings are brought up to date, a folder with none is left alone
+	arch := filepath.Join(root, "_epics", "_archive", "e9")
+	must0(t, store.WriteSettings(arch, []byte(`{"hooks":"~/dotfiles/task/hooks/stop-reminder.sh"}`+"\n")))
+	must0(t, os.MkdirAll(filepath.Join(root, "_epics", "_archive", "e8"), 0o755))
 
 	code, out, errw := run("doctor", "hooks")
-	if code != 0 || !strings.Contains(errw, "dry run: 7 files to update (task doctor hooks --apply)") {
+	if code != 0 || !strings.Contains(errw, "dry run: 8 files to update (task doctor hooks --apply)") {
 		t.Fatalf("dry run: %d %q %q", code, out, errw)
 	}
 	claude := func(d string) string { return "claude  " + filepath.Join(root, d, "CLAUDE.md") + "\n" }
 	wantList := claude("t2") +
 		"hooks  " + store.SettingsFile(filepath.Join(root, "t1")) + "\n" + claude("t1") +
 		"hooks  " + store.SettingsFile(filepath.Join(root, "_epics", "e2")) + "\n" + claude("_epics/e2") +
-		"hooks  " + store.SettingsFile(filepath.Join(root, "_epics", "e1")) + "\n" + claude("_epics/e1")
+		"hooks  " + store.SettingsFile(filepath.Join(root, "_epics", "e1")) + "\n" + claude("_epics/e1") +
+		"hooks  " + store.SettingsFile(arch) + "\n"
 	if out != wantList {
 		t.Fatalf("dry run lists:\n%s\nwant\n%s", out, wantList)
 	}
 	if b, _ := os.ReadFile(store.SettingsFile(filepath.Join(root, "t1"))); string(b) != "{}\n" {
 		t.Fatal("the dry run wrote")
 	}
-	if code, out, errw := run("doctor", "hooks", "--apply"); code != 0 || out != wantList || !strings.Contains(errw, "7 files updated") {
+	if code, out, errw := run("doctor", "hooks", "--apply"); code != 0 || out != wantList || !strings.Contains(errw, "8 files updated") {
 		t.Fatalf("apply: %d %q %q", code, out, errw)
 	}
-	for _, d := range []string{filepath.Join(root, "t1"), filepath.Join(root, "_epics", "e2"), filepath.Join(root, "_epics", "e1")} {
+	for _, d := range []string{filepath.Join(root, "t1"), filepath.Join(root, "_epics", "e2"), filepath.Join(root, "_epics", "e1"), arch} {
 		if b, _ := os.ReadFile(store.SettingsFile(d)); string(b) != string(want) {
 			t.Errorf("%s not rewritten", d)
 		}
@@ -65,7 +70,7 @@ func TestDoctorHooks(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(root, "t1", "CLAUDE.md")); !strings.Contains(string(b), "@TASK.md") {
 		t.Errorf("t1's CLAUDE.md:\n%s", b)
 	}
-	for _, d := range []string{filepath.Join(root, "t3")} {
+	for _, d := range []string{filepath.Join(root, "t3"), filepath.Join(root, "_epics", "_archive", "e8")} {
 		if _, err := os.Stat(store.SettingsFile(d)); err == nil {
 			t.Errorf("%s written", d)
 		}
