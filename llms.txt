@@ -1,0 +1,16 @@
+# baton
+
+> CLI for epics and tasks run by AI role agents (implementer, reviewer, tester, controller) through a
+> build → check → ship cycle. Go, ports and adapters, pure core.
+
+## Docs
+- [AGENTS.md](AGENTS.md): how to work here (commands, layout, conventions, definition of done)
+- [docs/architecture.md](docs/architecture.md): layers, packages, dependency rules, data on disk
+- [docs/glossary.md](docs/glossary.md): epic, task, role, stage, gate, round, finding, criterion
+- [docs/roadmap.md](docs/roadmap.md): the phases from the bash `task` to baton
+- [docs/adr/](docs/adr/): architecture decision records
+
+## Code
+- [internal/cycle](internal/cycle): the state machine (reference package)
+- [internal/model](internal/model): domain types
+- [internal/archtest](internal/archtest): the layering rules as a test
