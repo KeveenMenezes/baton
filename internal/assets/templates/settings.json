@@ -1,66 +1,66 @@
 {
   "permissions": {
-    "deny": ["Bash(task close:*)"]
+    "deny": ["Bash(task close:*)", "Bash(baton close:*)", "Bash(*task close*)", "Bash(*baton close*)"]
   },
   "hooks": {
     "SessionStart": [
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook session-start || exec bash \"$0\"' '{{HOOK}}'" }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook session-start || exec bash \"$0\"' '{{HOOK}}'" }]
       },
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
       }
     ],
     "UserPromptSubmit": [
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
       }
     ],
     "PreToolUse": [
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
       }
     ],
     "PermissionRequest": [
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Bash|Edit|Write|MultiEdit",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook post-tool || exec bash \"$0\"' '{{POST_HOOK}}'", "timeout": 20 }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook post-tool || exec bash \"$0\"' '{{POST_HOOK}}'", "timeout": 20 }]
       },
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
       }
     ],
     "Notification": [
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
       }
     ],
     "Stop": [
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook stop || exec bash \"$0\"' '{{STOP_HOOK}}'" }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook stop || exec bash \"$0\"' '{{STOP_HOOK}}'" }]
       },
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
       }
     ],
     "SessionEnd": [
       {
         "matcher": "",
-        "hooks": [{ "type": "command", "command": "sh -c 'command -v baton >/dev/null 2>&1 && baton hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "sh -c 'b=${TASK_BATON_BIN:-baton}; [ \"${TASK_BATON:-}\" != 0 ] && command -v \"$b\" >/dev/null 2>&1 && \"$b\" hook agent-state || exec bash \"$0\"' '{{STATE_HOOK}}'", "timeout": 5 }]
       }
     ]
   }
