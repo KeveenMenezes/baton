@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/model"
 )
 
@@ -253,6 +254,7 @@ func TestMigrateStaleWriter(t *testing.T) {
 	go func() {
 		_, err := s.UpdateState(old.NoteDir, func(st model.State) (model.State, []string, error) {
 			st.Rounds = 7
+			st.Stage = model.StageCheck // f2: the stage lands in the vault note, where the task is now
 			return st, nil, nil
 		})
 		done <- err
@@ -263,7 +265,11 @@ func TestMigrateStaleWriter(t *testing.T) {
 		switch mv.What {
 		case "note":
 			err = moveNote(mv.From, mv.To)
-		case "claude", "fields", "view", "stage": // rewrites in place (ADR 0008), not moves
+		case "fields": // as Migrate: the note gets the stage state.json had
+			err = s.editField(mv.From, func(t string) string { return memory.TaskForVault(t, "build", nil) })
+		case "stage":
+			err = rewrite(mv.From, func(b []byte) ([]byte, error) { return dropKey(b, "stage") })
+		case "claude", "view": // rewrites in place, not moves
 		default:
 			err = move(mv.From, mv.To)
 		}
@@ -278,8 +284,14 @@ func TestMigrateStaleWriter(t *testing.T) {
 	if exists(filepath.Join(dir, ".task")) {
 		t.Error("the waiting writer recreated the old .task/")
 	}
-	if st, err := s.State(nd); err != nil || st.Rounds != 7 {
+	if st, err := s.State(nd); err != nil || st.Rounds != 7 || st.Stage != model.StageCheck {
 		t.Errorf("the write in the vault: %+v %v", st, err)
+	}
+	if n := mustRead(t, filepath.Join(nd, "t1.md")); !strings.Contains(n, "\nstage: check\n") {
+		t.Errorf("the stage of the waiting writer is not in the vault note:\n%s", n)
+	}
+	if j := mustRead(t, Path(nd, StateFile)); strings.Contains(j, `"stage"`) {
+		t.Errorf("the vault state.json kept a stage:\n%s", j)
 	}
 
 	// after it, writers holding the old Ref: state, findings, the Log

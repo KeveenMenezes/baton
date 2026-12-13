@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/model"
 )
 
@@ -552,6 +553,45 @@ func TestStageInFrontMatter(t *testing.T) {
 	}
 	if j, _ := s.StateJSON(dir, "t1"); !strings.HasPrefix(j, `{"id":"t1","stage":null,`) {
 		t.Errorf("--json: %s", j)
+	}
+}
+
+// f3: a transition that keeps the stage (task ready, an approval) does not write the note's: a writer that set it
+// under the note's lock only in the meantime (mark_done_if_finished, task close) is not overwritten.
+func TestStageKeptIsNotRewritten(t *testing.T) {
+	s, dir := newTask(t, "t1")
+	note := filepath.Join(dir, "TASK.md")
+	_ = os.WriteFile(note, []byte("---\ntitle: \"t1\"\nstage: build\n---\n# t1\n"), 0o644)
+	if _, err := s.UpdateState(dir, func(st model.State) (model.State, []string, error) {
+		// between UpdateState's read of the note and its write: the bash mark_done, under the note's lock only
+		if err := s.editField(note, func(t string) string { return memory.SetTaskStage(t, "done") }); err != nil {
+			return st, nil, err
+		}
+		st.Rounds++
+		return st, nil, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := mustRead(t, note); !strings.Contains(n, "\nstage: done\n") {
+		t.Errorf("the concurrent done was overwritten:\n%s", n)
+	}
+	if st, _ := s.State(dir); st.Stage != model.StageDone || st.Rounds != 1 {
+		t.Errorf("read back: %+v", st)
+	}
+	// a move still writes it
+	_, _ = s.UpdateState(dir, func(st model.State) (model.State, []string, error) { st.Stage = model.StageShip; return st, nil, nil })
+	if n := mustRead(t, note); !strings.Contains(n, "\nstage: ship\n") {
+		t.Errorf("a move:\n%s", n)
+	}
+	// an older note (status:, the stage in state.json) gets its stage: on any write, kept or not
+	_ = os.WriteFile(note, []byte("---\ntitle: \"t1\"\nstatus: active\n---\n# t1\n"), 0o644)
+	_ = os.WriteFile(Path(dir, StateFile), []byte(`{"stage": "check", "stage_log": [], "ready": null, "rounds": 1}`+"\n"), 0o644)
+	_, _ = s.UpdateState(dir, func(st model.State) (model.State, []string, error) { st.Rounds++; return st, nil, nil })
+	if n := mustRead(t, note); !strings.Contains(n, "\nstage: check\n") || strings.Contains(n, "status:") {
+		t.Errorf("an older note:\n%s", n)
+	}
+	if j := mustRead(t, Path(dir, StateFile)); strings.Contains(j, `"stage"`) {
+		t.Errorf("state.json:\n%s", j)
 	}
 }
 

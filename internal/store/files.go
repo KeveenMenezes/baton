@@ -204,7 +204,10 @@ func (s *Store) UpdateState(dir string, fn func(model.State) (model.State, []str
 	if err != nil {
 		return model.State{}, err
 	}
-	note := NoteIn(dir) // the stage's home: a note with a front matter (else state.json keeps it, as before)
+	// the stage's home: a note with a front matter (else state.json keeps it, as before). Its folder is the one of the
+	// state file locked (<note folder>/.task/state.json), not dir: lockCycle follows a task migrated into the vault
+	// while the lock was awaited, and dir's old note is gone by then.
+	note := NoteIn(filepath.Dir(filepath.Dir(p)))
 	if note != "" {
 		txt, err := ReadNote(note)
 		if err != nil {
@@ -225,9 +228,18 @@ func (s *Store) UpdateState(dir string, fn func(model.State) (model.State, []str
 		fk[k] = true
 	}
 	if note != "" {
-		// the note first: it is the stage's only home; state.json then drops its copy
+		// the note first: it is the stage's only home; state.json then drops its copy. The note's stage was read
+		// without the note's lock, and other writers set it under that lock only (task close, mark_done_if_finished
+		// in the bash): so it is written only when fn moved it, or an older note gets its stage: key for the first
+		// time; a transition that kept it (task ready, an approval) leaves the note's as it is now.
 		stage := string(cycle.Normalize(string(nst.Stage)))
-		if err := s.editField(note, func(t string) string { return memory.SetTaskStage(t, stage) }); err != nil {
+		moved := stage != string(cycle.Normalize(string(st.Stage)))
+		if err := s.editField(note, func(t string) string {
+			if !moved && memory.HasFrontMatter(t, "stage") {
+				return t
+			}
+			return memory.SetTaskStage(t, stage)
+		}); err != nil {
 			return st, err
 		}
 	}
