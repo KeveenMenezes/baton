@@ -9,7 +9,8 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
 > ([roadmap](docs/roadmap.md)). Today baton holds the task data and the cycle (`log`, `lint`, `rotate`, `next`,
 > `summary`, `accept`, `finding`, `stage`, `ready`, `approve`, `map`), the reads (`status`, `list`, `map render`,
 > `stats`) and the trackers (`tracker`: GitHub and Azure Boards) on the bash tool's folder layout, and the bash tool
-> calls it for those commands.
+> calls it for those commands. On herdr, baton runs the cycle's screen work itself (stage labels, notifications,
+> role agents parked, started and briefed) and `baton watch` is the daemon (`baton watch install`: a launchd agent).
 
 ## Ideas
 - **Notes are the memory.** Each task is a Markdown note (an Obsidian vault works) that survives context

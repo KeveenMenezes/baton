@@ -13,4 +13,9 @@ baton replaces a bash tool (`task`, in a personal dotfiles repo) one command at 
      bash PR cache. Still in bash: `map render --watch`, opening and closing panes, the epic's GitHub sub-issues.
 3. **Storage and Obsidian**: notes apart from worktrees, wikilinks, Bases views; `baton doctor migrate`.
 4. **Decouple and port**: mux adapters herdr/tmux/none, agent runtime adapter, config.toml, Linux.
+   - 4a, done: the `mux` port writes (herdr adapter, in-memory fake), `agent/claude`, `internal/screen` runs the
+     cycle's effects on herdr (ADR 0005), `baton watch` with its launchd agent in place of `task watch`. Still in
+     bash: opening, parking and closing tasks on screen, the preflight, the map pane, the steps `watch` runs as
+     `task` subprocesses (epic sync, autopark, PR sync and nudge).
+   - 4b: tmux and none complete, config.toml with spaces, embedded roles, Linux.
 5. **Retire the bash tool**: TUI (board, hub, cycle panel) in Bubble Tea; the e2e in Go.

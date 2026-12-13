@@ -78,8 +78,12 @@ agent is blocked; nothing depends on a panel being open.
 ## The seam with the bash `task` (Fase 2)
 The bash `task` calls baton for its data and cycle commands (`task/baton.sh` in the dotfiles; `TASK_BATON=0`
 turns it off). A cycle move returns effects that need the multiplexer (relabel a workspace, open or park a role
-agent, brief, notify, close); baton appends them to the `BATON_EFFECTS` file, `["<id>","<kind>",args…]` a line, and
-the bash runs them after baton exits (ADR 0004). `internal/cli/host.go` holds what a command takes from the process
+agent, brief, notify, close). `internal/screen` runs the ones that find the task already on herdr (relabel,
+notify-ready, say-implementer, park-role, brief, roles; ADR 0005); the rest (exit, start-tester, map-pane, and any
+that would open the task on screen), and every effect after the first that goes back, are appended to the
+`BATON_EFFECTS` file, `["<id>","<kind>",args…]` a line, and the bash runs them after baton exits (ADR 0004).
+`baton watch` is the daemon in place of `task watch`: native loop, stamps, blocked-agent notifications and ship
+tick; `epic sync`, `autopark` and the PR sync run as `task` subprocesses. `internal/cli/host.go` holds what a command takes from the process
 (environment, working folder, clock, the yes/no prompt), so the commands are tested without one.
 
 | Variable | Meaning |
@@ -90,3 +94,8 @@ the bash runs them after baton exits (ADR 0004). `internal/cli/host.go` holds wh
 | `BATON_LOG_KEEP` / `TASK_LOG_KEEP` | Log entries a note keeps (default 8) |
 | `TASK_MD_MAX_KB` / `EPIC_MD_MAX_KB` | note size limits for `lint` (12 / 10) |
 | `TASK_STAGE_BY` | who a stage move is recorded as (default `user`) |
+| `TASK_BATON_EFFECTS` | `bash`: every effect goes back to the bash (baton runs none) |
+| `BATON_MUX` | `herdr` (default) or `none` (no multiplexer: effects go back to the bash) |
+| `HERDR_BIN_PATH` | the herdr binary (default `herdr` on `PATH`) |
+| `TASK_BIN` | the bash `task` that `baton watch` calls for the steps still in bash |
+| `TASK_WATCH_INTERVAL` / `TASK_WATCH_SYNC_EVERY` / `TASK_AUTOPARK_EVERY` / `TASK_PR_CACHE_TTL` | watch timings in seconds (60 / 900 / 900 / 300) |

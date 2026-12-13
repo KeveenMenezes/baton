@@ -25,6 +25,8 @@ internal/store      notes + state on disk (port: store.Store); the only package 
 internal/tracker    upstream work items (port + adapters github/, azure/)
 internal/mux        multiplexer (port + adapters herdr/, tmux/, none/)
 internal/agent      agent runtime (port + adapter claude/)
+internal/screen     runs the cycle's effects on the multiplexer (cycle + mux + agent)
+internal/watch      baton watch: the daemon (adapters bash/, launchd/)
 internal/config     ~/.config/baton/config.toml
 ```
 Dependencies point inwards: `cli → store/tracker/mux/agent → cycle/memory → model`. A new package needs a rule in
