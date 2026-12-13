@@ -33,7 +33,8 @@ func TestRealTmux(t *testing.T) {
 
 func realTmux(t *testing.T, bin, shell string) {
 	ctx := context.Background()
-	sock := fmt.Sprintf("baton-test-%d-%s", os.Getpid(), filepath.Base(shell))
+	// a socket per run: a server killed by the last run (go test -count) may still be going away
+	sock := fmt.Sprintf("baton-test-%d-%s-%d", os.Getpid(), filepath.Base(shell), time.Now().UnixNano())
 	dir := t.TempDir()
 	tm := func(args ...string) string {
 		t.Helper()
@@ -88,6 +89,12 @@ func realTmux(t *testing.T, bin, shell string) {
 	entries = []agentstate.Entry{{Session: "u1", Status: "idle", Pane: pane, Tmux: server}}
 	if err := waitShell(ctx, m, start); err != nil {
 		t.Fatalf("start: %v", err)
+	}
+	// the entry is there before tee runs, so StartAgent may return while the start script is still between its
+	// commands (its rm is not a shell, its sh is): the pane holds the agent once the script has exec'd tee
+	runs := func() bool { return tm("display-message", "-p", "-t", pane, "#{pane_current_command}") == "tee" }
+	for end := time.Now().Add(5 * time.Second); !runs() && time.Now().Before(end); {
+		time.Sleep(50 * time.Millisecond)
 	}
 	a, ok, err := m.Agent(ctx, "t8880-impl")
 	if err != nil || !ok || a.Session != "u1" || a.Status != "idle" || a.TabID != tab {

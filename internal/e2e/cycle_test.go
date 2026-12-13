@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -157,7 +158,7 @@ func TestCycleTmux(t *testing.T) {
 	}
 	w := newWorld(t)
 	dir := cycleTask(w)
-	sock := fmt.Sprintf("baton-e2e-%d", os.Getpid())
+	sock := fmt.Sprintf("baton-e2e-%d-%d", os.Getpid(), time.Now().UnixNano()) // one per run (go test -count)
 	env := map[string]string{"BATON_MUX": "tmux", "BATON_TMUX_SOCKET": sock, "TASK_CYCLE_ROLES": "1", "FAKE_CLAUDE_ACT": "1"}
 	tm := func(args ...string) string {
 		t.Helper()
@@ -172,7 +173,7 @@ func TestCycleTmux(t *testing.T) {
 	// a plain sh, not a login shell: a login shell reads /etc/profile, which on Debian resets PATH (no fake claude)
 	tm("new-session", "-d", "-s", "t1", "-x", "200", "-y", "50", "-c", dir, "/bin/sh", ";",
 		"set-option", "-g", "default-command", "/bin/sh")
-	t.Cleanup(func() { _ = exec.Command(bin, "-L", sock, "kill-server").Run() })
+	t.Cleanup(func() { stopTmux(bin, sock, w.environ(env)) })
 	tm("set-option", "-t", "t1", "@baton_label", "t1")
 
 	wait := func(what string, ok func(s stageState) bool) {
@@ -207,8 +208,16 @@ func TestCycleTmux(t *testing.T) {
 		!strings.Contains(panes, "t-impl") {
 		t.Errorf("the session's panes: %q (the implementer stays, the checkers park)", panes)
 	}
-	if list := w.ok(dir, env, "list", "--json").Out; !strings.Contains(list, `"implementer": "idle"`) {
-		t.Errorf("list does not show the implementer (the registry the hooks fill): %s", list)
+	// the ship's briefing has just reached the implementer: it is working until its Stop hook comes
+	list := ""
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(300 * time.Millisecond) {
+		if list = w.ok(dir, env, "list", "--json").Out; strings.Contains(list, `"implementer": "idle"`) ||
+			time.Now().After(end) {
+			break
+		}
+	}
+	if !strings.Contains(list, `"implementer": "idle"`) {
+		t.Errorf("list does not show the implementer idle (the registry the hooks fill): %s", list)
 	}
 
 	// visual sync --names: the session's old label back to the standard one, the stage token reported
@@ -221,4 +230,30 @@ func TestCycleTmux(t *testing.T) {
 	if o := tm("show-options", "-t", "t1"); !strings.Contains(o, "stage ship") {
 		t.Errorf("visual sync reported no stage token:\n%s", o)
 	}
+}
+
+// stopTmux ends the test's tmux server once its agents are gone. A fake claude whose terminal closes ends its
+// session (its SessionEnd hook writes the registry and its log), which would race the removal of the test's folder:
+// each agent gets a ctrl+d first, and the server is killed when every pane is back at its shell (10 s at most).
+func stopTmux(bin, sock string, env []string) {
+	run := func(args ...string) (string, error) {
+		c := exec.Command(bin, append([]string{"-L", sock, "-f", "/dev/null"}, args...)...)
+		c.Env = env
+		out, err := c.Output()
+		return string(out), err
+	}
+	if panes, err := run("list-panes", "-a", "-F", "#{pane_id} #{pane_current_command}"); err == nil {
+		for _, l := range strings.Split(strings.TrimSpace(panes), "\n") {
+			if f := strings.Fields(l); len(f) == 2 && f[1] == "claude" {
+				_, _ = run("send-keys", "-t", f[0], "C-d")
+			}
+		}
+	}
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if cmds, err := run("list-panes", "-a", "-F", "#{pane_current_command}"); err != nil ||
+			!slices.Contains(strings.Fields(cmds), "claude") {
+			break
+		}
+	}
+	_, _ = run("kill-server")
 }
