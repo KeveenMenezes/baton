@@ -115,6 +115,10 @@ func (m *Model) Frame() string {
 	if m.out != "" {
 		var out []string
 		for _, l := range strings.Split(strings.TrimRight(m.out, "\n"), "\n") {
+			if m.outErr && m.Cols > 0 { // the cause may be at the end of a long line
+				out = append(out, strings.Split(ansi.Wrap(l, m.Cols, ""), "\n")...)
+				continue
+			}
 			out = append(out, cut(l, m.Cols))
 		}
 		out = append(out, "", tui.Dim+"enter to go back"+tui.Reset)

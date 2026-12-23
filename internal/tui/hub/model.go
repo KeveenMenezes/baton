@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 	"unicode"
@@ -111,6 +112,7 @@ type actedMsg struct {
 type execMsg struct {
 	what string
 	err  error
+	read bool // its message was read on the terminal (held)
 }
 
 // statusFor is how long the line of a successful action stays.
@@ -297,6 +299,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sayMsg:
 		return m, m.say(string(msg))
 	case execMsg:
+		if msg.err != nil && msg.read {
+			return m, tea.Batch(m.say("! "+msg.what+": "+msg.err.Error()), m.load(Cached))
+		}
 		if msg.err != nil {
 			m.fail("", fmt.Errorf("%s: %w", msg.what, msg.err))
 		}
@@ -462,13 +467,41 @@ func (m *Model) term(what string, c tea.ExecCommand) tea.Cmd {
 	if run == nil {
 		run = tea.Exec
 	}
-	return run(c, func(err error) tea.Msg { return execMsg{what, err} })
+	h, ok := c.(*held)
+	return run(c, func(err error) tea.Msg { return execMsg{what, err, ok && h.read} })
+}
+
+// held is a command on the pane's terminal that waits for enter when it fails: its message is there, and the hub is
+// about to cover it.
+type held struct {
+	tea.ExecCommand
+	in   io.Reader
+	errw io.Writer
+	read bool
+}
+
+func (h *held) SetStdin(r io.Reader)  { h.in = r; h.ExecCommand.SetStdin(r) }
+func (h *held) SetStderr(w io.Writer) { h.errw = w; h.ExecCommand.SetStderr(w) }
+
+func (h *held) Run() error {
+	err := h.ExecCommand.Run()
+	if err == nil || h.in == nil || h.errw == nil {
+		return err
+	}
+	_, _ = io.WriteString(h.errw, "\nenter to go back ")
+	h.read = true
+	for b := make([]byte, 1); ; { // a byte at a time: what comes after the enter is the hub's
+		n, rerr := h.in.Read(b)
+		if rerr != nil || n > 0 && (b[0] == '\n' || b[0] == '\r') {
+			return err
+		}
+	}
 }
 
 // become leaves the popup for a command on the terminal (fzf's become); the pane runs it and stays.
 func (m *Model) become(args ...string) (tea.Model, tea.Cmd) {
 	if m.Pane != "" {
-		return m, m.term(strings.Join(args, " "), m.Act.Interactive(args...))
+		return m, m.term(strings.Join(args, " "), &held{ExecCommand: m.Act.Interactive(args...)})
 	}
 	m.Become = args
 	return m.quit()

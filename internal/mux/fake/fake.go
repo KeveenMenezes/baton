@@ -345,7 +345,7 @@ func (m *Mux) Has(prefix string) bool {
 func (m *Mux) Groups(context.Context) bool { return !m.NoGroups }
 
 // CreateWorkspace implements mux.Mux: a workspace with one tab and one pane.
-func (m *Mux) CreateWorkspace(_ context.Context, _, label, group string) (string, string, string, error) {
+func (m *Mux) CreateWorkspace(_ context.Context, dir, label, group string) (string, string, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.fail("CreateWorkspace"); err != nil {
@@ -356,7 +356,7 @@ func (m *Mux) CreateWorkspace(_ context.Context, _, label, group string) (string
 	t, p := m.id(ws, "t"), m.id(ws, "p")
 	m.Workspaces = append(m.Workspaces, mux.Workspace{ID: ws, Label: label, Group: group})
 	m.TabList = append(m.TabList, mux.Tab{ID: t, Label: label, WorkspaceID: ws})
-	m.PaneList = append(m.PaneList, mux.Pane{ID: p, TabID: t, WorkspaceID: ws})
+	m.PaneList = append(m.PaneList, mux.Pane{ID: p, TabID: t, WorkspaceID: ws, Cwd: dir})
 	m.record("workspace %s %s", label, group)
 	return ws, t, p, nil
 }

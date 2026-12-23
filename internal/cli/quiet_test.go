@@ -79,6 +79,19 @@ func TestOpenFolder(t *testing.T) {
 	if strings.Count(calls, "workspace proj") != 1 || strings.Count(calls, "focus w10") != 2 {
 		t.Errorf("calls:\n%s", calls)
 	}
+	// another folder with the same name: its own workspace, not the first one's
+	p2 := filepath.Join(t.TempDir(), "personal", "proj")
+	if err := os.MkdirAll(p2, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"workspace created: personal/proj", "workspace: personal/proj"} {
+		if out := ok(run("open", p2)); !strings.Contains(out, want) {
+			t.Errorf("open the namesake: %q, want %q", out, want)
+		}
+	}
+	if out := ok(run("open", p)); !strings.Contains(out, "workspace: proj") {
+		t.Errorf("open the first again: %q", out)
+	}
 	if code, _, errw := run("open", p+"/none"); code == 0 || !strings.Contains(errw, "no folder") {
 		t.Errorf("a missing folder: %d %q", code, errw)
 	}

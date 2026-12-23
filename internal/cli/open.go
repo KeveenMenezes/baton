@@ -79,7 +79,7 @@ func (e *env) openFolder(dir string, focus bool) error {
 	if r, err := e.st.Task(".", dir); err == nil {
 		return e.openOnScreen(r, openOpts{Agent: true, Focus: focus})
 	}
-	made, err := e.folderOnScreen(dir, focus)
+	label, made, err := e.folderOnScreen(dir, focus)
 	if errors.Is(err, errNotOnScreen) {
 		e.info("no screen: the folder is " + dir)
 		return nil
@@ -88,9 +88,9 @@ func (e *env) openFolder(dir string, focus bool) error {
 		return err
 	}
 	if made {
-		e.info("workspace created: " + filepath.Base(dir))
+		e.info("workspace created: " + label)
 	} else {
-		e.info("workspace: " + filepath.Base(dir))
+		e.info("workspace: " + label)
 	}
 	return nil
 }

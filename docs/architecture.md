@@ -145,7 +145,8 @@ command each in `internal/cli`, over `internal/screen` (ADR 0011); `internal/cli
 starts there too (`screen.Service.Controller`). The screens of `internal/tui` act through `proc.Task`
 (`internal/cli/actions.go`): this binary, with `BATON_PROG` passed on. What they
 run off screen gets `BATON_QUIET=1` and answers with one status line (`internal/cli/quiet.go`), which the hub shows
-for 3 s or until the next key; only a failure takes its full screen. Off a terminal, stderr never has colors.
+for 3 s or until the next key; only a failure takes its full screen, with long lines wrapped; a command on the pane's
+terminal that fails waits there for enter, where its message is. Off a terminal, stderr never has colors.
 `TestHubKeysReachTheCLI` runs what every hub key calls through the real parser. `internal/cli/host.go` holds what a command
 takes from the process (environment, working folder, clock, the yes/no prompt), so the commands are tested without
 one.

@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -402,7 +403,7 @@ func TestStatusAndErrors(t *testing.T) {
 	if sel(m) != "task:t-a" || m.out != "" {
 		t.Errorf("the key after the history did not act: %s", sel(m))
 	}
-	tuitest.Send(m, execMsg{"edit t-a", errors.New("exit status 2")})
+	tuitest.Send(m, execMsg{what: "edit t-a", err: errors.New("exit status 2")})
 	has("a failed command on the terminal", []string{"edit t-a: exit status 2", "enter to go back"}, nil)
 }
 
@@ -421,5 +422,57 @@ func TestConfirmUnusual(t *testing.T) {
 	tuitest.Send(m, tuitest.Key("y"))
 	if c := f.Called(); !slices.Equal(c, []string{"stage t-e done --yes"}) {
 		t.Errorf("calls %v", c)
+	}
+}
+
+// A long failure is wrapped: its cause is at the end of the line.
+func TestErrorWraps(t *testing.T) {
+	long := "task: 1 worktree(s) not removed; the task stays open (fix them and run task close again) · " +
+		"git worktree remove /a/long/path/to/the/worktree/of/the/task: exit status 128: fatal: cannot remove a locked working tree"
+	f := &tui.Fake{Out: map[string]string{"close t-b --yes": long + "\n"},
+		Err: map[string]error{"close t-b --yes": errors.New("exit status 1")}}
+	m := model(f, "")
+	m.Cols = 100
+	tuitest.Drive(m, m.Init())
+	for _, k := range []string{"down", "x", "y"} {
+		tuitest.Send(m, tuitest.Key(k))
+	}
+	fr := m.Frame()
+	if got := strings.Join(strings.Fields(tui.Strip(fr)), " "); !strings.Contains(got, "cannot remove a locked working tree enter to go back") {
+		t.Errorf("the cause is not shown:\n%s", fr)
+	}
+	for _, l := range strings.Split(fr, "\n") {
+		if n := len([]rune(tui.Strip(l))); n > 100 {
+			t.Errorf("a line of %d columns: %q", n, l)
+		}
+	}
+}
+
+// failing is a command on the terminal that prints its error there.
+type failing struct{ errw io.Writer }
+
+func (f *failing) SetStdin(io.Reader)    {}
+func (f *failing) SetStdout(io.Writer)   {}
+func (f *failing) SetStderr(w io.Writer) { f.errw = w }
+func (f *failing) Run() error {
+	_, _ = io.WriteString(f.errw, "task: the real cause\n")
+	return errors.New("exit status 1")
+}
+
+// The pane: a failed command waits on the terminal, where its message is; back in the hub, one line.
+func TestHeldFailure(t *testing.T) {
+	var errw strings.Builder
+	in := strings.NewReader("\nq")
+	h := &held{ExecCommand: &failing{}}
+	h.SetStdin(in)
+	h.SetStderr(&errw)
+	if err := h.Run(); err == nil || errw.String() != "task: the real cause\n\nenter to go back " || in.Len() != 1 {
+		t.Errorf("held: %v %q, %d bytes left", err, errw.String(), in.Len())
+	}
+	m := model(&tui.Fake{}, "e1")
+	tuitest.Drive(m, m.Init())
+	tuitest.Send(m, execMsg{what: "open t1", err: errors.New("exit status 1"), read: h.read})
+	if fr := m.Frame(); !strings.Contains(fr, "open t1: exit status 1") || strings.Contains(fr, "enter to go back") {
+		t.Errorf("frame:\n%s", fr)
 	}
 }

@@ -163,36 +163,71 @@ func (e *env) openOnScreen(r store.Ref, o openOpts) error {
 }
 
 // folderOnScreen focuses the workspace labeled as dir's base name, created with its shell in dir when there is none
-// (made true).
-func (e *env) folderOnScreen(dir string, focus bool) (made bool, err error) {
+// (made true). A workspace of another folder with the same base name is not it: then the label has the parent too.
+func (e *env) folderOnScreen(dir string, focus bool) (label string, made bool, err error) {
 	ctx, m := context.Background(), e.muxOf(e.errw)
 	if mux.IsHeadless(m) {
-		return false, errNotOnScreen
+		return "", false, errNotOnScreen
 	}
 	snap, err := m.Snapshot(ctx)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
-	label, ws := filepath.Base(dir), ""
+	base, ws := filepath.Base(dir), ""
+	label = base
+	long := filepath.Join(filepath.Base(filepath.Dir(dir)), base)
 	for _, w := range snap.Workspaces {
-		if w.Label == label {
-			ws = w.ID
+		if w.Label == long {
+			label, ws = long, w.ID
 			break
+		}
+		if w.Label != base || ws != "" {
+			continue
+		}
+		if panes, _ := m.Panes(ctx, w.ID); ofAnotherFolder(panes, dir) {
+			label = long
+		} else {
+			ws = w.ID
 		}
 	}
 	if ws == "" {
 		if ws, _, _, err = m.CreateWorkspace(ctx, dir, label, ""); err != nil {
-			return false, err
+			return "", false, err
 		}
 		made = true
 	}
 	if focus {
 		if err := m.Focus(ctx, mux.Focus{Workspace: ws}); err != nil {
-			return made, err
+			return label, made, err
 		}
 		e.closePopup()
 	}
-	return made, nil
+	return label, made, nil
+}
+
+// ofAnotherFolder says whether a workspace labeled as dir's base name is of another folder with that name: a pane is
+// in it, and none is in dir. Panes elsewhere (the user moved) say nothing.
+func ofAnotherFolder(panes []mux.Pane, dir string) bool {
+	resolve := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return p
+	}
+	base, other := filepath.Base(dir), false
+	dir = resolve(dir)
+	for _, p := range panes {
+		if p.Cwd == "" {
+			continue
+		}
+		for d := resolve(p.Cwd); d != filepath.Dir(d); d = filepath.Dir(d) {
+			if d == dir {
+				return false
+			}
+			other = other || filepath.Base(d) == base
+		}
+	}
+	return other
 }
 
 // closePopup: herdr's prefix+ctrl+p runs gh-dash with TASK_IN_POPUP=1; once a task is on screen the popup goes
