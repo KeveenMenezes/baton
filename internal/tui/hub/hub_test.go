@@ -206,6 +206,33 @@ func TestKeys(t *testing.T) {
 	}
 }
 
+// A task moved to done leaves the list and the selection falls on its neighbour: z still takes back that move.
+func TestUndoAfterItLeft(t *testing.T) {
+	f := &tui.Fake{}
+	m := model(f, "")
+	load, left := m.Load, false
+	m.Load = func(ctx context.Context, column, closed bool, prs PRs) ([]Row, []Epic) {
+		rows, eps := load(ctx, column, closed, prs)
+		if left {
+			rows = slices.DeleteFunc(rows, func(r Row) bool { return r.Key == "t-b" })
+		}
+		return rows, eps
+	}
+	tuitest.Drive(m, m.Init())
+	left = true
+	for _, k := range []string{"down", "s", "d"} {
+		tuitest.Send(m, tuitest.Key(k))
+	}
+	if sel(m) == "task:t-b" {
+		t.Fatal("t-b did not leave")
+	}
+	left = false
+	tuitest.Send(m, tuitest.Key("z"))
+	if c := f.Called(); !slices.Equal(c, []string{"act stage t-b done", "act undo t-b"}) || sel(m) != "task:t-b" {
+		t.Errorf("calls %q, selected %s", c, sel(m))
+	}
+}
+
 // x on a merged and clean task closes it with no question.
 func TestCloseMerged(t *testing.T) {
 	f := &tui.Fake{Out: map[string]string{"close t-b": "t-b closed\n"}}

@@ -18,6 +18,7 @@ type undoJSON struct {
 	Verb   string          `json:"verb"`
 	At     time.Time       `json:"at"`
 	Parked bool            `json:"parked"`
+	Screen bool            `json:"screen"`
 	Roles  []string        `json:"roles"`
 	Before json.RawMessage `json:"before"` // state.json's shape, with the stage
 	After  json.RawMessage `json:"after"`
@@ -25,7 +26,7 @@ type undoJSON struct {
 
 // WriteUndo keeps u as the task's last move.
 func (s *Store) WriteUndo(dir string, u cycle.Undo) error {
-	return s.writeJSON(dir, undoFile, undoJSON{Verb: u.Verb, At: u.At, Parked: u.Parked, Roles: u.Roles,
+	return s.writeJSON(dir, undoFile, undoJSON{Verb: u.Verb, At: u.At, Parked: u.Parked, Screen: u.Screen, Roles: u.Roles,
 		Before: json.RawMessage(stateValue(u.Before, true).indent()), After: json.RawMessage(stateValue(u.After, true).indent())})
 }
 
@@ -43,7 +44,7 @@ func (s *Store) Undo(dir string) (cycle.Undo, error) {
 	if err != nil {
 		return cycle.Undo{}, fmt.Errorf("read %s: %w", p, err)
 	}
-	u := cycle.Undo{Verb: j.Verb, At: j.At, Parked: j.Parked, Roles: j.Roles}
+	u := cycle.Undo{Verb: j.Verb, At: j.At, Parked: j.Parked, Screen: j.Screen, Roles: j.Roles}
 	for _, x := range []struct {
 		raw json.RawMessage
 		to  *model.State

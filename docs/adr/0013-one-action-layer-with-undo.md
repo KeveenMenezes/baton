@@ -19,6 +19,8 @@ as much as the ones that cannot be taken back, so the user learned to confirm wi
   ignore `q`: ctrl-c closes them.
 - **Undo, not a question.** A stage move and a park run at once and are kept for 60 seconds in `.task/undo.json`
   (the state before and after, and what was on screen). The undo refuses after that, or when the state changed since.
+  Undoing the park of a task that was not on screen only takes the mark away. In the hub `z` means the last move made
+  there when that move took the task out of the list, not the row now selected.
   It writes the stage log like any move. The plan's approval has none: it is a gate, and the implementer starts at
   once.
 - **A question only for what cannot be taken back:** closing a task with an unmerged branch, and a write to GitHub or

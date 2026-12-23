@@ -149,6 +149,28 @@ func TestActParkAndUndo(t *testing.T) {
 	}
 }
 
+// A task parked while it was not on screen: the undo takes the mark away and opens nothing.
+func TestActUndoParkOffScreen(t *testing.T) {
+	w := newLifeWorld(t, map[string]string{"TASK_TRACKER": "0"})
+	ok := must(t)
+	m := &fake.Mux{}
+	host.Mux = m
+	ok(w.run("new", "-", "off", "--repo", "api", "--no-open"))
+	note := filepath.Join(w.root, "off", "TASK.md")
+	ok(w.run("act", "park", "off"))
+	if memory.FrontMatter(read(t, note), "parked") == "" {
+		t.Fatal("not parked")
+	}
+	m.Calls = nil
+	ok(w.run("act", "undo", "off"))
+	if p := memory.FrontMatter(read(t, note), "parked"); p != "" {
+		t.Errorf("still parked: %s", p)
+	}
+	if c := strings.Join(m.Calls, "\n"); strings.Contains(strings.ToLower(c), "create") {
+		t.Errorf("the undo opened a screen: %s", c)
+	}
+}
+
 func TestActUsage(t *testing.T) {
 	_, run := fixture(t, nil)
 	for _, a := range [][]string{{"act"}, {"act", "advance"}, {"act", "stage", "t1"}, {"act", "park", "t1", "now"}, {"act", "jump", "t1"}, {"act", "park", "t1", "--yes"}} {

@@ -41,6 +41,7 @@ type Undo struct {
 	Before model.State
 	After  model.State
 	Parked bool     // the task was parked already
+	Screen bool     // the task was on screen
 	Roles  []string // the roles whose agents were running
 }
 

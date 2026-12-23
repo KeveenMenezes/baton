@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -11,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/tui"
 )
 
@@ -74,6 +76,9 @@ type Model struct {
 	status   string // one line about the last action, shown until a key or statusFor
 	statusN  int
 	ask      *ask
+	moved    string // the task of the last act done here, and when: z reaches it after it left the list
+	movedAt  time.Time
+	back     string // the task an undo brings back: the next load selects it
 	gen      int
 	lastAuto time.Time
 	shown    string
@@ -250,6 +255,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		first := !m.loaded
 		m.loaded = true
 		m.trace("reload")
+		if m.back != "" {
+			m.sel, m.back = Row{Kind: "task", Key: m.back}, ""
+		}
 		m.fix()
 		m.prevKey = "" // the preview follows the new data
 		cmds := []tea.Cmd{m.wantPreview()}
@@ -285,6 +293,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.out, m.outErr = msg.out, false
 			return m, nil
 		default:
+			m.remember(msg.args)
 			s := tui.LastLine(msg.out)
 			if s == "" {
 				s = "done: " + strings.Join(msg.args, " ")
@@ -596,6 +605,9 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 			return askMsg{out: out, q: "park these?", then: []string{"autopark"}}
 		}
 	}
+	if k == tui.KeyUndo && m.gone() {
+		return m, m.run(tui.Act(m.moved, k)...)
+	}
 	if args := tui.Act(id, k); args != nil && kind == "task" {
 		return m, m.run(args...)
 	}
@@ -661,6 +673,28 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, m.say("nothing for " + k + " on a " + kind + " row")
+}
+
+// remember keeps the task a move was made on; its undo forgets it.
+func (m *Model) remember(args []string) {
+	if len(args) < 3 || args[0] != "act" || args[1] == "ask" {
+		return
+	}
+	if args[1] == "undo" {
+		if args[2] == m.moved { // it may be back in the list: selected again
+			m.back = m.moved
+		}
+		m.moved = ""
+		return
+	}
+	m.moved, m.movedAt = args[2], time.Now()
+}
+
+// gone says the task just moved is no longer in the list (done and discarded leave it): the row now selected is
+// another task, and z still means the move.
+func (m *Model) gone() bool {
+	return m.moved != "" && time.Since(m.movedAt) < cycle.UndoWindow &&
+		!slices.ContainsFunc(m.rows, func(r Row) bool { return r.Kind == "task" && r.Key == m.moved })
 }
 
 // sayMsg is a line to show with nothing else done.

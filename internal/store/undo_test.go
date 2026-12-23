@@ -16,7 +16,7 @@ func TestUndoRoundTrip(t *testing.T) {
 		t.Fatalf("no file: %v", err)
 	}
 	at := time.Date(2026, 12, 22, 10, 0, 0, 5000, time.UTC)
-	u := cycle.Undo{Verb: "stage", At: at, Roles: []string{"implementer"},
+	u := cycle.Undo{Verb: "stage", At: at, Screen: true, Roles: []string{"implementer"},
 		Before: model.State{Stage: model.StageBuild, Rounds: 1, PlanApproved: true, Check: "yes",
 			Ready: &model.Ready{Next: model.StageCheck, Kind: "stage"}},
 		After: model.State{Stage: model.StageShip, Rounds: 1, PlanApproved: true, Check: "yes"}}

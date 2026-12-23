@@ -193,7 +193,7 @@ type Opts struct {
 }
 
 // Footer is the key hints the footer shows when there is no message.
-const Footer = "enter open · u up · p park · c cycle tags · a auto-park · ? help · q quit"
+const Footer = "enter open · y advance · s stage · p park · a ask · z undo · ? help · q quit"
 
 type cell struct{ style, text string }
 

@@ -158,7 +158,8 @@ func (e *env) park(r store.Ref, reason string, force bool) error {
 // undoOf is an undo with what is on screen now.
 func (e *env) undoOf(r store.Ref, verb string) cycle.Undo {
 	t := e.screenTask(r)
-	return cycle.Undo{Verb: verb, Parked: t.Notes.Field("parked") != "", Roles: e.screenOf().Running(context.Background(), t)}
+	return cycle.Undo{Verb: verb, Parked: t.Notes.Field("parked") != "", Screen: len(e.placesOnScreen(r)) > 0,
+		Roles: e.screenOf().Running(context.Background(), t)}
 }
 
 func (e *env) keepUndo(r store.Ref, u cycle.Undo) {
@@ -186,11 +187,18 @@ func (e *env) undo(r store.Ref) error {
 
 // reopen brings back what the move closed: the task's screen when it parked it, then the agents that were running.
 func (e *env) reopen(r store.Ref, u cycle.Undo) {
+	t := e.screenTask(r)
+	parked := !u.Parked && t.Notes.Field("parked") != ""
+	if parked && !u.Screen { // it was not on screen: only the mark goes
+		if err := t.Notes.DelField("parked"); err != nil {
+			e.warn(cycle.Label(r.ID) + ": still marked parked: " + err.Error())
+		}
+		return
+	}
 	if e.CycleOff || e.Effects != "" { // the tests record the effects instead of running them
 		return
 	}
-	ctx, s, t := context.Background(), e.screenOf(), e.screenTask(r)
-	parked := !u.Parked && t.Notes.Field("parked") != ""
+	ctx, s := context.Background(), e.screenOf()
 	if parked {
 		if _, err := s.Open(ctx, t, false, false); err != nil {
 			e.warn(cycle.Label(r.ID) + ": could not bring it back on screen: " + err.Error())
