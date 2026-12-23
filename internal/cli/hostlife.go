@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -26,9 +27,14 @@ type Life struct {
 	// Pick shows options in fzf and returns the line chosen; ran false when there is no fzf (the caller asks for a
 	// number instead). Nil: no fzf.
 	Pick func(prompt string, options []string) (choice string, ran bool)
+	// Survive keeps this command running when the pane it was started from closes under it (nil: nothing to do).
+	Survive func()
 }
 
-var life = Life{TTY: func() bool { return isTerminal(os.Stdin) }, Line: ttyLine, Spawn: spawnSelf, Clip: clip, Pick: fzfPick}
+var life = Life{TTY: func() bool { return isTerminal(os.Stdin) }, Line: ttyLine, Spawn: spawnSelf, Clip: clip, Pick: fzfPick, Survive: survive}
+
+// survive ignores the hangup of a closed pane and writes to it that no one reads.
+func survive() { signal.Ignore(syscall.SIGHUP, syscall.SIGPIPE) }
 
 // clip pipes text to TASK_CLIP (a command line), else to the system's clipboard tool: pbcopy (macOS), wl-copy
 // (Wayland) or xclip. Ported from pr_drafts' ${TASK_CLIP:-pbcopy} (dotfiles task/cycle.sh).

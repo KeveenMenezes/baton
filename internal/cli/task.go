@@ -125,7 +125,9 @@ func (e *env) facts(dir string) (cycle.Facts, error) {
 	if err != nil {
 		return cycle.Facts{}, err
 	}
-	return cycle.FactsOf(acc, rev), nil
+	f := cycle.FactsOf(acc, rev)
+	f.Prog = e.Prog
+	return f, nil
 }
 
 // apply writes what a transition did besides its state: the Log, the effects (run on screen), the warnings and the

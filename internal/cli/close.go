@@ -18,7 +18,6 @@ func init() {
 	register(Command{Name: "close", Usage: closeUsage,
 		Summary: "close a task: its worktrees go (only clean ones; the branches stay), the stage becomes done, its screen closes",
 		Run:     runClose})
-	closeTask = func(e *env, r store.Ref, yes bool) error { return e.closeRef(r, yes, false) }
 }
 
 // closeRow is one line of close's table: a repository of the task, its branch, its changes and its PR.
@@ -115,7 +114,7 @@ func runClose(args []string, out, errw io.Writer) error {
 }
 
 // closeRef closes the task r: the checks, the confirmation (unless yes), the worktrees, the stage, the screen last
-// (unless keep). The cycle's exit effect calls it too (closeTask).
+// (unless keep).
 func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 	ctx := context.Background()
 	rows, err := e.closeRows(ctx, r)

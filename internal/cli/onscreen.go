@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/KeveenMenezes/baton/internal/agent/claude"
-	"github.com/KeveenMenezes/baton/internal/board"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/screen"
@@ -32,9 +31,6 @@ type place = screen.Place
 
 // errNotOnScreen: the multiplexer shows nothing (none) or is not running; the caller prints what to run instead.
 var errNotOnScreen = errors.New("not on screen")
-
-// closeTask closes a task (checks, worktrees, stage): set by the close command; nil until it is registered.
-var closeTask func(e *env, r store.Ref, yes bool) error
 
 // refreshEpic rewrites an epic's generated task block: set by the epic commands; nil until they are registered.
 var refreshEpic func(e *env, root int, epic string)
@@ -412,18 +408,9 @@ func (e *env) epicNoteIn(i int, id string) string {
 	return e.st.EpicNote(id)
 }
 
-// Exit offers task close for a task done or discarded: closed with yes, or when the user says so on a terminal;
-// otherwise the hint. Ported from cycle_exit (dotfiles task/cycle.sh).
-func (d desk) Exit(_ context.Context, t screen.Task, _ string, yes bool) error {
-	r, err := d.e.task(t.ID)
-	if err != nil {
-		return err
-	}
-	// --yes (no question) only says how to close it, as the bash: the close itself is always the user's answer
-	if closeTask != nil && !yes && host.Tty != nil && host.Tty() && host.Ask != nil &&
-		host.Ask("close "+board.Label(t.ID)+" now (task close: checks, worktrees go, branches stay)?", d.e.errw) {
-		return closeTask(d.e, r, true)
-	}
+// Exit says how to close a task that is done or discarded: closing is always the user's own command (the hub's x).
+// Ported from cycle_exit (dotfiles task/cycle.sh), which asked on a terminal.
+func (d desk) Exit(_ context.Context, t screen.Task, _ string, _ bool) error {
 	d.e.info("to close it: " + d.e.Prog + " close " + t.ID + " (the branches stay)")
 	return nil
 }

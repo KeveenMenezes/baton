@@ -218,14 +218,10 @@ func TestStageJSONNullsAndUnusualStep(t *testing.T) {
 	if !strings.Contains(out, `"from":null`) {
 		t.Errorf("--json keeps a null from: %s", out)
 	}
-	// build → done is unusual: answered no, nothing changes
+	// build → done is unusual: said, never asked (act undo takes it back)
 	code, _, errw := run("stage", "t1", "done")
-	if code != 0 || !strings.Contains(errw, "stage unchanged (build)") || state(t, dir)["stage"] != "build" {
-		t.Errorf("unusual step refused: %d %q", code, errw)
-	}
-	ok(run("stage", "t1", "done", "--yes"))
-	if state(t, dir)["stage"] != "done" {
-		t.Errorf("--yes moves it")
+	if code != 0 || !strings.Contains(errw, "not a usual step") || state(t, dir)["stage"] != "done" {
+		t.Errorf("unusual step: %d %q", code, errw)
 	}
 	if code, _, errw := run("stage", "t1", "bogus"); code == 0 || !strings.Contains(errw, "bogus") {
 		t.Errorf("bad stage: %d %q", code, errw)

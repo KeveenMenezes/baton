@@ -26,6 +26,16 @@ type Effect []string
 type Facts struct {
 	Passing, Total int    // acceptance criteria passing / in all
 	Blocking       string // the open blocking findings in one line; "" when none
+	Prog           string // the command's name in the messages ("": baton)
+}
+
+func (f Facts) prog() string { return progOr(f.Prog) }
+
+func progOr(p string) string {
+	if p == "" {
+		return "baton"
+	}
+	return p
 }
 
 // AllPass reports whether every criterion passes (no criteria counts as yes).
@@ -91,7 +101,7 @@ func SetStage(st model.State, id string, s model.Stage, by string, yes bool, f F
 		o.log(fmt.Sprintf("stage: %s → %s", none(prev), s))
 	}
 	if s == model.StageShip && prev != model.StageShip && !f.AllPass() {
-		o.Warnings = append(o.Warnings, fmt.Sprintf("acceptance %s passing (task accept %s list)", f.Count(), id))
+		o.Warnings = append(o.Warnings, fmt.Sprintf("acceptance %s passing (%s accept %s list)", f.Count(), f.prog(), id))
 		o.log(fmt.Sprintf("ship with acceptance %s passing", f.Count()))
 	}
 	o.effect("relabel")
@@ -99,7 +109,7 @@ func SetStage(st model.State, id string, s model.Stage, by string, yes bool, f F
 		o.effect("roles", string(prev), string(s))
 	}
 	o.effect("exit", string(s), bit(yes))
-	o.Message = StageText(o.State, id)
+	o.Message = StageText(o.State, id, f.Prog)
 	return o
 }
 
@@ -117,14 +127,16 @@ func bit(b bool) string {
 	return "0"
 }
 
-// StageText is what `task stage` prints for the task: its stage, and the proposal waiting for the user.
-func StageText(st model.State, id string) string {
+// StageText is what `stage` prints for the task: its stage, and the proposal waiting for the user (prog: the
+// command's name in the hints).
+func StageText(st model.State, id, prog string) string {
+	prog = progOr(prog)
 	s := string(st.Stage)
 	if s == "" {
-		s = fmt.Sprintf("stage not set (task stage %s <stage>)", id)
+		s = fmt.Sprintf("stage not set (%s stage %s <stage>)", prog, id)
 	}
 	if st.Ready != nil {
-		s += fmt.Sprintf(" · ready for %s (task stage %s %s)", st.Ready.Next, id, st.Ready.Next)
+		s += fmt.Sprintf(" · ready for %s (%s stage %s %s)", st.Ready.Next, prog, id, st.Ready.Next)
 	}
 	return s
 }
@@ -201,7 +213,7 @@ func Ready(st model.State, id string, next model.Stage, note, chk, why string, f
 		if chk != "" {
 			o.Message += " (check: " + chk + ")"
 		}
-		o.Message += fmt.Sprintf(" — the user approves it (y in the cycle panel, or task approve %s)", id)
+		o.Message += fmt.Sprintf(" — the user approves it (y in the cycle panel, or %s approve %s)", f.prog(), id)
 		return o
 	case [2]model.Stage{model.StageBuild, model.StageCheck}:
 		if st.PlanApproved && !st.CheckNeeded() {
@@ -239,7 +251,7 @@ func Ready(st model.State, id string, next model.Stage, note, chk, why string, f
 	if next == model.StageShip && !f.AllPass() {
 		acc = fmt.Sprintf(" (warning: acceptance %s passing)", f.Count())
 	}
-	o.Message = fmt.Sprintf("ready for %s%s — the user confirms with: task stage %s %s", next, acc, id, next)
+	o.Message = fmt.Sprintf("ready for %s%s — the user confirms with: %s stage %s %s", next, acc, f.prog(), id, next)
 	return o
 }
 
@@ -270,11 +282,24 @@ type ErrNotInBuild struct{ ID string }
 
 func (e ErrNotInBuild) Error() string { return Label(e.ID) + " is not in build" }
 
+// ErrNotThePlan is returned by Approve while another proposal waits: approving would drop it unanswered.
+type ErrNotThePlan struct {
+	ID   string
+	Next model.Stage
+}
+
+func (e ErrNotThePlan) Error() string {
+	return fmt.Sprintf("%s proposes %s, not the plan: confirm that first (y, or act advance)", Label(e.ID), e.Next)
+}
+
 // Approve is gate 1: the user approves the plan and its check decision (v from --check, else the plan's, else yes).
 // Ported from cmd_approve (dotfiles task/cycle.sh).
 func Approve(st model.State, id, v, why string) (Outcome, error) {
 	if st.Stage != model.StageBuild {
 		return Outcome{}, ErrNotInBuild{id}
+	}
+	if st.Ready != nil && st.Ready.Kind != "plan" {
+		return Outcome{}, ErrNotThePlan{id, st.Ready.Next}
 	}
 	switch {
 	case v != "":

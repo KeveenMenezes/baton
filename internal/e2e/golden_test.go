@@ -316,6 +316,9 @@ func (g *goldenWorld) runStep(st step) string {
 	js, _ := filepath.Glob(filepath.Join(g.note(), ".task", "*.json"))
 	sort.Strings(js)
 	for _, j := range js {
+		if filepath.Base(j) == "undo.json" { // baton's own, not in the bash: the clock is in it
+			continue
+		}
 		files = append(files, filepath.Join(".task", filepath.Base(j)))
 	}
 	for _, f := range files {

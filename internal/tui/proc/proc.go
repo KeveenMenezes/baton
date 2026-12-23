@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"os/exec"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -36,6 +37,7 @@ func (t Task) Run(ctx context.Context, args ...string) (string, error) {
 	if len(t.RunEnv) > 0 {
 		c.Env = append(c.Environ(), t.RunEnv...)
 	}
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // no terminal to ask on; outlives a pane it closes
 	out, err := c.CombinedOutput()
 	return string(out), err
 }

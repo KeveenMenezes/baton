@@ -19,11 +19,12 @@ import (
 // internal/screen's; these parse the arguments and print.
 
 const openUsage = "open <id>|<folder> [--no-agent] [--no-focus]"
+const parkUsage = "park <id> [--force] [--reason TEXT]"
 
 func init() {
 	register(Command{Name: "open", Usage: openUsage,
 		Summary: "the task on screen (its workspace or tab, the panels) with its implementer, unparked; or a folder's workspace", Run: runOpen})
-	register(Command{Name: "park", Usage: "park <id> [--force] [--reason TEXT]",
+	register(Command{Name: "park", Usage: parkUsage,
 		Summary: "closes the task's screen and keeps its sessions (open brings them back)", Run: runPark})
 	register(Command{Name: "autopark", Usage: "autopark [epic…] [--dry-run]",
 		Summary: "parks the open tasks done upstream or idle for TASK_PARK_HOURS (never a working agent)", Run: runAutopark})
@@ -100,35 +101,20 @@ func runPark(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	id, force, reason := "", false, "manual"
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--force":
-			force = true
-		case "--reason":
-			if i+1 >= len(args) {
-				return e.usage("park <id> [--force] [--reason TEXT]")
-			}
-			reason = args[i+1]
-			i++
-		default:
-			id = args[i]
-		}
+	force, reason := false, "manual"
+	rest, err := e.parse(parkUsage, args, 1, opts{"--force": &force, "--reason": &reason})
+	if err != nil {
+		return err
 	}
+	id := value(rest, 0)
 	if id == "" {
-		return e.usage("park <id> [--force] [--reason TEXT]")
+		return e.usage(parkUsage)
 	}
 	r, err := e.task(id)
 	if err != nil {
 		return err
 	}
-	err = e.screenOf().Park(context.Background(), e.screenTask(r), reason, force)
-	var ref screen.Refused
-	if errors.As(err, &ref) {
-		e.warn(ref.Msg)
-		return exitCode(1)
-	}
-	return err
+	return e.refused(e.park(r, reason, force))
 }
 
 // epicIDs are the epics of every space. Ported from epic_ids (dotfiles task/epic.sh).

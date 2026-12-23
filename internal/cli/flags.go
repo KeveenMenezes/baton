@@ -1,0 +1,70 @@
+package cli
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// opts are a command's flags: the name to a *bool, a *string (the next argument, or --flag=value) or a *[]string
+// (given more than once). -y is --yes and -n is --dry-run wherever the command takes them.
+type opts map[string]any
+
+var (
+	flagRE  = regexp.MustCompile(`^--?[A-Za-z][A-Za-z0-9-]*(=|$)`) // "- a note" and "-" are text, not flags
+	aliases = map[string]string{"-y": "--yes", "-n": "--dry-run"}
+)
+
+// parse splits args into the flags of o, in any position, and the rest (at most most of them; -1: any number).
+// An unknown flag, a missing value and an extra argument are errors: nothing is ignored in silence. After --,
+// everything is text.
+func (e *env) parse(usage string, args []string, most int, o opts) ([]string, error) {
+	bad := func(format string, a ...any) error {
+		return fmt.Errorf("%s (usage: %s %s)", fmt.Sprintf(format, a...), e.Prog, usage)
+	}
+	var rest []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			rest = append(rest, args[i+1:]...)
+			break
+		}
+		if !flagRE.MatchString(a) {
+			rest = append(rest, a)
+			continue
+		}
+		name, val, has := strings.Cut(a, "=")
+		to, ok := o[name]
+		if !ok {
+			if long := aliases[name]; long != "" {
+				to, ok = o[long]
+			}
+		}
+		if !ok {
+			return nil, bad("unknown flag %s", name)
+		}
+		if b, isBool := to.(*bool); isBool {
+			if has {
+				return nil, bad("%s takes no value", name)
+			}
+			*b = true
+			continue
+		}
+		if !has {
+			if i++; i >= len(args) {
+				return nil, bad("%s needs a value", name)
+			}
+			val = args[i]
+		}
+		switch t := to.(type) {
+		case *string:
+			*t = val
+		case *[]string:
+			*t = append(*t, val)
+		}
+	}
+	if most >= 0 && len(rest) > most {
+		return nil, bad("unexpected argument %q", rest[most])
+	}
+	return rest, nil
+}

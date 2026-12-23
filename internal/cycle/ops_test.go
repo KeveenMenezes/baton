@@ -83,27 +83,27 @@ func TestReady(t *testing.T) {
 		kinds   []string
 		message string
 	}{
-		{"plan", model.State{Stage: model.StageBuild}, model.StageBuild, "plan: x", "no", Facts{}, model.StageBuild,
+		{"plan", model.State{Stage: model.StageBuild}, model.StageBuild, "plan: x", "no", Facts{Prog: "task"}, model.StageBuild,
 			[]string{"ready: plan: x — plan, check no (small), next build (waiting for the user)"}, []string{"relabel", "notify-ready"},
 			"plan ready (check: no) — the user approves it (y in the cycle panel, or task approve t1)"},
-		{"build done starts the check", approved, model.StageCheck, "done", "", Facts{}, model.StageCheck,
+		{"build done starts the check", approved, model.StageCheck, "done", "", Facts{Prog: "task"}, model.StageCheck,
 			[]string{"ready: build done — done; the check starts", "stage: build → check"}, []string{"relabel", "roles", "exit"},
 			"build done: the check started (reviewer, then tester)"},
-		{"check no goes to ship", model.State{Stage: model.StageBuild, PlanApproved: true, Check: "no"}, model.StageCheck, "", "", Facts{Passing: 0, Total: 1}, model.StageShip,
+		{"check no goes to ship", model.State{Stage: model.StageBuild, PlanApproved: true, Check: "no"}, model.StageCheck, "", "", Facts{Prog: "task", Passing: 0, Total: 1}, model.StageShip,
 			[]string{"ready: build done; check skipped (plan: check no) → straight to ship", "stage: build → ship", "ship with acceptance 0/1 passing"},
 			[]string{"relabel", "roles", "exit"}, "build done: check skipped (check: no) — now in ship"},
-		{"plan not approved: a proposal", model.State{Stage: model.StageBuild}, model.StageCheck, "", "", Facts{}, model.StageBuild,
+		{"plan not approved: a proposal", model.State{Stage: model.StageBuild}, model.StageCheck, "", "", Facts{Prog: "task"}, model.StageBuild,
 			[]string{"ready: next check (waiting for the user)"}, []string{"relabel", "notify-ready"},
 			"ready for check — the user confirms with: task stage t1 check"},
-		{"failed test: back to build", model.State{Stage: model.StageCheck, CheckPhase: "test", PlanApproved: true}, model.StageBuild, "repro: x", "", Facts{}, model.StageBuild,
+		{"failed test: back to build", model.State{Stage: model.StageCheck, CheckPhase: "test", PlanApproved: true}, model.StageBuild, "repro: x", "", Facts{Prog: "task"}, model.StageBuild,
 			[]string{"ready: back to build — repro: x", "stage: check → build"}, []string{"relabel", "roles", "exit", "say-implementer"},
 			"back to build (round 1)"},
-		{"ship proposal warns on criteria", model.State{Stage: model.StageCheck, CheckPhase: "test"}, model.StageShip, "", "", Facts{Passing: 1, Total: 2}, model.StageCheck,
+		{"ship proposal warns on criteria", model.State{Stage: model.StageCheck, CheckPhase: "test"}, model.StageShip, "", "", Facts{Prog: "task", Passing: 1, Total: 2}, model.StageCheck,
 			[]string{"ready: next ship (waiting for the user)"}, []string{"relabel", "notify-ready"},
 			"ready for ship (warning: acceptance 1/2 passing) — the user confirms with: task stage t1 ship"},
-		{"review done, no blocking: tester", model.State{Stage: model.StageCheck, CheckPhase: "review"}, model.StageCheck, "review done", "", Facts{}, model.StageCheck,
+		{"review done, no blocking: tester", model.State{Stage: model.StageCheck, CheckPhase: "review"}, model.StageCheck, "review done", "", Facts{Prog: "task"}, model.StageCheck,
 			[]string{"check: review done — review done; the tester starts"}, []string{"park-role", "start-tester"}, "review done"},
-		{"review done, blocking: back to build", model.State{Stage: model.StageCheck, CheckPhase: "review", PlanApproved: true}, model.StageCheck, "", "", Facts{Blocking: "[f1] a.go:3 nil"}, model.StageBuild,
+		{"review done, blocking: back to build", model.State{Stage: model.StageCheck, CheckPhase: "review", PlanApproved: true}, model.StageCheck, "", "", Facts{Prog: "task", Blocking: "[f1] a.go:3 nil"}, model.StageBuild,
 			[]string{"check: blocking findings open → back to build", "stage: check → build"}, []string{"relabel", "roles", "exit"}, "review done"},
 	}
 	for _, tt := range tests {
@@ -196,10 +196,10 @@ func TestNormalizeState(t *testing.T) {
 }
 
 func TestStageText(t *testing.T) {
-	if got := StageText(model.State{}, "t1"); got != "stage not set (task stage t1 <stage>)" {
+	if got := StageText(model.State{}, "t1", "task"); got != "stage not set (task stage t1 <stage>)" {
 		t.Error(got)
 	}
-	got := StageText(model.State{Stage: model.StageCheck, Ready: &model.Ready{Next: model.StageShip}}, "t1")
+	got := StageText(model.State{Stage: model.StageCheck, Ready: &model.Ready{Next: model.StageShip}}, "t1", "task")
 	if got != "check · ready for ship (task stage t1 ship)" {
 		t.Error(got)
 	}

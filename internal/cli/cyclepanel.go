@@ -71,7 +71,7 @@ func cycleSig(r store.Ref) string {
 }
 
 // runCycle is `cycle`. Ported from cmd_cycle (dotfiles task/cycle.sh): the panel (--watch), the frame once (no
-// flag), the history (loop.py) and --ask-stage (the panel's key s).
+// flag), the history (loop.py) and --ask-stage (act ask).
 func runCycle(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
@@ -104,7 +104,11 @@ func runCycle(args []string, out, errw io.Writer) error {
 		return err
 	}
 	if ask {
-		_, err = fmt.Fprintln(out, e.askStage(context.Background(), r))
+		msg, err := e.askStage(context.Background(), r)
+		if err != nil {
+			msg = err.Error()
+		}
+		_, err = fmt.Fprintln(out, msg)
 		return err
 	}
 	if hist {
@@ -141,22 +145,22 @@ func runCycle(args []string, out, errw io.Writer) error {
 	return e.screen(m, "this panel needs a terminal")
 }
 
-// askStagePrompt is what key s sends the implementer.
+// askStagePrompt is what the key a sends the implementer (%s: this command's name).
 const askStagePrompt = "The user asks you to propose the stage of this task. Judge only the development work (plan written? " +
 	"map built? code done? automated tests passing? QA running?), never the PR, the branch or the Azure/GitHub state. " +
-	"Then run: task ready . <stage> --note \"<why>\"."
+	"Then run: %s ready . <stage> --note \"<why>\"."
 
-// askStage asks the task's implementer to propose a stage and returns the panel's message.
+// askStage asks the task's implementer to propose a stage and returns what to say.
 // Ported from cycle_ask_stage (dotfiles task/cycle.sh).
-func (e *env) askStage(ctx context.Context, r store.Ref) string {
+func (e *env) askStage(ctx context.Context, r store.Ref) (string, error) {
 	text, _ := store.ReadNote(r.Note)
 	name := agent.TaskName(r.ID, memory.FrontMatter(text, "ticket"), model.RoleImplementer)
 	m := e.muxOf(io.Discard)
 	if _, ok, err := m.Agent(ctx, name); err != nil || !ok {
-		return fmt.Sprintf("no implementer running (%s agent %s implementer)", e.Prog, r.ID)
+		return "", fmt.Errorf("no implementer running (%s agent %s implementer)", e.Prog, r.ID)
 	}
-	if err := m.Prompt(ctx, name, askStagePrompt); err != nil {
-		return "could not reach " + name
+	if err := m.Prompt(ctx, name, fmt.Sprintf(askStagePrompt, e.Prog)); err != nil {
+		return "", fmt.Errorf("could not reach %s", name)
 	}
-	return "asked " + name + " to propose a stage"
+	return "asked " + name + " to propose a stage", nil
 }
