@@ -33,7 +33,8 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
   compaction; code lives in git worktrees apart from the notes.
 - **Gates, not babysitting.** You approve the plan and the ship; everything between runs on its own.
 - **One key per action.** `y` advance, `s` stage, `p` park, `a` ask the agent, `z` undo, the same in the hub, the board
-  and the cycle panel ([ADR 0014](docs/adr/0014-one-action-layer-with-undo.md)).
+  and the cycle panel ([ADR 0014](docs/adr/0014-one-action-layer-with-undo.md)). You decide twice, the plan and the
+  ship; the rest moves by itself, up to the close after the merge ([ADR 0015](docs/adr/0015-two-gates.md)).
 - **Any terminal.** herdr, tmux, or none (baton prints the command). Claude Code first; other runtimes are adapters.
 
 ## Install
