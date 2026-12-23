@@ -232,3 +232,28 @@ func TestReadyCheckDuringCheck(t *testing.T) {
 		}
 	}
 }
+
+// A ticket closed upstream ends the task on the sync, and the watch's next settle closes it when it is clean.
+func TestUpstreamClosedCloses(t *testing.T) {
+	w, _, d := gateWorld(t, nil)
+	wt := filepath.Join(d, "api")
+	setStage(t, d, "ship")
+	writeState(t, d, `{"stage":"ship"}`)
+	w.vcs.In = map[string]bool{wt: true}
+	w.vcs.Dirt[wt] = 1
+	e, err := newEnv(io.Discard, io.Discard)
+	must0(t, err)
+	e.autoClose = true
+	r, err := e.task("job")
+	must0(t, err)
+	e.markDoneIfFinished(r, "Active", "Closed")
+	n := settleNow(t)
+	if s, closed := stageOf(t, d); s != "done" || closed || len(n) != 1 || n[0].Key != "close job" {
+		t.Fatalf("dirty: %s %v %v", s, closed, n)
+	}
+	w.vcs.Dirt[wt] = 0
+	settleNow(t)
+	if _, closed := stageOf(t, d); !closed || store.Exists(wt) {
+		t.Error("clean: not closed")
+	}
+}
