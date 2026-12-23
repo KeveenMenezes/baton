@@ -4,7 +4,7 @@ $ task ready . build --note plan: x --check no: small
 -- stdout
 
 -- stderr (sorted)
-[38;2;41;184;219m▸[0m t1: plan ready (check: no) — the user approves it (y in the cycle panel, or task approve t1)
+[38;2;41;184;219m▸[0m t1: plan ready (check: no) — the user approves it (y in its cycle panel or hub)
 -- files of t1
 == TASK.md
 ---

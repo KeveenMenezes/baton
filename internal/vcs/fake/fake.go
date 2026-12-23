@@ -29,6 +29,8 @@ type Repo struct {
 type VCS struct {
 	Repos map[string]*Repo
 	Dirt  map[string]int
+	In    map[string]bool // worktree → its commits are in origin's default branch
+	New   map[string]bool // worktree → it has commits made after its pull request's head
 	Mkdir func(path string)
 	Rmdir func(path string)
 	Mvdir func(from, to string) // called with each moved worktree
@@ -94,6 +96,12 @@ func (f *VCS) Dirty(dir string) (int, error) {
 		return 0, fmt.Errorf("not a repository: %s", dir)
 	}
 	return f.Dirt[filepath.Clean(dir)], nil
+}
+
+// Merged implements vcs.VCS.
+func (f *VCS) Merged(dir, head string) bool {
+	dir = filepath.Clean(dir)
+	return f.In[dir] || head != "" && !f.New[dir]
 }
 
 // CheckedOut implements vcs.VCS.

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/KeveenMenezes/baton/internal/agent/claude"
+	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/screen"
@@ -143,14 +145,32 @@ func selfPane() string {
 }
 
 // openOnScreen puts the task on screen (its workspace or tab, the panels, the WIP warning; unparks it) and, as
-// asked, starts its implementer and focuses it. Ported from cmd_open / task_up (dotfiles bin/task, task/layout.sh).
+// asked, starts its implementer and focuses it. A closed task is reopened first; one without a stage starts in build
+// with its implementer. Ported from cmd_open / task_up (dotfiles bin/task, task/layout.sh).
 func (e *env) openOnScreen(r store.Ref, o openOpts) error {
+	reopened, err := e.restore(r)
+	if err != nil {
+		return err
+	}
 	name, err := e.screenOf().Open(context.Background(), e.screenTask(r), o.Agent, o.Focus)
 	if err != nil {
 		return err
 	}
 	if name != "" {
 		e.info("implementer: " + name)
+	}
+	err = e.startBuild(r, reopened, o.Agent)
+	if reopened {
+		// closed: goes last, so an open that failed on the way is a reopening again the next time
+		if err == nil {
+			err = e.st.DelField(r.Note, "closed")
+		}
+		if err != nil {
+			return fmt.Errorf("%s not reopened: %w", r.ID, err)
+		}
+	}
+	if err != nil {
+		e.warn(cycle.Label(r.ID) + ": not started in build: " + err.Error())
 	}
 	if o.Focus {
 		e.closePopup()
@@ -242,7 +262,7 @@ func (e *env) closePopup() {
 // closed) and, unless agentsOnly, "proc: …" (a pane running something besides a shell). self is the pane running
 // the command (never counted). Without a screen (mux none) the agents come from the registry their hooks feed, as
 // park reads them. Ported from task_busy (dotfiles task/layout.sh).
-func (e *env) busyOnScreen(r store.Ref, agentsOnly bool, self string) []string {
+func (e *env) busyOnScreen(r store.Ref, agentsOnly bool, self string) ([]string, error) {
 	return e.screenOf().Busy(context.Background(), e.screenTask(r), agentsOnly, self)
 }
 
@@ -408,9 +428,18 @@ func (e *env) epicNoteIn(i int, id string) string {
 	return e.st.EpicNote(id)
 }
 
-// Exit says how to close a task that is done or discarded: closing is always the user's own command (the hub's x).
+// Exit closes a task that is done or discarded in the same step (ADR 0015); what kept it open goes to the closing
+// message (env.exitNote). yes: no questions, so unmerged code stays open.
 // Ported from cycle_exit (dotfiles task/cycle.sh), which asked on a terminal.
-func (d desk) Exit(_ context.Context, t screen.Task, _ string, _ bool) error {
-	d.e.info("to close it: " + d.e.Prog + " close " + t.ID + " (the branches stay)")
+func (d desk) Exit(_ context.Context, t screen.Task, _ string, yes bool) error {
+	r, err := d.e.task(t.ID)
+	if err != nil {
+		return err
+	}
+	if why := d.e.closeFinished(r, !yes && life.TTY()); why != "" {
+		d.e.exitNote = " · not closed: " + why
+	} else {
+		d.e.exitNote = " · closed (the branches stay)"
+	}
 	return nil
 }

@@ -31,6 +31,9 @@ func TestBriefing(t *testing.T) {
 		{"check yes", "plan-approved", Snapshot{State: model.State{Stage: model.StageBuild, PlanApproved: true}},
 			[]string{"Your part: the user approved the plan. Now write", "a fresh reviewer, then the tester)."}},
 		{"check", "check", Snapshot{State: model.State{Stage: model.StageCheck}}, []string{"Your part: fresh review, read-only."}},
+		{"first review", "check", Snapshot{State: model.State{Stage: model.StageCheck, Reviewing: "api@abc1234"}}, []string{"Scope: the whole change (no review of it has finished yet)"}},
+		{"delta review", "check", Snapshot{State: model.State{Stage: model.StageCheck, Reviewed: "api@abc1234 web@def5678"}, Rev: rev},
+			[]string{"Your part: fresh review, read-only.", "Scope: a delta review. First verify every open finding", "git -C api diff abc1234; git -C web diff def5678 (after a rebase"}},
 		{"test", "test", Snapshot{State: model.State{Stage: model.StageCheck}}, []string{"Task x, test. Your part: run every acceptance criterion"}},
 		{"ship", "ship", Snapshot{State: model.State{Stage: model.StageShip}}, []string{"Your part: prepare the pull request"}},
 	}

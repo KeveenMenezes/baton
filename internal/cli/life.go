@@ -11,6 +11,7 @@ import (
 
 	"github.com/KeveenMenezes/baton/internal/agent"
 	"github.com/KeveenMenezes/baton/internal/board"
+	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tracker"
@@ -402,8 +403,9 @@ func cut(s string, n int) string {
 }
 
 // markDoneIfFinished: a task whose work item or issue is finished upstream gets the stage done (an older note
-// without one: status done); its worktrees stay until close. Ported from mark_done_if_finished (dotfiles task/epic.sh).
-func (e *env) markDoneIfFinished(r store.Ref, state string) {
+// without one: status done), and baton watch closes it when nothing can be lost (ADR 0015). was is the state the last sync
+// saw: a task the user reopened stays open until upstream changes again. Ported from mark_done_if_finished (dotfiles task/epic.sh).
+func (e *env) markDoneIfFinished(r store.Ref, was, state string) {
 	switch state {
 	case "Closed", "Done", "Removed", "closed", "CLOSED":
 	default:
@@ -411,6 +413,9 @@ func (e *env) markDoneIfFinished(r store.Ref, state string) {
 	}
 	text, err := store.ReadNote(r.Note)
 	if err != nil || !memory.OpenTask(text) {
+		return
+	}
+	if st, _ := e.st.State(r.NoteDir); was == state && cycle.Reopened(st) {
 		return
 	}
 	edit := func(t string) string { return memory.SetTaskStage(t, "done") }
@@ -422,7 +427,12 @@ func (e *env) markDoneIfFinished(r store.Ref, state string) {
 		return
 	}
 	e.logTask(r, "marked done: "+state+" upstream")
-	e.warn(fmt.Sprintf("%s: %s upstream → stage done (%s close %s removes its worktrees)", r.ID, state, e.Prog, r.ID))
+	if e.autoClose {
+		if _, err := store.Mark(r.NoteDir, closePending); err != nil {
+			e.warn(err.Error())
+		}
+	}
+	e.warn(fmt.Sprintf("%s: %s upstream → stage done", r.ID, state))
 }
 
 // azLinkTask finds the Azure epic above the task's work item and links both (the loose epic when there is none):
@@ -445,7 +455,7 @@ func (e *env) azLinkTask(ctx context.Context, i int, r store.Ref) (string, error
 	if err := e.st.SetField(r.Note, "upstream_state", w.State); err != nil {
 		return "", err
 	}
-	e.markDoneIfFinished(r, w.State)
+	e.markDoneIfFinished(r, memory.FrontMatter(text, "upstream_state"), w.State)
 	if err := e.st.SetField(r.Note, "upstream_title", quoted(w.Title)); err != nil {
 		return "", err
 	}

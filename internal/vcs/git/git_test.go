@@ -65,6 +65,32 @@ func TestWorktreeLifeCycle(t *testing.T) {
 	if n, _ := g.Dirty(wt); n != 2 {
 		t.Errorf("Dirty = %d, want 2", n)
 	}
+	if !g.Merged(wt, "") {
+		t.Error("a branch at origin's default branch is merged")
+	}
+	for _, a := range [][]string{{"add", "a"}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", wt}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", a, err, out)
+		}
+	}
+	if g.Merged(wt, "") {
+		t.Error("a commit of its own is not merged")
+	}
+	// a squashed pull request: the commits are in its head, not in the default branch; one made later is in neither
+	head, _ := exec.Command("git", "-C", wt, "rev-parse", "HEAD").Output()
+	first, _ := exec.Command("git", "-C", wt, "rev-parse", "HEAD~1").Output()
+	if !g.Merged(wt, strings.TrimSpace(string(head))) {
+		t.Error("in the merged pull request's head: merged")
+	}
+	if g.Merged(wt, strings.TrimSpace(string(first))) || g.Merged(wt, strings.Repeat("ab", 20)) {
+		t.Error("a commit after the pull request's head (or an unknown head) is not merged")
+	}
+	if out, err := exec.Command("git", "-C", wt, "push", "-q", "origin", "HEAD:develop").CombinedOutput(); err != nil {
+		t.Fatalf("push: %v %s", err, out)
+	}
+	if !g.Merged(wt, "") {
+		t.Error("pushed to the default branch: merged")
+	}
 	if g.RemoveWorktree(main, wt) == nil {
 		t.Error("removed a dirty worktree")
 	}

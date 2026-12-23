@@ -190,8 +190,7 @@ func (s *Service) Places(ctx context.Context, t Task) ([]Place, error) {
 }
 
 // panes lists the panes of the places. Ported from task_panes (dotfiles task/layout.sh).
-func (s *Service) panes(ctx context.Context, snap mux.Snapshot, ps []Place) []mux.Pane {
-	var out []mux.Pane
+func (s *Service) panes(ctx context.Context, snap mux.Snapshot, ps []Place) (out []mux.Pane, failed error) {
 	for _, p := range ps {
 		ws, tab := p.ID, ""
 		if p.Kind == "tab" {
@@ -204,6 +203,7 @@ func (s *Service) panes(ctx context.Context, snap mux.Snapshot, ps []Place) []mu
 		}
 		panes, err := s.Mux.Panes(ctx, ws)
 		if err != nil {
+			failed = err
 			continue
 		}
 		for _, pn := range panes {
@@ -212,7 +212,7 @@ func (s *Service) panes(ctx context.Context, snap mux.Snapshot, ps []Place) []mu
 			}
 		}
 	}
-	return out
+	return out, failed
 }
 
 // taskRoles are a task's roles (TASK_ROLES in dotfiles task/lib.sh).
@@ -221,10 +221,14 @@ var taskRoles = []model.Role{model.RoleImplementer, model.RoleReviewer, model.Ro
 // Busy lists the reasons not to close the task's screen, one each: "agent: …" (a role's agent, or an agent in one
 // of its panes, working or blocked: never closed) and, unless agentsOnly, "proc: …" (a pane running something
 // besides its shell). The self pane (the command's own) never counts, nor the cycle and map panels.
+// An error when the multiplexer does not answer: nobody knows then, and the caller must not take it for idle.
 // Ported from task_busy (dotfiles task/layout.sh).
-func (s *Service) Busy(ctx context.Context, t Task, agentsOnly bool, self string) []string {
-	snap, _ := s.Mux.Snapshot(ctx)
-	return s.busy(ctx, snap, t, agentsOnly, self)
+func (s *Service) Busy(ctx context.Context, t Task, agentsOnly bool, self string) ([]string, error) {
+	snap, err := s.Mux.Snapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.busy(ctx, snap, t, agentsOnly, self), nil
 }
 
 func (s *Service) busy(ctx context.Context, snap mux.Snapshot, t Task, agentsOnly bool, self string) []string {
@@ -247,7 +251,11 @@ func (s *Service) busy(ctx context.Context, snap mux.Snapshot, t Task, agentsOnl
 	for _, a := range snap.Agents {
 		agents[a.PaneID] = a
 	}
-	for _, p := range s.panes(ctx, snap, places(snap, t)) {
+	panes, err := s.panes(ctx, snap, places(snap, t))
+	if err != nil { // fails closed too: an agent may work in a pane nobody can list
+		out = append(out, fmt.Sprintf("agent: unknown, the panes cannot be read (%v)", err))
+	}
+	for _, p := range panes {
 		if self != "" && p.ID == self || p.Label == "cycle" || p.Label == "map" {
 			continue
 		}
@@ -337,7 +345,7 @@ func (s *Service) EpicUp(ctx context.Context, e Epic) (string, error) {
 }
 
 // Up is the task's main tab, made when missing: its own workspace (dev tab) or its tab in the epic's workspace,
-// the implementer's pane labeled, the cycle and map panels (TASK_CYCLE=1), the stage tokens, the epic's WIP; a task
+// the implementer's pane labeled, the cycle and map panels (unless panels = false), the stage tokens, the epic's WIP; a task
 // brought back up is unparked. Ported from task_up (dotfiles task/layout.sh).
 func (s *Service) Up(ctx context.Context, t Task) (ws, tab string, err error) {
 	snap, err := s.Mux.Snapshot(ctx)
@@ -400,7 +408,7 @@ const (
 )
 
 // Panels opens the cycle panel right of the implementer's pane and, when the task has a change map, the map panel
-// under it; only with TASK_CYCLE=1 unless forced (task panels). Ported from cycle_panels_up (dotfiles task/cycle.sh).
+// under it; not with panels = false (TASK_CYCLE=0) unless forced (task panels). Ported from cycle_panels_up (dotfiles task/cycle.sh).
 func (s *Service) Panels(ctx context.Context, t Task, pane string, force bool) {
 	if !s.Env.Panels && !force || s.Desk == nil {
 		return

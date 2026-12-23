@@ -24,6 +24,8 @@ type notes struct {
 	sessions map[string]bool
 	snap     cycle.Snapshot
 	blocked  []string
+	waits    bool
+	giving   string
 }
 
 func (n *notes) Field(k string) string { return n.fields[k] }
@@ -38,8 +40,18 @@ func (n *notes) DelField(k string) error {
 func (n *notes) Log(l string)                { n.logs = append(n.logs, l) }
 func (n *notes) SessionExists(u string) bool { return n.sessions[u] }
 func (n *notes) Cycle() cycle.Snapshot       { return n.snap }
+func (n *notes) ReviewWaits(on bool) bool {
+	first := on && !n.waits
+	n.waits = on
+	return first
+}
 func (n *notes) SetEnvBlocked(p []string) error {
 	n.blocked = append([]string{}, p...)
+	return nil
+}
+func (n *notes) Heads() string { return "api@abc1234" }
+func (n *notes) SetReviewing(h string) error {
+	n.giving = h
 	return nil
 }
 func newNotes(st model.State) *notes {
@@ -79,8 +91,8 @@ func TestSimpleEffects(t *testing.T) {
 	})
 	want := []string{
 		"report w2 stage=check needs_you=ready",
-		"notify 8880 ready: plan | 8880 migracao-plataforma — y in its cycle panel | request",
-		"notify 8880 ready: ship | 8880 migracao-plataforma — y in its cycle panel | request",
+		"notify 8880 ready: plan | 8880 migracao-plataforma — y in its cycle panel or hub | request",
+		"notify 8880 ready: ship | 8880 migracao-plataforma — y in its cycle panel or hub | request",
 		"prompt t8880-migracao-plataforma-impl | hello",
 	}
 	if rest != nil || !reflect.DeepEqual(m.Calls, want) || len(warns) != 0 {
@@ -148,7 +160,7 @@ func TestStartTester(t *testing.T) {
 		t.Fatalf("rest %v", rest)
 	}
 	if !reflect.DeepEqual(n.blocked, []string{"VPN off", "tunnel down"}) ||
-		!reflect.DeepEqual(n.logs, []string{"check: blocked: env — VPN off;tunnel down (task preflight " + id + " when fixed)"}) ||
+		!reflect.DeepEqual(n.logs, []string{"check: blocked: env — VPN off;tunnel down (the tester starts when it is fixed)"}) ||
 		len(m.Calls) != 1 || !strings.HasPrefix(m.Calls[0], "report ") {
 		t.Errorf("blocked %v logs %v calls %v", n.blocked, n.logs, m.Calls)
 	}
@@ -265,7 +277,7 @@ func TestStartRetriesAndFailures(t *testing.T) {
 	m.Fail = map[string]error{"Prompt": errors.New("boom")}
 	warns = nil
 	s.Run(ctx, Task{ID: id, Notes: n}, []cycle.Effect{eff("brief", "tester", "test")})
-	if !reflect.DeepEqual(warns, []string{"could not brief t8880-migracao-plataforma-test"}) || len(n.logs) != 1 {
+	if !reflect.DeepEqual(warns, []string{"could not brief t8880-migracao-plataforma-test"}) || len(n.logs) != 0 {
 		t.Errorf("prompt fails: warns %v logs %v", warns, n.logs)
 	}
 }
@@ -331,9 +343,21 @@ func TestRolesFreshReviewer(t *testing.T) {
 	m.Agents[0].Status = "working"
 	m.Calls, n.logs = nil, nil
 	s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "build", "check")})
-	if len(m.Calls) != 0 || !reflect.DeepEqual(warns, []string{"the reviewer of " + id + " is working: the fresh review waits"}) ||
-		!reflect.DeepEqual(n.logs, []string{"check: the previous reviewer is still busy; the fresh review waits (baton stage " + id + " check again when it is idle)"}) {
+	if len(m.Calls) != 0 || !reflect.DeepEqual(warns, []string{"the reviewer of " + id + " is still at work: the fresh review waits"}) ||
+		!reflect.DeepEqual(n.logs, []string{"check: the previous reviewer is still busy; the fresh review starts when it stops"}) || !n.waits {
 		t.Errorf("busy: calls %v warns %v logs %v", m.Calls, warns, n.logs)
+	}
+	// asked again (baton watch): said once
+	s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "check", "check")})
+	if len(m.Calls) != 0 || len(warns) != 1 || len(n.logs) != 1 {
+		t.Errorf("busy again: calls %v warns %v logs %v", m.Calls, warns, n.logs)
+	}
+	// it stopped: check → check starts the fresh one
+	m.Agents[0].Status = "idle"
+	n.fields["session_reviewer"] = "rev-1"
+	s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "check", "check")})
+	if n.waits || !strings.Contains(strings.Join(m.Calls, "\n"), ", check. Your part: fresh review") {
+		t.Errorf("fresh review: waits %v calls %v", n.waits, m.Calls)
 	}
 }
 
@@ -470,5 +494,56 @@ func TestHeadless(t *testing.T) {
 	s.Run(ctx, Task{ID: id, Dir: "/t/x", Notes: n}, []cycle.Effect{eff("park-role", "reviewer")})
 	if len(warns) != 1 || !strings.Contains(warns[0], "is working: left as it is") {
 		t.Errorf("warns %v", warns)
+	}
+}
+
+// A fresh review that could not start stays pending, without a reviewer to make way for the next time.
+func TestRolesReviewerNotStarted(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name  string
+		fail  string
+		keeps bool // nothing was touched: the old session stays
+	}{{"down", "*", true}, {"start", "StartAgent", false}, {"prompt", "Prompt", false}} {
+		m, warns := open(), []string{}
+		m.Fail = map[string]error{c.fail: errors.New("connection refused")}
+		s := service(m, &warns)
+		n := newNotes(model.State{Stage: model.StageCheck})
+		n.fields["session_reviewer"], n.waits = "rev-1", true
+		run := func() {
+			s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "check", "check")})
+		}
+		run()
+		run()
+		if !n.waits || n.giving != "" || (n.fields["session_reviewer"] == "rev-1") != c.keeps || len(warns) == 0 {
+			t.Errorf("%s: waits %v fields %v warns %v", c.name, n.waits, n.fields, warns)
+		}
+		m.Fail = nil
+		run()
+		if n.waits || n.giving != "api@abc1234" || n.fields["previous_reviewer"] != "rev-1" || n.fields["session_reviewer"] == "" ||
+			!strings.Contains(strings.Join(m.Calls, "\n"), ", check. Your part: fresh review") {
+			t.Errorf("%s, up again: waits %v fields %v\n%s", c.name, n.waits, n.fields, strings.Join(m.Calls, "\n"))
+		}
+	}
+}
+
+// A tester that could not start keeps waiting, and its briefing does not call the environment blocked.
+func TestStartTesterFails(t *testing.T) {
+	ctx := context.Background()
+	for _, fail := range []string{"*", "StartAgent", "Prompt"} {
+		m, warns := open(), []string{}
+		m.Fail = map[string]error{fail: errors.New("connection refused")}
+		s := service(m, &warns)
+		n := newNotes(model.State{Stage: model.StageCheck, CheckPhase: "test", EnvBlocked: []string{"VPN off"}})
+		s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("start-tester")})
+		if len(n.blocked) != 1 || !strings.HasPrefix(n.blocked[0], "could not ") {
+			t.Errorf("%s: blocked %v", fail, n.blocked)
+		}
+		m.Fail = nil
+		s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("start-tester")})
+		calls := strings.Join(m.Calls, "\n")
+		if len(n.blocked) != 0 || !strings.Contains(calls, ", test. Your part:") || strings.Contains(calls, "blocked: env") {
+			t.Errorf("%s, up again: blocked %v\n%s", fail, n.blocked, calls)
+		}
 	}
 }

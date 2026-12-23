@@ -5,8 +5,7 @@ $ task stage t1 done
 
 -- stderr (sorted)
 [38;2;255;192;102m![0m t1: build → done is not a usual step (build → check → ship, back to build, done only from ship)
-[38;2;41;184;219m▸[0m t1: done
-[38;2;41;184;219m▸[0m to close it: task close t1 (the branches stay)
+[38;2;41;184;219m▸[0m t1: done · not closed: 1 branch(es) not merged
 -- files of t1
 == TASK.md
 ---

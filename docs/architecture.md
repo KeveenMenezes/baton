@@ -44,7 +44,7 @@ flowchart LR
 | `internal/store` | notes + state, in either layout (vault or old); `doctor migrate`'s plan and moves | `model`, `cycle`, `memory`, `config` | notes folder |
 | `internal/tracker[/…]` | the port (`Item`, `Start`, `PRLine`, and for the life-cycle commands `Issues` (issues, sub-issues, a new issue), `Boards` (work items, a new one) and `Reviews` (a PR's comments and replies)); `github/` (gh with the folder's account: PR line, issue, start = assign + linked branch), `azure/` (Boards REST with a token from az, sent in a header, never on a command line), `prcache/` (the PR line cache, the bash's files), `fake/` | `model`, `config` | network via adapters, cache files |
 | `internal/screen` | the task on screen (ADR 0011): where a task lives (`Places`; a workspace per task in its epic's group, or tabs in the epic's workspace without groups), `TaskUp`, park (refused while an agent works or a process runs, unless forced), WIP, `Agent`, the panels and the bg/run tabs, an epic's relayout (`RelayoutPlan`/`Relayout`); and the cycle's effects (stage tokens, ready notification, role agents parked, started and briefed, `exit`, `map-pane`; ADR 0005) | `model`, `cycle`, `board`, `mux`, `agent`, `config` | through the ports; the notes through an interface |
-| `internal/watch` | `baton watch`: the daemon's loop and stamps, the blocked-agent notification, the ship tick; its steps (epic sync, autopark, `__cycle-tick`) through the `Steps` port, run in this binary by the cli; adapters `launchd/` (macOS) and `systemd/` (Linux, a `systemd --user` unit) for install, uninstall, status (ADR 0009) | `model`, `config`, `memory`, `mux`, `store` | the cache folder (`~/.cache/task`), `plutil`/`launchctl`/`systemctl` |
+| `internal/watch` | `baton watch`: the daemon's loop and stamps, the blocked-agent notification, the ship tick; its steps (epic sync, autopark, `__cycle-tick`, settle) through the `Steps` port, run in this binary by the cli; adapters `launchd/` (macOS) and `systemd/` (Linux, a `systemd --user` unit) for install, uninstall, status (ADR 0009) | `model`, `config`, `memory`, `mux`, `store` | the cache folder (`~/.cache/task`), `plutil`/`launchctl`/`systemctl` |
 | `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `tmux/` (sessions, windows and panes; labels and tokens in `@baton_*` options; the agents from the registry), `none/` (prints the command to start a role and the text to paste; the agents from the registry), `desktop/` (osascript / notify-send), `fake/` (in memory, for tests) (ADR 0009) | `model`, `config`, `agentstate` | processes via adapters |
 | `internal/agentstate` | the agent registry: the status and session of each Claude Code session, from its hooks (`baton hook agent-state`), one JSON file per session under `$XDG_STATE_HOME/baton/agents` (ADR 0009) | – | the registry folder |
 | `internal/vcs[/…]` | the port to git for the life-cycle commands (worktrees: add, remove, dirty count, branch, main clone, default base, the bootstrap script); `git/` (the git CLI), `fake/` (in memory, for tests) | – | processes via `git/` |
@@ -61,7 +61,7 @@ space's root in `~/.config/baton/config.toml`, ADR 0006). A space with a notes v
 ```
 <notes>/tasks/<id>/<id>.md         the task's note: front matter (stage, epic: "[[<epic>]]", ticket, repos, prs, parked, closed…), Context, Plan, Decisions, Next step, Log
 <notes>/tasks/<id>/<id>.log.md     older Log entries (memory.Rotate moves them)
-<notes>/tasks/<id>/.task/state.json       rounds, stage_log, ready proposal, plan approval, check decision (the stage: the note's front matter, ADR 0008)
+<notes>/tasks/<id>/.task/state.json       rounds, stage_log, ready proposal, plan approval, check decision, the commits under review and reviewed (the stage: the note's front matter, ADR 0008)
 <notes>/tasks/<id>/.task/acceptance.json  acceptance criteria (only the tester flips them)
 <notes>/tasks/<id>/.task/review.json      review findings
 <notes>/tasks/<id>/.task/map.json         the change map
@@ -116,7 +116,7 @@ tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem 
 |---|---|---|
 | `session-start` | SessionStart | a task: the epic's title, Goal and Shared decisions (`memory.EpicDigest`) and the cycle line, plus the note after a compaction or when it is in the vault; an epic: its note on the same terms |
 | `post-tool` | PostToolUse (Bash, Edit, Write, MultiEdit) | a Log line for a push, a PR opened or a green test run (`internal/shellcmd`; the same line twice is written once, `.task/autolog.json`); after an edit of the note: rotation, the Next step block, and one line to the agent over the size limit |
-| `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; no turn when the agent already ran `task ready` (when that moved the stage, at that session's next stop too, `.task/stage-moved`) or changed that line since the stage started (`.task/next-<stage>-r<round>`); a broken config said once |
+| `stop` | Stop | the Next step block refreshed; with a stage set, once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; no turn when the agent already ran `task ready` (when that moved the stage, at that session's next stop too, `.task/stage-moved`) or changed that line since the stage started (`.task/next-<stage>-r<round>`); a broken config said once |
 | `agent-state` | every event; not installed with `mux = herdr` | the agents' registry (ADR 0009) |
 
 `baton doctor hooks [--apply]` brings every task's and epic's settings to the template (an archived epic's too,
@@ -129,8 +129,9 @@ composed roles to `$XDG_STATE_HOME/baton/roles/` (only when one changed) and sta
 `TASK_ROLES_DIR`, when set, wins. `baton doctor roles` shows where each comes from.
 
 ## Background work
-`baton watch` (a launchd/systemd user service) syncs epics, parks idle tasks, refreshes PRs and notifies when an
-agent is blocked; nothing depends on a panel being open.
+`baton watch` (a launchd/systemd user service) syncs epics, parks idle tasks, refreshes PRs, notifies when an
+agent is blocked and settles what waits on nobody (a merged ship is done and closed, a held back tester or review
+starts; ADR 0015); nothing depends on a panel being open.
 
 ## Effects and the life cycle
 A cycle move returns effects that need the multiplexer (relabel a workspace, open or park a role agent, brief,
@@ -188,6 +189,7 @@ with its source.
 | `TASK_BRIEF_<role>` | what the role has besides the generic tools, appended to its briefing (`[roles.<role>] brief`) |
 | `HERDR_BIN_PATH` | the herdr binary (default `herdr` on `PATH`) |
 | `BATON_BIN` | the baton the hooks of `.claude/settings.json` run (default `baton` on `PATH`) |
+| `TASK_CYCLE` | `0` keeps the cycle and map panels closed (config `panels`, default true) |
 | `TASK_WATCH_INTERVAL` / `TASK_WATCH_SYNC_EVERY` / `TASK_AUTOPARK_EVERY` / `TASK_PR_CACHE_TTL` | watch timings in seconds (60 / 900 / 900 / 300); `baton watch install` puts them in the launchd agent (systemd unit) when set |
 | `BATON_WATCH_SERVICE` | what `baton watch install` writes: `launchd` (default on macOS) or `systemd` (elsewhere: a `systemd --user` unit) |
 | `BATON_SYSTEMD_USER` | the systemd user unit folder (default `${XDG_CONFIG_HOME:-~/.config}/systemd/user`) |

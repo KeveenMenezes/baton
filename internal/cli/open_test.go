@@ -70,7 +70,7 @@ func TestOpenParkOnScreen(t *testing.T) {
 	if ps := e.placesOnScreen(r); len(ps) != 1 || ps[0].Kind != "workspace" {
 		t.Errorf("places = %v", ps)
 	}
-	if b := e.busyOnScreen(r, true, selfPane()); len(b) != 0 {
+	if b, err := e.busyOnScreen(r, true, selfPane()); err != nil || len(b) != 0 {
 		t.Errorf("busy = %q", b)
 	}
 	e.wipOnScreen(e.epicOf("e1"))
@@ -218,7 +218,7 @@ func TestOpenClosesThePopup(t *testing.T) {
 // map add-node puts the map pane up in baton (the bash ran the map-pane effect before); an effect nobody runs is
 // a warning, never dropped in silence.
 func TestMapPaneOnScreen(t *testing.T) {
-	_, run := fixture(t, map[string]string{"BATON_EFFECTS_ONLY": "", "BATON_EFFECTS": "", "TASK_CYCLE": "1"})
+	_, run := fixture(t, map[string]string{"BATON_EFFECTS_ONLY": "", "BATON_EFFECTS": ""})
 	m := &fake.Mux{}
 	host.Mux = m
 	ok := must(t)

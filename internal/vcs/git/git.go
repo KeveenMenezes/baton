@@ -79,6 +79,25 @@ func (g Git) Dirty(dir string) (int, error) {
 	return len(strings.Split(out, "\n")), nil
 }
 
+// Merged implements vcs.VCS. What origin's branch had at the last fetch is enough for a yes; a no is asked again
+// after a fetch (offline, it stays a no).
+func (g Git) Merged(dir, head string) bool {
+	main := g.MainOf(dir)
+	if main == "" {
+		return false
+	}
+	base := g.DefaultBase(main)
+	in := func(commit string) bool {
+		_, err := g.run(dir, "merge-base", "--is-ancestor", "HEAD", commit)
+		return err == nil
+	}
+	remote := "refs/remotes/origin/" + base
+	if in(remote) || head != "" && in(head) {
+		return true
+	}
+	return g.Fetch(main, base) == nil && in(remote) || head != "" && g.Fetch(main, head) == nil && in(head)
+}
+
 // CheckedOut implements vcs.VCS.
 func (g Git) CheckedOut(main, branch string) string {
 	out, err := g.run(main, "worktree", "list", "--porcelain")

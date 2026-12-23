@@ -19,6 +19,7 @@
 # The ready notification, and the workspace's stage tokens. Default true.
 # notify = true
 # visual = true
+# panels = true           # the cycle and map panels open beside the implementer: y there answers the gates
 
 # The screen: auto opens a task in its own workspace when the multiplexer has groups (herdr), else in a tab; tabs
 # always uses tabs. wip_limit: tasks of an epic open at once before `open` warns; park_hours: idle hours before

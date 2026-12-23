@@ -143,9 +143,12 @@ func (f *Tracker) PR(_ context.Context, repo string, n int) (tracker.PR, error) 
 }
 
 // PRState implements tracker.Issues.
-func (f *Tracker) PRState(_ context.Context, wt string) string {
+func (f *Tracker) PRState(_ context.Context, wt string) (state, head string) {
 	f.call("pr-state " + wt)
-	return f.States[wt]
+	if f.States[wt] == "" {
+		return "", ""
+	}
+	return f.States[wt], "pr-head"
 }
 
 // NewEpicIssue implements tracker.Issues.

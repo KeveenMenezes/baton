@@ -66,10 +66,10 @@ func TestIssues(t *testing.T) {
 func TestPRState(t *testing.T) {
 	g, _ := fake(t, "GH_TOKEN=x")
 	d := repo(t) // on feat/5/x
-	if s := g.PRState(context.Background(), d); s != "MERGED" {
-		t.Errorf("PRState = %q", s)
+	if s, head := g.PRState(context.Background(), d); s != "MERGED" || head != "abc123" {
+		t.Errorf("PRState = %q %q", s, head)
 	}
-	if s := g.PRState(context.Background(), t.TempDir()); s != "" {
+	if s, _ := g.PRState(context.Background(), t.TempDir()); s != "" {
 		t.Errorf("not a repo: %q", s)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,7 +29,10 @@ type Notes interface {
 	Log(line string)                       // a Log line (the Next step block follows)
 	SessionExists(uuid string) bool        // the agent runtime has a transcript for that session
 	Cycle() cycle.Snapshot                 // the cycle files, read now
+	ReviewWaits(on bool) bool              // a fresh review waits for the running reviewer (true: it did not before)
 	SetEnvBlocked(problems []string) error // the state's env_blocked (empty: the tester may start)
+	Heads() string                         // the worktrees' commits now, "<repo>@<sha> …"
+	SetReviewing(heads string) error       // the commits the reviewer was given ("": no reviewer has any)
 }
 
 // Task is the task the effects are for.
@@ -131,7 +135,8 @@ func (s *Service) run(ctx context.Context, t Task, kind string, a []string) erro
 	return nil
 }
 
-// exit: done and discarded offer task close (the Desk asks, or closes with yes); paused parks the task.
+// exit: done and discarded close the task (the Desk, which asks only about unmerged code and never with yes); paused
+// parks it.
 // Ported from cycle_exit (dotfiles task/cycle.sh).
 func (s *Service) exit(ctx context.Context, t Task, stage string, yes bool) error {
 	switch stage {
@@ -173,20 +178,26 @@ func (s *Service) startTester(ctx context.Context, t Task) error {
 	if s.Preflight != nil {
 		problems = s.Preflight(ctx, t)
 	}
+	was := t.Notes.Cycle().State.EnvBlocked
+	var back error
+	if len(problems) == 0 && s.Roles {
+		// env_blocked is emptied only after the tester has its briefing: a start that failed keeps it waiting, and
+		// baton watch tries again
+		if err := s.brief(ctx, t, model.RoleTester, "test"); errors.Is(err, errHandBack) {
+			back = handBackAs{cycle.Effect{"brief", string(model.RoleTester), "test"}}
+		} else if err != nil {
+			problems = []string{err.Error()}
+		}
+	}
 	if err := t.Notes.SetEnvBlocked(problems); err != nil {
 		s.Warn("could not write the preflight of " + t.ID + ": " + err.Error())
 	}
 	if len(problems) > 0 {
-		t.Notes.Log(fmt.Sprintf("check: blocked: env — %s (%s preflight %s when fixed)", strings.Join(problems, ";"), s.prog(), t.ID))
-		return nil
+		if !slices.Equal(was, problems) { // baton watch asks again on every tick
+			t.Notes.Log(fmt.Sprintf("check: blocked: env — %s (the tester starts when it is fixed)", strings.Join(problems, ";")))
+		}
 	}
-	if !s.Roles {
-		return nil
-	}
-	if err := s.brief(ctx, t, model.RoleTester, "test"); errors.Is(err, errHandBack) {
-		return handBackAs{cycle.Effect{"brief", string(model.RoleTester), "test"}}
-	}
-	return nil
+	return back
 }
 
 // Relabel is relabel for `visual report`.
@@ -218,7 +229,7 @@ func (s *Service) notifyReady(ctx context.Context, t Task, next, kind string) {
 	if kind == "plan" {
 		next = "plan"
 	}
-	_ = s.Mux.Notify(ctx, short+" ready: "+next, ws+" — y in its cycle panel", "request")
+	_ = s.Mux.Notify(ctx, short+" ready: "+next, ws+" — y in its cycle panel or hub", "request")
 }
 
 func (s *Service) name(t Task, r model.Role) string {
@@ -276,16 +287,28 @@ func (s *Service) parkRole(ctx context.Context, t Task, r model.Role) {
 }
 
 // roles: the role of the new stage gets its briefing (started if needed; a fresh reviewer for each check); leaving
-// the check parks the reviewer and the tester. Ported from cycle_roles (dotfiles task/cycle.sh).
+// the check parks the reviewer and the tester. check → check is a fresh review of new commits: a reviewer still at work
+// keeps it waiting (Notes.ReviewWaits; baton watch asks again). Ported from cycle_roles (dotfiles task/cycle.sh).
 func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) error {
 	if !s.Roles {
 		return nil
+	}
+	if next != model.StageCheck {
+		t.Notes.ReviewWaits(false)
 	}
 	nr := cycle.RoleOf(next)
 	var place placement
 	if nr != "" {
 		var err error
-		if place, err = s.place(ctx, t); err != nil {
+		if place, err = s.place(ctx, t); err != nil && !errors.Is(err, errHandBack) || place.down {
+			// nothing is touched: a review that cannot start stays pending
+			s.Warn(fmt.Sprintf("could not start the %s of %s", nr, t.ID))
+			if nr == model.RoleReviewer {
+				t.Notes.ReviewWaits(true)
+			}
+			return err
+		}
+		if err != nil {
 			return err // before anything is done: the bash runs the whole effect
 		}
 	}
@@ -296,16 +319,33 @@ func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) err
 	if nr == "" {
 		return nil
 	}
-	if nr == model.RoleReviewer && prev != model.StageCheck {
+	if nr == model.RoleReviewer {
 		if old := t.Notes.Field("session_reviewer"); old != "" {
 			closed, ok := s.freshReviewer(ctx, t, place, old)
 			if !ok {
-				t.Notes.Log(fmt.Sprintf("check: the previous reviewer is still busy; the fresh review waits (%s stage %s check again when it is idle)", s.prog(), t.ID))
+				if t.Notes.ReviewWaits(true) {
+					s.Warn(fmt.Sprintf("the reviewer of %s is still at work: the fresh review waits", t.ID))
+					t.Notes.Log("check: the previous reviewer is still busy; the fresh review starts when it stops")
+				}
 				return nil
 			}
 			_ = t.Notes.SetField("previous_reviewer", previousReviewers(t.Notes.Field("previous_reviewer"), old, closed))
 			_ = t.Notes.DelField("session_reviewer")
 		}
+		if prev == model.StageCheck {
+			s.parkRole(ctx, t, model.RoleTester) // it tests again after the review
+		}
+		heads := t.Notes.Heads() // before the briefing: a commit made meanwhile belongs to the next review
+		err := s.briefAt(ctx, t, place, nr, string(next))
+		if err != nil { // the next try starts afresh: no session to make way for
+			_ = t.Notes.DelField("session_reviewer")
+			heads = ""
+		}
+		if werr := t.Notes.SetReviewing(heads); werr != nil {
+			s.Warn("could not write what the reviewer of " + t.ID + " looks at: " + werr.Error())
+		}
+		t.Notes.ReviewWaits(err != nil)
+		return err
 	}
 	return s.briefAt(ctx, t, place, nr, string(next))
 }
@@ -327,6 +367,9 @@ func previousReviewers(prevs, old, closed string) string {
 // one closes; a working or blocked reviewer is left alone (false). It returns the session of the agent that made way
 // ("" when none ran): after a /clear it is not old. Ported from cycle_fresh_reviewer (task/cycle.sh).
 func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, old string) (string, bool) {
+	if _, err := s.Mux.Snapshot(ctx); err != nil {
+		return "", false // nobody knows whether it works
+	}
 	a, ok := s.agentOf(ctx, old)
 	if !ok { // after a /clear the old reviewer runs a new session under the same name: it makes way too
 		if b, found, err := s.Mux.Agent(ctx, s.name(t, model.RoleReviewer)); err == nil && found {
@@ -337,7 +380,6 @@ func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, ol
 		return "", true
 	}
 	if st := s.statusOf(ctx, a); mux.Busy(st) {
-		s.Warn(fmt.Sprintf("the reviewer of %s is %s: the fresh review waits", t.ID, st))
 		return "", false
 	}
 	rt, err := s.roleTab(ctx, t, place, model.RoleReviewer)
@@ -367,21 +409,28 @@ func (s *Service) brief(ctx context.Context, t Task, r model.Role, what string) 
 	return s.briefAt(ctx, t, place, r, what)
 }
 
+// briefAt fails when the role did not get its briefing (warned here): the caller keeps what makes it try again.
 func (s *Service) briefAt(ctx context.Context, t Task, place placement, r model.Role, what string) error {
+	notStarted := fmt.Errorf("could not start the %s of %s", r, t.ID)
 	if place.down {
-		s.Warn(fmt.Sprintf("could not start the %s of %s", r, t.ID))
-		return nil
+		s.Warn(notStarted.Error())
+		return notStarted
 	}
 	snap := t.Notes.Cycle()
 	// the reviewer's / tester's tab comes to the front when the user moved the stage
 	focus := (r == model.RoleReviewer || r == model.RoleTester) && lastBy(snap.State) == "user"
 	name, err := s.roleUp(ctx, t, place, r, focus)
 	if err != nil {
-		s.Warn(fmt.Sprintf("could not start the %s of %s", r, t.ID))
-		return nil
+		s.Warn(notStarted.Error())
+		return notStarted
 	}
-	if s.Mux.Prompt(ctx, name, cycle.Briefing(t.ID, what, t.Notes.Cycle(), s.Env.Brief[string(r)])+s.Env.BriefSuffix) != nil {
+	now := t.Notes.Cycle()
+	if what == "test" {
+		now.State.EnvBlocked = nil // the preflight passed: the caller empties it once the tester has this
+	}
+	if s.Mux.Prompt(ctx, name, cycle.Briefing(t.ID, what, now, s.Env.Brief[string(r)])+s.Env.BriefSuffix) != nil {
 		s.Warn("could not brief " + name)
+		return errors.New("could not brief " + name)
 	}
 	if place.headless {
 		t.Notes.Log(fmt.Sprintf("cycle: %s → %s (%s): briefing printed (no multiplexer)", what, r, name))

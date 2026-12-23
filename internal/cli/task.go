@@ -19,6 +19,8 @@ type env struct {
 	st        *store.Store
 	out, errw io.Writer
 	cwd       string
+	autoClose bool   // a task finished upstream closes too (epic sync, the watch; not while new creates it)
+	exitNote  string // what the close of a finished task did, for the closing message (desk.Exit)
 }
 
 func newEnv(out, errw io.Writer) (*env, error) {

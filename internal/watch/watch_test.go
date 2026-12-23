@@ -25,7 +25,10 @@ type steps struct {
 	ticks    []string
 	syncs    int
 	parks    int
+	notices  []Notice
 }
+
+func (s *steps) Settle(context.Context) []Notice { return s.notices }
 
 func (s *steps) EpicSync(context.Context) error {
 	s.mu.Lock()

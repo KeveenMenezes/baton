@@ -1,7 +1,7 @@
 [1mt-new[0m[38;2;107;107;107m  cycle[0m  [38;2;255;192;102mwiipo[0m
 
 [38;2;107;107;107m· build[0m[38;2;107;107;107m ─ [0m[38;2;107;107;107m· check[0m[38;2;107;107;107m ─ [0m[38;2;107;107;107m· ship[0m
-[38;2;255;192;102mstage not set[0m[38;2;107;107;107m: baton stage t-new <stage>[0m
+[38;2;255;192;102mstage not set[0m[38;2;107;107;107m: baton open t-new starts it in build[0m
 
 
 [38;2;107;107;107m[0m

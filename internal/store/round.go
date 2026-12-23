@@ -9,6 +9,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/model"
 )
 
 // What the cycle panel shows of a PR round: the colleagues' new comments, the PRs' state and the drafts waiting
@@ -18,7 +21,7 @@ import (
 type Round struct {
 	Present     bool      // pr.json is there and not empty
 	NewComments int       // by others, not sent to the implementer yet
-	Merged      bool      // any PR merged
+	Merged      bool      // the round's pull requests are all merged (cycle.Merged)
 	Stale       bool      // the last sync failed
 	At          time.Time // pr.json's mtime
 }
@@ -27,6 +30,7 @@ type prFile struct {
 	PRs []struct {
 		Me       string `json:"me"`
 		Merged   bool   `json:"merged"`
+		MergedAt string `json:"merged_at"`
 		Comments []struct {
 			ID     any    `json:"id"` // a string; any so that an odd id does not hide the round
 			Author string `json:"author"`
@@ -36,7 +40,7 @@ type prFile struct {
 }
 
 // PRRound reads the round. Ported from pr_new_comments and the PR lines of cycle_frame (dotfiles task/cycle.sh).
-func PRRound(dir string) Round {
+func PRRound(dir string, st model.State) Round {
 	var r Round
 	p := Path(dir, PRFile)
 	fi, err := os.Stat(p)
@@ -56,14 +60,16 @@ func PRRound(dir string) Round {
 		}
 	}
 	r.Stale = f.Stale
+	prs := make([]model.PR, 0, len(f.PRs))
 	for _, pr := range f.PRs {
-		r.Merged = r.Merged || pr.Merged
+		prs = append(prs, model.PR{Merged: pr.Merged, MergedAt: pr.MergedAt})
 		for _, c := range pr.Comments {
 			if c.Author != pr.Me && !seen[fmt.Sprint(c.ID)] {
 				r.NewComments++
 			}
 		}
 	}
+	r.Merged = cycle.Merged(st, prs)
 	return r
 }
 

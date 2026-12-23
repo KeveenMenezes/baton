@@ -204,6 +204,7 @@ func (e *env) epicSyncCmd(ctx context.Context, args []string) error {
 			}
 		}
 	}
+	e.autoClose = true
 	e.epicSync(ctx, refs, host.Getenv("TASK_NO_AUTOPARK") != "1")
 	if len(refs) > 0 {
 		e.info(fmt.Sprintf("%d task(s) synced", len(refs)))
@@ -310,7 +311,7 @@ func (e *env) ghSyncEpic(ctx context.Context, epic, ref string) {
 				e.warn(err.Error())
 			}
 		}
-		e.markDoneIfFinished(r, s.State)
+		e.markDoneIfFinished(r, memory.FrontMatter(t, "upstream_state"), s.State)
 	}
 }
 

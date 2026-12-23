@@ -15,6 +15,7 @@ import (
 	"github.com/KeveenMenezes/baton/internal/board"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/mux"
+	mfake "github.com/KeveenMenezes/baton/internal/mux/fake"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tracker"
 	tfake "github.com/KeveenMenezes/baton/internal/tracker/fake"
@@ -59,6 +60,7 @@ func newLifeWorld(t *testing.T, extra map[string]string) *lifeWorld {
 			w.spawned = append(w.spawned, strings.Join(args, " "))
 			return nil
 		}}
+	host.Mux = &mfake.Mux{} // a screen that answers: nothing closes when it does not
 	return w
 }
 
@@ -231,7 +233,7 @@ func TestNewAddRepoClose(t *testing.T) {
 	w.vcs.Dirt = map[string]int{}
 	w.tr.States = map[string]string{filepath.Join(d, "api"): "MERGED"}
 	out = ok(w.run("close", "fix-login", "--yes"))
-	if !strings.Contains(out, "1 branch(es) without a merged PR") || !strings.Contains(out, "yes (MERGED)") ||
+	if !strings.Contains(out, "1 branch(es) not merged") || !strings.Contains(out, "yes (MERGED)") ||
 		!strings.Contains(out, "task closed: fix-login") {
 		t.Errorf("close:\n%s", out)
 	}
@@ -286,6 +288,7 @@ func TestCloseKeepsDiscardedAndFailures(t *testing.T) {
 func TestCloseWithoutScreenRefusesAWorkingAgent(t *testing.T) {
 	state := t.TempDir()
 	w := newLifeWorld(t, map[string]string{"TASK_TRACKER": "0", "BATON_MUX": "none", "BATON_STATE_DIR": state})
+	host.Mux = nil // the one BATON_MUX names
 	ok := must(t)
 	ok(w.run("new", "-", "busy", "--repo", "api", "--no-open"))
 	d := filepath.Join(w.root, "busy")

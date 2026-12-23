@@ -83,6 +83,8 @@ type stateJSON struct {
 	EnvBlocked   []string         `json:"env_blocked"`
 	Check        *string          `json:"check"`
 	CheckWhy     *string          `json:"check_why"`
+	Reviewing    string           `json:"reviewing"`
+	Reviewed     string           `json:"reviewed"`
 }
 
 func str(p *string) string {
@@ -98,7 +100,8 @@ func stateOf(path string, v *jv) (model.State, error) {
 		return model.State{}, err
 	}
 	st := model.State{Stage: model.Stage(str(j.Stage)), Rounds: j.Rounds, PlanApproved: j.PlanApproved,
-		CheckPhase: str(j.CheckPhase), EnvBlocked: j.EnvBlocked, Check: str(j.Check), CheckWhy: j.CheckWhy}
+		CheckPhase: str(j.CheckPhase), EnvBlocked: j.EnvBlocked, Check: str(j.Check), CheckWhy: j.CheckWhy,
+		Reviewing: j.Reviewing, Reviewed: j.Reviewed}
 	for _, t := range j.StageLog {
 		st.StageLog = append(st.StageLog, model.Transition{Stage: model.Stage(str(t.Stage)), From: model.Stage(str(t.From)),
 			Stamp: model.Stamp{At: t.At, TS: t.TS}, By: t.By})
@@ -145,6 +148,7 @@ func stateValue(st model.State, stage bool) *jv {
 	} else {
 		o.opt("check_why", jnull)
 	}
+	o.opt("reviewing", jstr(st.Reviewing)).opt("reviewed", jstr(st.Reviewed))
 	return o
 }
 

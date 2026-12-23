@@ -7,6 +7,7 @@ package tmux
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -69,7 +70,12 @@ func (m Mux) cmd(ctx context.Context, stdin string, args ...string) (string, err
 		c.Stdin = strings.NewReader(stdin)
 	}
 	if err := c.Run(); err != nil {
-		if msg := strings.TrimSpace(errOut.String()); msg != "" {
+		msg := strings.TrimSpace(errOut.String())
+		if errors.Is(err, exec.ErrNotFound) || strings.HasPrefix(msg, "no server running on") ||
+			strings.HasPrefix(msg, "error connecting to") && strings.Contains(msg, "No such file") {
+			return "", fmt.Errorf("tmux %s: %w (%s)", args[0], mux.ErrNotRunning, cmp.Or(msg, err.Error()))
+		}
+		if msg != "" {
 			return "", fmt.Errorf("tmux %s: %s", args[0], msg)
 		}
 		return "", fmt.Errorf("tmux %s: %w", args[0], err)

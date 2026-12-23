@@ -2,8 +2,12 @@ package herdr
 
 import (
 	"context"
+	"errors"
+	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/KeveenMenezes/baton/internal/mux"
 )
 
 func TestSnapshot(t *testing.T) {
@@ -38,5 +42,24 @@ func TestSnapshotMissing(t *testing.T) {
 	s, err := New(filepath.Join(t.TempDir(), "nope")).Snapshot(context.Background())
 	if err == nil || len(s.Agents)+len(s.Tabs)+len(s.Workspaces) != 0 {
 		t.Errorf("err %v, snapshot %+v", err, s)
+	}
+}
+
+// Only "no server" and "not installed" say that nothing is on screen.
+func TestSnapshotNotRunning(t *testing.T) {
+	for _, c := range []struct {
+		name, errOut string
+		err          error
+		want         bool
+	}{
+		{"no server", `{"id":"x","error":{"code":"server_not_running","message":"no herdr server is running at /s"}}`, errors.New("exit status 1"), true},
+		{"not installed", "", &exec.Error{Name: "herdr", Err: exec.ErrNotFound}, true},
+		{"other", `{"id":"x","error":{"code":"timeout"}}`, errors.New("exit status 1"), false},
+	} {
+		m := New("")
+		m.run = func(context.Context, []string) ([]byte, []byte, error) { return nil, []byte(c.errOut), c.err }
+		if _, err := m.Snapshot(context.Background()); err == nil || errors.Is(err, mux.ErrNotRunning) != c.want {
+			t.Errorf("%s: %v", c.name, err)
+		}
 	}
 }

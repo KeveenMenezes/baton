@@ -4,7 +4,7 @@ $ task stage t1
 -- stdout
 
 -- stderr (sorted)
-[38;2;41;184;219m▸[0m t1: stage not set (task stage t1 <stage>)
+[38;2;41;184;219m▸[0m t1: stage not set (task open t1 starts it in build)
 -- files of t1
 == TASK.md
 ---

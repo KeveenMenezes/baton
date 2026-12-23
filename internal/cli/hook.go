@@ -361,19 +361,17 @@ func hookStop(h *hookEnv, w *bytes.Buffer) error {
 	if moved || store.NextChanged(dir, key, memory.FirstLine(text)) {
 		return nil // the agent did its part already: a reminder is a turn for nothing
 	}
+	if stage == "" {
+		return nil // open starts the build; a review task has no stage on purpose
+	}
 	if first, err := store.Remind(dir, key); err != nil || !first {
 		return err
 	}
-	var reason string
-	if stage == "" {
-		reason = "Task cycle: this task has no stage yet. Before you stop, propose one with task ready . <stage> --note \"<why>\", judging only the development work (plan written? code done? tests passing? QA running?), never the PR or the Azure/GitHub state. Then stop."
-	} else {
-		mapClause := ""
-		if fi, err := os.Stat(store.Path(dir, store.MapFile)); err == nil && fi.Size() > 0 {
-			mapClause = ", set the statuses of the change map nodes you worked on (task map . set <node> doing|done|failed)"
-		}
-		reason = fmt.Sprintf("Task cycle (stage %s, round %d): before you stop, rewrite the first line of TASK.md's Next step: one sentence in English on where it stands and what comes next (the block under it is written by task; talk to the user in their own language)%s, and if the %s work is done call task ready . <next> --note \"<what is done>\". If nothing changed, just stop.", stage, st.Rounds, mapClause, stage)
+	mapClause := ""
+	if fi, err := os.Stat(store.Path(dir, store.MapFile)); err == nil && fi.Size() > 0 {
+		mapClause = ", set the statuses of the change map nodes you worked on (task map . set <node> doing|done|failed)"
 	}
+	reason := fmt.Sprintf("Task cycle (stage %s, round %d): before you stop, rewrite the first line of TASK.md's Next step: one sentence in English on where it stands and what comes next (the block under it is written by task; talk to the user in their own language)%s, and if the %s work is done call task ready . <next> --note \"<what is done>\". If nothing changed, just stop.", stage, st.Rounds, mapClause, stage)
 	reason = cycle.Named(reason, prog())
 	if lint := h.lintLine(note); lint != "" {
 		reason += " Also: " + lint + ". Move long sections (PR reviews, inventories) to analises/*.md with a link; keep Next step short."

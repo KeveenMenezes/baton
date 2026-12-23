@@ -4,7 +4,7 @@ $ task stage t1 --check yes: risky
 -- stdout
 
 -- stderr (sorted)
-[38;2;41;184;219m▸[0m t1: build · ready for build (task stage t1 build)
+[38;2;41;184;219m▸[0m t1: build · ready for build (y in its cycle panel or hub)
 -- files of t1
 == TASK.md
 ---

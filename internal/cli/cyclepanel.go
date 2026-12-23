@@ -40,7 +40,7 @@ func (e *env) cycleData(r store.Ref) cyclepanel.Data {
 	d.HasRev = nonEmpty(store.Path(dir, "review.json"))
 	d.Map, _ = e.st.Map(dir)
 	d.HasMap = nonEmpty(store.Path(dir, "map.json"))
-	rd := store.PRRound(dir)
+	rd := store.PRRound(dir, d.State)
 	d.PR = cyclepanel.PR{Present: rd.Present, NewComments: rd.NewComments, Merged: rd.Merged, Stale: rd.Stale, StaleSince: rd.At}
 	d.Drafts, d.Replies, d.Nudge = store.Drafts(dir)
 	text, _ := store.ReadNote(r.Note)

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/KeveenMenezes/baton/internal/agent"
 	"github.com/KeveenMenezes/baton/internal/memory"
+	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tracker"
 )
@@ -47,8 +49,12 @@ func runRelink(args []string, out, errw io.Writer) error {
 		return err
 	}
 	id = r.ID
+	on, err := e.busyOnScreen(r, true, "")
+	if err != nil && !errors.Is(err, mux.ErrNotRunning) {
+		return fmt.Errorf("%s: nothing changed, cannot tell whether an agent works: %w", id, err)
+	}
 	var busy []string
-	for _, b := range e.busyOnScreen(r, true, "") {
+	for _, b := range on {
 		if strings.HasPrefix(b, "agent: ") {
 			busy = append(busy, strings.TrimPrefix(b, "agent: "))
 		}

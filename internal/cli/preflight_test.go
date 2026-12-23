@@ -58,7 +58,7 @@ func TestPreflight(t *testing.T) {
 	host.Preflight = func(string) []string { return []string{"tunnel down"} }
 	writeState(t, dir, `{"stage":"check","check_phase":"test","env_blocked":["x"]}`)
 	ok(run("preflight", "."))
-	if !strings.Contains(taskNote(t, dir), "check: blocked: env — tunnel down (task preflight t1 when fixed)") {
+	if !strings.Contains(taskNote(t, dir), "check: blocked: env — tunnel down (the tester starts when it is fixed)") {
 		t.Errorf("TASK.md\n%s", taskNote(t, dir))
 	}
 

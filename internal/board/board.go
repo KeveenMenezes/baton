@@ -19,6 +19,8 @@ type Task struct {
 	Accept         string                  // "N/M" passing; "" when the task has no criteria
 	State          model.State             // in today's words; zero when the task has none
 	IdleS          int64
+	Merged         bool     // in ship, and the round's pull requests are all merged
+	NotClosed      bool     // finished, its worktrees still there
 	Worktrees      []string // with --pr: the worktrees whose PR lines status shows
 }
 

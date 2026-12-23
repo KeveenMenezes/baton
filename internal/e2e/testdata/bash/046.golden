@@ -4,7 +4,7 @@ $ task ready . ship --note evidence
 -- stdout
 
 -- stderr (sorted)
-[38;2;41;184;219m▸[0m t1: ready for ship (warning: acceptance 1/2 passing) — the user confirms with: task stage t1 ship
+[38;2;41;184;219m▸[0m t1: ready for ship (warning: acceptance 1/2 passing) — the user confirms it (y in its cycle panel or hub)
 -- files of t1
 == TASK.md
 ---
