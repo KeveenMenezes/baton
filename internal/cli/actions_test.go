@@ -14,7 +14,7 @@ import (
 func TestActions(t *testing.T) {
 	dir := t.TempDir()
 	self := filepath.Join(dir, "baton")
-	if err := os.WriteFile(self, []byte("#!/bin/sh\necho \"$BATON_PROG\" \"$@\"\n"), 0o755); err != nil {
+	if err := os.WriteFile(self, []byte("#!/bin/sh\necho \"$BATON_PROG\" \"$@\"\n[ \"$BATON_QUIET\" = 1 ] || echo loud\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	saved := host
@@ -28,6 +28,12 @@ func TestActions(t *testing.T) {
 		if out, err := a.Run(context.Background(), strings.Fields(args)...); err != nil || strings.TrimSpace(out) != "task "+args {
 			t.Errorf("%s = %q %v", args, out, err)
 		}
+	}
+	var b strings.Builder
+	c := a.Interactive("open", "t1") // on the terminal: not quiet
+	c.SetStdout(&b)
+	if err := c.Run(); err != nil || b.String() != "task open t1\nloud\n" {
+		t.Errorf("interactive: %q %v", b.String(), err)
 	}
 	host.Self = nil
 	if got := e.actionsWith().(proc.Task).Bin; got != "baton" {

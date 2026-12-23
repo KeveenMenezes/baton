@@ -15,8 +15,9 @@ func selfBin() string {
 	return "baton"
 }
 
-// actionsWith is what the screens act through: this binary, with extra environment (TASK_STAGE_BY=user).
+// actionsWith is what the screens act through: this binary, with extra environment (TASK_STAGE_BY=user). What
+// runs off screen prints one status line (BATON_QUIET), the line the screen shows.
 func (e *env) actionsWith(extra ...string) tui.Actions {
 	env := append(host.Environ(), "BATON_PROG="+e.Prog)
-	return proc.Task{Bin: selfBin(), Env: append(env, extra...), Dir: e.cwd}
+	return proc.Task{Bin: selfBin(), Env: append(env, extra...), Dir: e.cwd, RunEnv: []string{quietVar + "=1"}}
 }

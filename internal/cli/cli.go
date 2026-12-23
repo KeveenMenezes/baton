@@ -27,8 +27,8 @@ func register(c Command) {
 	commands[c.Name] = c
 }
 
-// Run dispatches args to a command and returns the process exit code.
-func Run(args []string, out, errw io.Writer) int {
+// dispatch runs the command args name and returns the process exit code.
+func dispatch(args []string, out, errw io.Writer) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		help(out)
 		return 0

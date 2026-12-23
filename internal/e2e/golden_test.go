@@ -249,7 +249,7 @@ func TestGoldenBash(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v (record it with -bash <dotfiles>/bin/task)", file, err)
 		}
-		if got == string(want) {
+		if plainErr(got) == plainErr(string(want)) {
 			if why, ok := knownDiffs[st.name]; ok {
 				t.Errorf("step %d %q now matches the bash: drop it from knownDiffs (%s)", i+1, st.name, why)
 			}
@@ -262,9 +262,22 @@ func TestGoldenBash(t *testing.T) {
 			continue
 		}
 		failed++
-		t.Errorf("step %d %q differs from the bash (%s):\n%s", i+1, st.name, file, diffLines(string(want), got))
+		t.Errorf("step %d %q differs from the bash (%s):\n%s", i+1, st.name, file, diffLines(plainErr(string(want)), plainErr(got)))
 	}
 }
+
+// plainErr drops what the frozen goldens have and baton does not: the colors of stderr (baton prints none off a
+// terminal).
+func plainErr(s string) string {
+	head, rest, ok := strings.Cut(s, "-- stderr (sorted)\n")
+	if !ok {
+		return s
+	}
+	errs, files, _ := strings.Cut(rest, "-- files of t1\n")
+	return head + "-- stderr (sorted)\n" + sortedLines(sgr.ReplaceAllString(errs, "")) + "-- files of t1\n" + files
+}
+
+var sgr = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 // runStep runs one step and renders what is compared: stdout without its trailing newlines (the bash's echo of a
 // heredoc adds one; the parity scripts compared $(…) too, which drops them).

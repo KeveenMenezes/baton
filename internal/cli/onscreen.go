@@ -162,6 +162,39 @@ func (e *env) openOnScreen(r store.Ref, o openOpts) error {
 	return nil
 }
 
+// folderOnScreen focuses the workspace labeled as dir's base name, created with its shell in dir when there is none
+// (made true).
+func (e *env) folderOnScreen(dir string, focus bool) (made bool, err error) {
+	ctx, m := context.Background(), e.muxOf(e.errw)
+	if mux.IsHeadless(m) {
+		return false, errNotOnScreen
+	}
+	snap, err := m.Snapshot(ctx)
+	if err != nil {
+		return false, err
+	}
+	label, ws := filepath.Base(dir), ""
+	for _, w := range snap.Workspaces {
+		if w.Label == label {
+			ws = w.ID
+			break
+		}
+	}
+	if ws == "" {
+		if ws, _, _, err = m.CreateWorkspace(ctx, dir, label, ""); err != nil {
+			return false, err
+		}
+		made = true
+	}
+	if focus {
+		if err := m.Focus(ctx, mux.Focus{Workspace: ws}); err != nil {
+			return made, err
+		}
+		e.closePopup()
+	}
+	return made, nil
+}
+
 // closePopup: herdr's prefix+ctrl+p runs gh-dash with TASK_IN_POPUP=1; once a task is on screen the popup goes
 // (herdr kills what runs in it, this command included, so it is the last step). Ported from popup_close
 // (dotfiles bin/task).

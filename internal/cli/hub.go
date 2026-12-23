@@ -203,8 +203,8 @@ func (e *env) hubPreview(kind, key string, cols int) string {
 	return b.String()
 }
 
-// runHub is `hub` / `pick`. Ported from cmd_hub (task/hub.sh); --act and --toggle stay in the bash task (the
-// bash entry points, until Phase 5c).
+// runHub is `hub` / `pick`. Ported from cmd_hub (task/hub.sh): the screen, and
+// the text entry points.
 func runHub(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
@@ -271,6 +271,13 @@ func runHub(args []string, out, errw io.Writer) error {
 			}
 			return proc.Command(e.cwd, e.UI.Editor, r.Note)
 		},
+		Confirm: func(id string) ([]string, string) {
+			r, err := e.task(id)
+			if err != nil {
+				return nil, ""
+			}
+			return cyclepanel.Confirm(id, e.cycleData(r))
+		},
 		Pane: pane, Cols: max(cols, 80), Lines: max(lines, 24), Fixed: cols > 0 && lines > 0,
 	}
 	m.Autopark = e.autoparker(pane) // the popup runs it once on start, as hub_autopark; the pane on its timer
@@ -296,6 +303,6 @@ func runHub(args []string, out, errw io.Writer) error {
 func become(c tea.ExecCommand, out, errw io.Writer) error {
 	c.SetStdin(host.Stdin)
 	c.SetStdout(out)
-	c.SetStderr(errw)
+	c.SetStderr(rawWriter(errw))
 	return c.Run()
 }

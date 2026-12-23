@@ -15,6 +15,8 @@ type Task struct {
 	Bin string   // the binary, default baton
 	Env []string // the environment (nil: the process's)
 	Dir string   // the working folder ("" : the process's)
+	// RunEnv is added to Env for Run only: a command on the terminal does not get it.
+	RunEnv []string
 }
 
 func (t Task) cmd(ctx context.Context, args []string) *exec.Cmd {
@@ -31,6 +33,9 @@ func (t Task) cmd(ctx context.Context, args []string) *exec.Cmd {
 func (t Task) Run(ctx context.Context, args ...string) (string, error) {
 	c := t.cmd(ctx, args)
 	c.Stdin = nil
+	if len(t.RunEnv) > 0 {
+		c.Env = append(c.Environ(), t.RunEnv...)
+	}
 	out, err := c.CombinedOutput()
 	return string(out), err
 }

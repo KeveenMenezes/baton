@@ -143,7 +143,10 @@ The task's life cycle (`open`, `park`, `autopark`, `agent`, `bg`, `run-tab`, `pa
 command each in `internal/cli`, over `internal/screen` (ADR 0011); `internal/cli/onscreen.go` builds the
 `screen.Service` and implements `screen.Desk` (the notes, the Log, the commands a pane runs). The epic's controller
 starts there too (`screen.Service.Controller`). The screens of `internal/tui` act through `proc.Task`
-(`internal/cli/actions.go`): this binary, with `BATON_PROG` passed on. `internal/cli/host.go` holds what a command
+(`internal/cli/actions.go`): this binary, with `BATON_PROG` passed on. What they
+run off screen gets `BATON_QUIET=1` and answers with one status line (`internal/cli/quiet.go`), which the hub shows
+for 3 s or until the next key; only a failure takes its full screen. Off a terminal, stderr never has colors.
+`TestHubKeysReachTheCLI` runs what every hub key calls through the real parser. `internal/cli/host.go` holds what a command
 takes from the process (environment, working folder, clock, the yes/no prompt), so the commands are tested without
 one.
 
@@ -163,6 +166,7 @@ with its source.
 | `BATON_EFFECTS` | tests: file the effects are appended to, besides being run |
 | `BATON_EFFECTS_ONLY` | tests: `1` records the effects without running them |
 | `BATON_PROG` | the program name in messages (`task` when run as the `task` link) |
+| `BATON_QUIET` | `1`: one status line on stderr, warnings first (or the error); set by the screens for the actions they run, dropped from what the command starts |
 | `BATON_LOG_KEEP` / `TASK_LOG_KEEP` | Log entries a note keeps (default 8) |
 | `TASK_MD_MAX_KB` / `EPIC_MD_MAX_KB` | note size limits for `lint` (12 / 10) |
 | `TASK_STAGE_BY` | who a stage move is recorded as (default `user`) |

@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -123,8 +124,17 @@ func model(f *tui.Fake, pane string) *Model {
 		},
 		Preview: func(_ context.Context, kind, key string, _, _ int) string { return "preview of " + kind + " " + key },
 		Act:     f,
-		Edit:    func(id string) tea.ExecCommand { return f.Interactive("edit", id) },
-		Pane:    pane, Cols: 120, Lines: 30, Fixed: true,
+		Confirm: func(id string) ([]string, string) {
+			switch id {
+			case "t-b":
+				return []string{"approve", id}, ""
+			case "t-e":
+				return []string{"stage", id, "done", "--yes"}, "check → done is not a usual step"
+			}
+			return nil, ""
+		},
+		Edit: func(id string) tea.ExecCommand { return f.Interactive("edit", id) },
+		Pane: pane, Cols: 120, Lines: 30, Fixed: true,
 		exec: func(c tea.ExecCommand, fn tea.ExecCallback) tea.Cmd {
 			return func() tea.Msg { return fn(c.Run()) }
 		},
@@ -150,16 +160,14 @@ func TestKeys(t *testing.T) {
 		ask      string
 	}{
 		{"down", "task:t-b", nil, ""},
-		{"y", "task:t-b", []string{"cycle t-b --key y"}, ""},
-		{"enter", "task:t-b", nil, ""}, // the output, until a key
+		{"y", "task:t-b", []string{"approve t-b"}, ""}, // its line does not stop the next key
 		{"h", "task:t-b", []string{"cycle t-b --history"}, ""},
 		{"p", "task:t-b", nil, "park t-b?"},
 		{"n", "task:t-b", nil, ""}, // no
 		{"p", "task:t-b", nil, "park t-b?"},
 		{"y", "task:t-b", []string{"park t-b"}, ""},
-		{"q", "task:t-b", nil, ""}, // the output goes
 		{"x", "task:t-b", nil, "close t-b (checks, worktrees go, branches stay)?"},
-		{"esc", "task:t-b", nil, ""},
+		{"y", "task:t-b", []string{"close t-b --yes"}, ""},
 		{"s", "task:t-b", nil, "stage for t-b › "},
 		{"down", "task:t-b", nil, "stage for t-b › "},
 		{"enter", "task:t-b", []string{"stage t-b check --yes"}, ""},
@@ -178,12 +186,10 @@ func TestKeys(t *testing.T) {
 		{"y", "task:t-a", []string{"autopark"}, ""},
 		{"up", "task:t-b", nil, ""},
 		{"up", "epic:e1", nil, ""},
-		{"S", "epic:e1", []string{"hub --act S epic e1"}, ""},
+		{"S", "epic:e1", []string{"epic sync e1"}, ""},
 		{"X", "epic:e1", nil, "close the epic e1 (archives it)?"},
 		{"y", "epic:e1", []string{"epic close e1"}, ""},
-		{"S", "epic:e1", []string{"hub --act S epic e1"}, ""},
-		{"esc", "epic:e1", nil, ""}, // the output goes
-		{"y", "epic:e1", nil, ""},   // nothing for y on an epic row
+		{"y", "epic:e1", nil, ""}, // nothing for y on an epic row
 	}
 	for i, s := range steps {
 		before := len(f.Called())
@@ -215,7 +221,8 @@ func TestBecome(t *testing.T) {
 		{[]string{"C"}, []string{"agent", "e1", "controller", "--focus"}},
 		{[]string{"n"}, []string{"new-wizard"}},
 		{[]string{"N"}, []string{"epic", "new"}},
-		{[]string{"/", "p", "/", "a", "enter"}, []string{"hub", "--act", "enter", "dir", "/h/p/a"}},
+		{[]string{"/", "n", "e", "w", " ", "t", "a", "s", "k", "enter"}, []string{"new-wizard"}},
+		{[]string{"/", "p", "/", "a", "enter"}, []string{"open", "/h/p/a"}},
 	}
 	for _, c := range cases {
 		f := &tui.Fake{}
@@ -338,5 +345,81 @@ func TestFrame(t *testing.T) {
 		if w := len([]rune(tui.Strip(l))); w > 60 {
 			t.Errorf("line wider than 60: %d", w)
 		}
+	}
+}
+
+// A success is one line that goes by itself or with the next key, which still acts; a failure takes the full screen
+// and its key only goes back; the history (asked for) is whole.
+func TestStatusAndErrors(t *testing.T) {
+	f := &tui.Fake{Out: map[string]string{"approve t-b": "table\n▸ t-b: plan approved\n", "park t-b": "why\n! busy\n",
+		"cycle t-b --history": "one\ntwo\n", "autopark --dry-run": ""},
+		Err: map[string]error{"park t-b": errors.New("exit status 1")}}
+	m := model(f, "")
+	tuitest.Drive(m, m.Init())
+	press := func(ks ...string) {
+		for _, k := range ks {
+			tuitest.Send(m, tuitest.Key(k))
+		}
+	}
+	has := func(what string, want, not []string) {
+		t.Helper()
+		fr := m.Frame()
+		for _, s := range want {
+			if !strings.Contains(fr, s) {
+				t.Errorf("%s: lacks %q:\n%s", what, s, fr)
+			}
+		}
+		for _, s := range not {
+			if strings.Contains(fr, s) {
+				t.Errorf("%s: has %q:\n%s", what, s, fr)
+			}
+		}
+	}
+	press("down", "y")
+	has("success", []string{"t-b: plan approved", "preview of"}, []string{"enter to go back", "table"})
+	old := m.statusN
+	press("y")
+	tuitest.Send(m, statusMsg{old}) // the first line's time is over: the second one stays
+	has("a later line", []string{"t-b: plan approved"}, nil)
+	tuitest.Send(m, statusMsg{m.statusN})
+	has("time over", nil, []string{"plan approved"})
+	press("y", "down")
+	has("next key", nil, []string{"plan approved"})
+	if sel(m) != "task:t-a" {
+		t.Errorf("the key after a success did not act: %s", sel(m))
+	}
+	press("y")
+	has("nothing proposed", []string{"t-a: nothing to confirm"}, []string{"enter to go back"})
+	press("A")
+	has("nothing to park", []string{"nothing to park"}, []string{"enter to go back"})
+	press("up", "p", "y")
+	has("failure", []string{"why", "busy", "enter to go back"}, nil)
+	press("down")
+	has("after a failure", []string{"preview of task t-b"}, []string{"enter to go back"})
+	press("h")
+	has("history", []string{"one", "two", "enter to go back"}, nil)
+	press("down")
+	if sel(m) != "task:t-a" || m.out != "" {
+		t.Errorf("the key after the history did not act: %s", sel(m))
+	}
+	tuitest.Send(m, execMsg{"edit t-a", errors.New("exit status 2")})
+	has("a failed command on the terminal", []string{"edit t-a: exit status 2", "enter to go back"}, nil)
+}
+
+// y on a step that is not a usual one asks first.
+func TestConfirmUnusual(t *testing.T) {
+	f := &tui.Fake{}
+	m := model(f, "e1")
+	tuitest.Drive(m, m.Init())
+	for i := 0; i < 10 && sel(m) != "task:t-e"; i++ {
+		tuitest.Send(m, tuitest.Key("down"))
+	}
+	tuitest.Send(m, tuitest.Key("y"))
+	if m.Ask() != "check → done is not a usual step; go anyway?" || len(f.Called()) != 0 {
+		t.Fatalf("ask %q calls %v", m.Ask(), f.Called())
+	}
+	tuitest.Send(m, tuitest.Key("y"))
+	if c := f.Called(); !slices.Equal(c, []string{"stage t-e done --yes"}) {
+		t.Errorf("calls %v", c)
 	}
 }

@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/mux"
@@ -15,9 +18,11 @@ import (
 // The task on screen: open, park, autopark, agent, bg, run-tab, panels (task-v2-lifecycle). The screen work is
 // internal/screen's; these parse the arguments and print.
 
+const openUsage = "open <id>|<folder> [--no-agent] [--no-focus]"
+
 func init() {
-	register(Command{Name: "open", Usage: "open <id> [--no-agent] [--no-focus]",
-		Summary: "the task on screen (its workspace or tab, the panels) with its implementer; unparks it", Run: runOpen})
+	register(Command{Name: "open", Usage: openUsage,
+		Summary: "the task on screen (its workspace or tab, the panels) with its implementer, unparked; or a folder's workspace", Run: runOpen})
 	register(Command{Name: "park", Usage: "park <id> [--force] [--reason TEXT]",
 		Summary: "closes the task's screen and keeps its sessions (open brings them back)", Run: runPark})
 	register(Command{Name: "autopark", Usage: "autopark [epic…] [--dry-run]",
@@ -49,13 +54,45 @@ func runOpen(args []string, out, errw io.Writer) error {
 		}
 	}
 	if id == "" {
-		return e.usage("open <id> [--no-agent] [--no-focus]")
+		return e.usage(openUsage)
+	}
+	if strings.Contains(id, "/") { // a folder (the hub's rows): no task id has a slash
+		return e.openFolder(id, o.Focus)
 	}
 	r, err := e.task(id)
 	if err != nil {
 		return err
 	}
 	return e.openOnScreen(r, o)
+}
+
+// openFolder focuses the workspace named after a folder, made there when missing; a task's folder opens the task.
+// Ported from hub_act's enter on a dir row (dotfiles task/hub.sh).
+func (e *env) openFolder(dir string, focus bool) error {
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(e.cwd, dir)
+	}
+	dir = filepath.Clean(dir)
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("no folder %s", dir)
+	}
+	if r, err := e.st.Task(".", dir); err == nil {
+		return e.openOnScreen(r, openOpts{Agent: true, Focus: focus})
+	}
+	made, err := e.folderOnScreen(dir, focus)
+	if errors.Is(err, errNotOnScreen) {
+		e.info("no screen: the folder is " + dir)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if made {
+		e.info("workspace created: " + filepath.Base(dir))
+	} else {
+		e.info("workspace: " + filepath.Base(dir))
+	}
+	return nil
 }
 
 func runPark(args []string, out, errw io.Writer) error {
@@ -123,8 +160,10 @@ func runAutopark(args []string, out, errw io.Writer) error {
 	s := e.screenOf()
 	for _, ep := range eps {
 		lines, _ := s.Autopark(context.Background(), ep, dry)
-		for _, l := range lines {
-			e.info(l)
+		for _, l := range lines { // the dry run's list is the output asked for
+			if _, err := fmt.Fprintln(out, l); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

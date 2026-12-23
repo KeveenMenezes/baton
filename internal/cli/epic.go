@@ -12,12 +12,13 @@ import (
 	"text/tabwriter"
 
 	"github.com/KeveenMenezes/baton/internal/agent"
+	"github.com/KeveenMenezes/baton/internal/board"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/store"
 	"github.com/KeveenMenezes/baton/internal/tracker"
 )
 
-const epicUsage = "epic list [--json] | open <epic> [--agent] [--no-focus] [--no-board] | sync [--all|<task>…] | " +
+const epicUsage = "epic list [--json] | open <epic> [--agent] [--no-focus] [--no-board] | sync [--all|<task>|<epic>…] | " +
 	"new --github owner/repo \"title\" | --local \"title\" | --azure <id> [--short S] | relayout <epic> | " +
 	"close <epic> [--close-issue] [--yes]"
 
@@ -171,22 +172,37 @@ func (e *env) epicOpen(args []string) error {
 	return nil
 }
 
-// epicSyncCmd: ported from epic_sync (dotfiles task/epic.sh).
+// epicSyncCmd syncs tasks, or an epic's active ones. Ported from epic_sync (dotfiles task/epic.sh).
 func (e *env) epicSyncCmd(ctx context.Context, args []string) error {
 	var refs []store.Ref
 	if len(args) == 0 || args[0] == "--all" {
 		refs = e.st.Tasks()
 	} else {
 		for _, a := range args {
-			r, err := e.task(a)
-			if err != nil {
+			if r, err := e.task(a); err == nil {
+				refs = append(refs, r)
+				continue
+			}
+			_, id, ok := e.st.Epic(a)
+			if !ok {
 				e.warn("task not found: " + a)
 				continue
 			}
-			refs = append(refs, r)
+			n := len(refs)
+			for _, r := range e.epicTasks(id) {
+				if t, err := store.ReadNote(r.Note); err == nil && board.Active(memory.TaskStatus(t)) == "active" {
+					refs = append(refs, r)
+				}
+			}
+			if len(refs) == n {
+				e.warn(e.epicLabel(id) + ": no active task to sync")
+			}
 		}
 	}
 	e.epicSync(ctx, refs, host.Getenv("TASK_NO_AUTOPARK") != "1")
+	if len(refs) > 0 {
+		e.info(fmt.Sprintf("%d task(s) synced", len(refs)))
+	}
 	return nil
 }
 

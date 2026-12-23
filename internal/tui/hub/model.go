@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -36,6 +37,8 @@ type Model struct {
 	// Preview is the preview of a row at a size.
 	Preview func(ctx context.Context, kind, key string, cols, lines int) string
 	Act     tui.Actions
+	// Confirm is what y confirms on a task: the command (nil: nothing is proposed) and why to ask first ("": do not).
+	Confirm func(id string) (args []string, why string)
 	// Edit is the editor on a task's note (e).
 	Edit func(id string) tea.ExecCommand
 	// Autopark runs the auto-park when its period is over: once on the popup's start, on the pane's timer.
@@ -67,7 +70,10 @@ type Model struct {
 	prevKey  string
 	showPrev bool
 	help     bool
-	out      string // an action's output, shown until a key
+	out      string // full screen: a failed action's output, or the history, shown until a key
+	outErr   bool   // out is a failure: the key that leaves it does nothing else
+	status   string // one line about the last action, shown until a key or statusFor
+	statusN  int
 	ask      *ask
 	gen      int
 	lastAuto time.Time
@@ -95,8 +101,35 @@ type loadedMsg struct {
 }
 type previewMsg struct{ key, text string }
 type refreshMsg struct{ gen int }
-type actedMsg struct{ out string }
-type execMsg struct{ err error }
+type statusMsg struct{ n int }
+type actedMsg struct {
+	args []string
+	out  string
+	err  error
+	full bool // show the output whole (the history)
+}
+type execMsg struct {
+	what string
+	err  error
+}
+
+// statusFor is how long the line of a successful action stays.
+const statusFor = 3 * time.Second
+
+// say puts one line in the info line; the command takes it away later.
+func (m *Model) say(s string) tea.Cmd {
+	m.statusN++
+	m.status = s
+	n := m.statusN
+	return tui.Tick(statusFor, func(time.Time) tea.Msg { return statusMsg{n} })
+}
+
+func (m *Model) fail(out string, err error) {
+	if strings.TrimSpace(out) == "" {
+		out = err.Error()
+	}
+	m.out, m.outErr = out, true
+}
 
 func (m *Model) trace(s string) {
 	if m.Trace != nil {
@@ -242,12 +275,31 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(append(cmds, m.load(Cached))...)
 	case actedMsg:
-		m.out = msg.out
-		if strings.TrimSpace(m.out) == "" {
-			m.out = ""
+		switch {
+		case msg.err != nil:
+			m.fail(msg.out, msg.err)
+		case msg.full && strings.TrimSpace(msg.out) != "":
+			m.out, m.outErr = msg.out, false
+			return m, nil
+		default:
+			s := tui.LastLine(msg.out)
+			if s == "" {
+				s = "done: " + strings.Join(msg.args, " ")
+			}
+			return m, tea.Batch(m.say(s), m.load(Cached))
 		}
 		return m, m.load(Cached)
+	case statusMsg:
+		if msg.n == m.statusN {
+			m.status = ""
+		}
+		return m, nil
+	case sayMsg:
+		return m, m.say(string(msg))
 	case execMsg:
+		if msg.err != nil {
+			m.fail("", fmt.Errorf("%s: %w", msg.what, msg.err))
+		}
 		return m, m.load(Cached)
 	case askMsg:
 		then := msg.then
@@ -284,9 +336,12 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if k == "ctrl+c" {
 		return m.quit()
 	}
+	m.status = "" // the key goes on to its own work
 	if m.out != "" {
 		m.out = ""
-		return m, nil
+		if m.outErr || m.ask != nil || k == "enter" || k == "esc" || k == "q" { // these only go back
+			return m, nil
+		}
 	}
 	if m.ask != nil {
 		return m.answer(msg)
@@ -378,30 +433,42 @@ func (m *Model) move(d int) {
 
 func (m *Model) listHeight() int { return max(1, m.Lines-3) }
 
-// run is an action off screen: its output is shown until a key, then the rows reload (fzf: execute + reload).
+// run is an action off screen, then the rows reload (fzf: execute + reload): a line when it worked, its whole
+// output when it failed.
 func (m *Model) run(args ...string) tea.Cmd {
 	return func() tea.Msg {
 		out, err := m.Act.Run(context.Background(), args...)
-		if err != nil && strings.TrimSpace(out) == "" {
-			out = err.Error()
+		return actedMsg{args: args, out: out, err: err}
+	}
+}
+
+// confirmProposal is y: it confirms the plan or the stage proposed, asking first when the step is not a usual one.
+func (m *Model) confirmProposal(id string) tea.Cmd {
+	return func() tea.Msg {
+		args, why := m.Confirm(id)
+		switch {
+		case len(args) == 0:
+			return sayMsg(id + ": nothing to confirm (no plan or stage proposed)")
+		case why != "":
+			return askMsg{q: why + "; go anyway?", then: args}
 		}
-		return actedMsg{out}
+		return m.run(args...)()
 	}
 }
 
 // term is a command on the terminal (an editor, a wizard, a role's agent in the pane), then a reload.
-func (m *Model) term(c tea.ExecCommand) tea.Cmd {
+func (m *Model) term(what string, c tea.ExecCommand) tea.Cmd {
 	run := m.exec
 	if run == nil {
 		run = tea.Exec
 	}
-	return run(c, func(err error) tea.Msg { return execMsg{err} })
+	return run(c, func(err error) tea.Msg { return execMsg{what, err} })
 }
 
 // become leaves the popup for a command on the terminal (fzf's become); the pane runs it and stays.
 func (m *Model) become(args ...string) (tea.Model, tea.Cmd) {
 	if m.Pane != "" {
-		return m, m.term(m.Act.Interactive(args...))
+		return m, m.term(strings.Join(args, " "), m.Act.Interactive(args...))
 	}
 	m.Become = args
 	return m.quit()
@@ -470,8 +537,10 @@ func (m *Model) enter() (tea.Model, tea.Cmd) {
 		return m.become("open", r.Key)
 	case "epic":
 		return m.become("epic", "open", r.Key)
-	case "dir", "new":
-		return m.become("hub", "--act", "enter", r.Kind, r.Key)
+	case "dir":
+		return m.become("open", r.Key)
+	case "new":
+		return m.become("new-wizard")
 	}
 	return m, nil
 }
@@ -497,25 +566,39 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 		return m.become("epic", "new")
 	case "A":
 		return m, func() tea.Msg {
-			out, _ := m.Act.Run(context.Background(), "autopark", "--dry-run")
+			args := []string{"autopark", "--dry-run"}
+			out, err := m.Act.Run(context.Background(), args...)
+			if err != nil {
+				return actedMsg{args: args, out: out, err: err}
+			}
+			if !strings.Contains(out, "would park") { // at most why some are kept
+				if out = tui.LastLine(out); out == "" {
+					out = "nothing to park"
+				}
+				return sayMsg(out)
+			}
 			return askMsg{out: out, q: "park these?", then: []string{"autopark"}}
 		}
 	}
 	switch k + ":" + kind {
 	case "y:task":
-		return m, m.run("cycle", id, "--key", "y")
+		return m, m.confirmProposal(id)
 	case "s:task":
 		st := []string{"build", "check", "ship", "done", "discarded", "paused"}
 		return m.pick("stage for "+id+" › ", st, nil, func(s string) tea.Cmd { return m.run("stage", id, s, "--yes") })
 	case "h:task":
-		return m, m.run("cycle", id, "--history")
+		return m, func() tea.Msg {
+			args := []string{"cycle", id, "--history"}
+			out, err := m.Act.Run(context.Background(), args...)
+			return actedMsg{args: args, out: out, err: err, full: true}
+		}
 	case "p:task":
 		return m.confirm("park "+id+"?", func() tea.Cmd { return m.run("park", id) })
 	case "x:task":
-		return m.confirm("close "+id+" (checks, worktrees go, branches stay)?", func() tea.Cmd { return m.run("close", id) })
+		return m.confirm("close "+id+" (checks, worktrees go, branches stay)?", func() tea.Cmd { return m.run("close", id, "--yes") })
 	case "e:task":
 		if m.Edit != nil {
-			return m, m.term(m.Edit(id))
+			return m, m.term("edit "+id, m.Edit(id))
 		}
 		return m, nil
 	case "R:task":
@@ -541,14 +624,14 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 			return func() tea.Msg {
 				out, err := m.Act.Run(context.Background(), "relink", id, t, "--rename")
 				if err != nil {
-					return actedMsg{out}
+					return actedMsg{args: []string{"relink", id, t}, out: out, err: err}
 				}
 				return askMsg{out: out, q: "apply it?", then: []string{"relink", id, t, "--rename", "--yes"}}
 			}
 		}}
 		return m, nil
 	case "S:epic":
-		return m, m.run("hub", "--act", "S", "epic", id)
+		return m, m.run("epic", "sync", id)
 	case "C:epic":
 		return m.become("agent", id, "controller", "--focus")
 	case "X:epic":
@@ -557,9 +640,11 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 	if kind == "" {
 		return m, nil
 	}
-	m.out = "nothing for " + k + " on a " + kind + " row"
-	return m, nil
+	return m, m.say("nothing for " + k + " on a " + kind + " row")
 }
+
+// sayMsg is a line to show with nothing else done.
+type sayMsg string
 
 // askMsg is a dry run's output followed by a y/N question (A, L).
 type askMsg struct {

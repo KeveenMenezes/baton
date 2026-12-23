@@ -43,6 +43,49 @@ func (k *Keys) run(args ...string) tea.Cmd {
 var picks = map[string]model.Stage{"b": model.StageBuild, "c": model.StageCheck, "s": model.StageShip,
 	"d": model.StageDone, "x": model.StageDiscarded, "p": model.StagePaused}
 
+// NothingToConfirm is y's answer when no plan or stage is proposed.
+const NothingToConfirm = "nothing to confirm (no plan or stage proposed)"
+
+// proposed is what y confirms: the plan, or a stage — the proposed one, or done in ship once the PR merged (there it
+// is information). Neither: nothing is proposed.
+func proposed(d Data) (plan bool, next model.Stage) {
+	st := d.State
+	switch {
+	case st.Ready != nil && st.Ready.Kind == "plan":
+		return true, ""
+	case st.Ready != nil && st.Ready.Next != "":
+		return false, st.Ready.Next
+	case st.Stage == model.StageShip && d.PR.Merged:
+		return false, model.StageDone
+	}
+	return false, ""
+}
+
+// unusual says why a move needs a second yes ("" when it is a usual step).
+func unusual(st model.State, target model.Stage) string {
+	if cycle.StepOK(st.Stage, target, st.Check != "no") {
+		return ""
+	}
+	from := string(st.Stage)
+	if from == "" {
+		from = "no stage"
+	}
+	return from + " → " + string(target) + " is not a usual step"
+}
+
+// Confirm is y outside the panel (the hub): the command that confirms what is proposed, nil when nothing is, and why
+// it should be asked first ("" for a usual step).
+func Confirm(id string, d Data) (args []string, why string) {
+	plan, next := proposed(d)
+	switch {
+	case plan:
+		return []string{"approve", id}, ""
+	case next == "":
+		return nil, ""
+	}
+	return []string{"stage", id, string(next), "--yes"}, unusual(d.State, next)
+}
+
 // Key handles one key; the command it returns sets the message line.
 func (k *Keys) Key(key string) tea.Cmd {
 	now := k.Now()
@@ -64,19 +107,14 @@ func (k *Keys) Key(key string) tea.Cmd {
 	} else {
 		switch key {
 		case "y":
-			if st.Ready != nil && st.Ready.Kind == "plan" {
+			plan, next := proposed(d)
+			if plan {
 				return k.run("approve", k.ID)
 			}
-			if st.Ready != nil {
-				target = st.Ready.Next
+			if next == "" {
+				return panel.Say(NothingToConfirm)
 			}
-			// in ship, a merged PR is information: y exits to done
-			if target == "" && st.Stage == model.StageShip && d.PR.Merged {
-				target = model.StageDone
-			}
-			if target == "" {
-				return panel.Say("nothing to confirm (no plan or stage proposed)")
-			}
+			target = next
 		case "g":
 			k.pending = "g"
 			return panel.Say("go to: b build · c check · s ship · d done · x discarded · p paused")
@@ -112,12 +150,8 @@ func (k *Keys) Key(key string) tea.Cmd {
 	}
 	why := ""
 	// (the picker is the user's explicit choice: no second press)
-	if key != "g" && !cycle.StepOK(st.Stage, target, st.Check != "no") {
-		from := string(st.Stage)
-		if from == "" {
-			from = "no stage"
-		}
-		why = from + " → " + string(target) + " is not a usual step"
+	if key != "g" {
+		why = unusual(st, target)
 	}
 	if why != "" && k.pending != key+string(target) {
 		k.pending = key + string(target)

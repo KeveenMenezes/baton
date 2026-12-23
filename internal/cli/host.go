@@ -22,9 +22,11 @@ import (
 // tests swap host for a fake.
 type Host struct {
 	Getenv func(string) string
-	Getwd  func() (string, error)
-	Now    func() time.Time
-	Stdin  io.Reader
+	// Unsetenv drops a variable from the process, so what a command starts does not inherit it (nil in the tests).
+	Unsetenv func(string)
+	Getwd    func() (string, error)
+	Now      func() time.Time
+	Stdin    io.Reader
 	// Ask puts a y/N question on the terminal; without one the answer is yes (the caller has already warned).
 	// Ported from cycle_ask (dotfiles task/cycle.sh).
 	Ask func(question string, errw io.Writer) bool
@@ -48,7 +50,7 @@ type Host struct {
 	Self func() (string, error)
 }
 
-var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols,
+var host = Host{Getenv: os.Getenv, Unsetenv: func(k string) { _ = os.Unsetenv(k) }, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols,
 	Tty: func() bool { return isTerminal(os.Stdin) }, Environ: os.Environ, Screen: ttyScreen, Append: appendLine, Touch: touch,
 	Self: os.Executable}
 

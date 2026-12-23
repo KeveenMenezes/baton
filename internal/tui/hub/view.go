@@ -169,6 +169,9 @@ func (m *Model) left(w int) []string {
 	if m.closed {
 		info += " (done tasks too)"
 	}
+	if m.status != "" {
+		info = "  " + strings.TrimSpace(tui.Strip(m.status))
+	}
 	if a := m.ask; a != nil && a.options == nil {
 		q := a.q
 		if a.input {
@@ -183,7 +186,14 @@ func (m *Model) left(w int) []string {
 		}
 		return append(out, cut("\033[38;2;255;192;102m"+q+tui.Reset, w))
 	}
-	out = append(out, cut(tui.Dim+info+tui.Reset, w))
+	color := tui.Dim
+	if m.status != "" {
+		color = tui.Cyan
+		if strings.HasPrefix(m.status, "! ") {
+			color = tui.Amber
+		}
+	}
+	out = append(out, cut(color+info+tui.Reset, w))
 	header := Header
 	if m.Pane != "" {
 		header = m.Label + PaneHeader
