@@ -80,7 +80,7 @@ func TestRender(t *testing.T) {
 	for name, o := range cases {
 		golden(t, name, Render(maps["diamond"], o))
 	}
-	golden(t, "render.empty", Render(cycle.Map{}, Options{Cols: 80, Title: "T", Color: true}))
+	golden(t, "render.empty", Render(cycle.Map{}, Options{Prog: "task", Cols: 80, Title: "T", Color: true}))
 	golden(t, "render.failed", Render(maps["failed"], Options{Cols: 100}))
 }
 

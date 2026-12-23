@@ -120,7 +120,7 @@ func (s *Service) Move(ctx context.Context, t Task, from, to Epic) string {
 		return fmt.Sprintf("%s: workspace now in %s", board.Label(t.ID), g)
 	}
 	if _, _, _, ok := live(snap, t); ok {
-		return fmt.Sprintf("on screen it stays where it is until it is opened again (task park %s, then task open %s)", t.ID, t.ID)
+		return fmt.Sprintf("on screen it stays where it is until it is opened again (%[2]s park %[1]s, then %[2]s open %[1]s)", t.ID, s.prog())
 	}
 	return ""
 }

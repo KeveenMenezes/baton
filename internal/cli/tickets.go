@@ -21,9 +21,12 @@ var workIDRx = regexp.MustCompile(`^([0-9]+)-`)
 
 // runTickets reads only the front matter: no screen, no network (gh-dash runs it on every start).
 // Ported from cmd_tickets (dotfiles bin/task).
-func runTickets(_ []string, out, errw io.Writer) error {
+func runTickets(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
+		return err
+	}
+	if _, err := e.parse("tickets", args, 0, nil); err != nil {
 		return err
 	}
 	for i := range e.st.Roots {

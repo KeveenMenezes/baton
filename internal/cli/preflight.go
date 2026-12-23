@@ -36,16 +36,12 @@ func runPreflight(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var id string
 	list := false
-	for _, a := range args {
-		if a == "--list" {
-			list = true
-		} else {
-			id = a
-		}
+	rest, err := e.parse("preflight <id|.> [--list]", args, 1, opts{"--list": &list})
+	if err != nil {
+		return err
 	}
-	r, err := e.task(id)
+	r, err := e.task(value(rest, 0))
 	if err != nil {
 		return err
 	}

@@ -214,7 +214,7 @@ func label(r row) string { return r[fLabel] }
 
 func (v view) pane(r row) mux.Pane {
 	return mux.Pane{ID: r[fPane], TabID: r[fWindow], WorkspaceID: r[fSession], Label: r[fPaneLabel],
-		AgentStatus: v.agents[r[fPane]].Status}
+		AgentStatus: v.agents[r[fPane]].Status, Cwd: r[fPath]}
 }
 
 // Snapshot implements mux.Mux.

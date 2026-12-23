@@ -101,8 +101,11 @@ func runWatch(args []string, out, errw io.Writer) error {
 		return err
 	}
 	ctx := context.Background()
-	if len(args) > 0 {
-		switch args[0] {
+	if sub := value(args, 0); sub == "install" || sub == "uninstall" || sub == "status" {
+		if _, err := e.parse("watch "+sub, args[1:], 0, nil); err != nil {
+			return err
+		}
+		switch sub {
 		case "install":
 			return e.watchInstall(ctx)
 		case "uninstall":
@@ -119,23 +122,14 @@ func runWatch(args []string, out, errw io.Writer) error {
 			return e.watchStatus(ctx)
 		}
 	}
-	once, interval := false, e.Watch.Interval
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--once":
-			once = true
-		case "--interval":
-			if i+1 >= len(args) {
-				return fmt.Errorf("--interval needs seconds")
-			}
-			i++
-			n, err := strconv.Atoi(args[i])
-			if err != nil {
-				return fmt.Errorf("--interval: whole seconds, at least 5")
-			}
-			interval = n
-		default:
-			return e.usage("watch [--once] [--interval S] | install | uninstall | status")
+	once, secs, interval := false, "", e.Watch.Interval
+	if _, err := e.parse("watch [--once] [--interval S] | install | uninstall | status", args, 0,
+		opts{"--once": &once, "--interval": &secs}); err != nil {
+		return err
+	}
+	if secs != "" {
+		if interval, err = strconv.Atoi(secs); err != nil {
+			interval = 0
 		}
 	}
 	if interval < 5 {

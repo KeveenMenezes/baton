@@ -17,16 +17,16 @@ import (
 // folders' .claude/settings.json; roles: where each role and template comes from; relayout: an epic's tasks moved to
 // the current screen layout.
 
-const doctorUsage = "doctor migrate [<id>…|--all] [--apply] [--include-idle] | doctor vault [--apply] | " +
-	"doctor hooks [--apply] | doctor roles | doctor relayout <epic> [--apply] | " +
-	"doctor compact-memory [--dry-run] [--include-busy] [id…] | doctor migrate-stage [epic] [--apply] [--json] | " +
+const doctorUsage = "doctor migrate [<id>…|--all] [--yes] [--include-idle] | doctor vault [--yes] | " +
+	"doctor hooks [--yes] | doctor roles | doctor relayout <epic> [--yes] | " +
+	"doctor compact-memory [--dry-run] [--include-busy] [id…] | doctor migrate-stage [epic] [--yes] [--json] | " +
 	"doctor panels <id|.>"
 
 func init() {
 	register(Command{Name: "doctor", Usage: doctorUsage,
 		Summary: "migrate: notes into the vault and its front matter (ADR 0007, 0008); vault: its Bases views; " +
 			"hooks: every folder's .claude/settings.json; relayout: an epic's tasks to the current screen layout " +
-			"(dry runs unless --apply); roles: where each role and template comes from; compact-memory: every Log into " +
+			"(dry runs unless --yes); roles: where each role and template comes from; compact-memory: every Log into " +
 			"its log file; migrate-stage: an empty state for active tasks without one; panels: rearrange a task's panels",
 		Run: runDoctor})
 }
@@ -36,66 +36,44 @@ func runDoctor(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if len(args) > 0 && args[0] == "hooks" {
-		switch {
-		case len(args) == 1:
-			return doctorHooks(e, out, false)
-		case len(args) == 2 && args[1] == "--apply":
-			return doctorHooks(e, out, true)
+	sub, rest := value(args, 0), tail(args, 1)
+	switch sub { // the ones with flags of their own
+	case "compact-memory":
+		return doctorCompact(e, out, rest)
+	case "migrate-stage":
+		return doctorMigrateStage(e, out, rest)
+	case "panels", "roles":
+		if rest, err = e.parse(doctorUsage, rest, 1, nil); err != nil {
+			return err
+		}
+		if sub == "panels" && len(rest) == 1 {
+			return runPanels([]string{rest[0], "--rearrange"}, out, errw)
+		}
+		if sub == "roles" && len(rest) == 0 {
+			return doctorRoles(e, out)
 		}
 		return e.usage(doctorUsage)
-	}
-	if len(args) > 0 && args[0] == "relayout" {
-		switch {
-		case len(args) == 2:
-			return e.relayout(out, args[1], false)
-		case len(args) == 3 && args[2] == "--apply":
-			return e.relayout(out, args[1], true)
-		}
+	case "hooks", "vault", "relayout", "migrate":
+	default:
 		return e.usage(doctorUsage)
 	}
-	if len(args) > 0 && args[0] == "compact-memory" {
-		return doctorCompact(e, out, args[1:])
+	var all, idle bool
+	o := opts{}
+	if sub == "migrate" {
+		o = opts{"--include-idle": &idle, "--all": &all}
 	}
-	if len(args) > 0 && args[0] == "migrate-stage" {
-		return doctorMigrateStage(e, out, args[1:])
+	apply, ids, err := e.parseApply(doctorUsage, rest, -1, o)
+	if err != nil {
+		return err
 	}
-	if len(args) == 2 && args[0] == "panels" {
-		return runPanels([]string{args[1], "--rearrange"}, out, errw)
-	}
-	if len(args) == 1 && args[0] == "roles" {
-		return doctorRoles(e, out)
-	}
-	if len(args) > 0 && args[0] == "vault" {
-		switch {
-		case len(args) == 1:
-			return doctorVault(e, out, false)
-		case len(args) == 2 && args[1] == "--apply":
-			return doctorVault(e, out, true)
-		}
-		return e.usage(doctorUsage)
-	}
-	if len(args) == 0 || args[0] != "migrate" {
-		return e.usage(doctorUsage)
-	}
-	var ids []string
-	apply, all, idle := false, false, false
-	for _, a := range args[1:] {
-		switch a {
-		case "--apply":
-			apply = true
-		case "--include-idle":
-			idle = true
-		case "--all":
-			all = true
-		default:
-			if strings.HasPrefix(a, "-") {
-				return e.usage(doctorUsage)
-			}
-			ids = append(ids, a)
-		}
-	}
-	if all == (len(ids) > 0) {
+	switch n := len(ids); {
+	case sub == "hooks" && n == 0:
+		return doctorHooks(e, out, apply)
+	case sub == "vault" && n == 0:
+		return doctorVault(e, out, apply)
+	case sub == "relayout" && n == 1:
+		return e.relayout(out, ids[0], apply)
+	case sub != "migrate" || all == (n > 0):
 		return e.usage(doctorUsage)
 	}
 	var plans []store.Migration

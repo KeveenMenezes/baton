@@ -82,7 +82,7 @@ func TestWriteCommands(t *testing.T) {
 func TestReads(t *testing.T) {
 	ctx := context.Background()
 	s := &script{answers: map[string]string{
-		"pane list":  `{"result":{"panes":[{"pane_id":"w2:p1","tab_id":"w2:t1","workspace_id":"w2","label":"implementer","agent_status":"idle"},{"pane_id":"w2:p2","tab_id":"w2:t2","workspace_id":"w2"}]}}`,
+		"pane list":  `{"result":{"panes":[{"pane_id":"w2:p1","tab_id":"w2:t1","workspace_id":"w2","label":"implementer","agent_status":"idle","cwd":"/a"},{"pane_id":"w2:p2","tab_id":"w2:t2","workspace_id":"w2"}]}}`,
 		"tab list":   `{"result":{"tabs":[{"tab_id":"w2:t1","label":"dev","workspace_id":"w2"}]}}`,
 		"pane get":   `{"result":{"pane":{"pane_id":"w2:p1","tab_id":"w2:t1","agent_status":"working"}}}`,
 		"agent get":  `{"result":{"agent":{"pane_id":"w2:p1","name":"t1-impl","agent_status":"idle","cwd":"/a","foreground_cwd":"/b","agent_session":{"value":"u1"}}}}`,
@@ -90,7 +90,7 @@ func TestReads(t *testing.T) {
 	}}
 	m := s.mux()
 	ps, err := m.Panes(ctx, "w2")
-	if err != nil || len(ps) != 2 || ps[0].Label != "implementer" || ps[0].AgentStatus != "idle" || ps[1].TabID != "w2:t2" {
+	if err != nil || len(ps) != 2 || ps[0].Label != "implementer" || ps[0].AgentStatus != "idle" || ps[0].Cwd != "/a" || ps[1].TabID != "w2:t2" {
 		t.Fatalf("Panes %+v %v", ps, err)
 	}
 	ts, err := m.Tabs(ctx, "w2")

@@ -1,5 +1,6 @@
 // Package panel is the loop the cycle and map panels share: a full-pane frame redrawn only when its inputs, the
-// size or the message line change, q quits, r redraws, any other key goes to the screen.
+// size or the message line change, r redraws, ctrl-c quits, any other key goes to the screen. q does nothing: these
+// panes stay open, and a stray q would kill them.
 // Ported from panel_watch (dotfiles task/cycle.sh).
 package panel
 
@@ -20,11 +21,15 @@ type Msg string
 func Say(s string) tea.Cmd { return func() tea.Msg { return Msg(s) } }
 
 // Model is a panel. Sig changes when the frame can change (its files; read every second); Frame draws it for a
-// size; Key handles every key but q and r (nil: none).
+// size; Key handles every key but r and q (nil: none).
 type Model struct {
 	Sig   func() string
 	Frame func(cols, lines int) string
 	Key   func(key string) tea.Cmd
+	// Pending says Key waits for a second key (the stage picker, a confirmation): then the next key goes there
+	// whatever it is, q, r and esc too, so that nothing stays armed behind a message line that is gone.
+	Pending func() bool
+
 	Cols  int
 	Lines int
 	Fixed bool          // the size from BOARD_COLS/BOARD_LINES: resizes are ignored
@@ -105,10 +110,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.msg = string(msg)
 		m.redraw(true)
 	case tea.KeyPressMsg:
-		switch k := msg.String(); k {
-		case "q", "ctrl+c":
+		k := msg.String()
+		if k != "ctrl+c" && m.Pending != nil && m.Pending() {
+			cmd := m.Key(k)
+			if cmd == nil {
+				m.msg = ""
+			}
+			m.redraw(true)
+			return m, cmd
+		}
+		switch k {
+		case "ctrl+c":
 			m.quitting = true
 			return m, tea.Quit
+		case "q":
 		case "r":
 			m.msg = ""
 			m.redraw(true)

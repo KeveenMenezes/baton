@@ -10,5 +10,11 @@ var Version = "dev"
 
 func init() {
 	register(Command{Name: "version", Usage: "version", Summary: "print the version",
-		Run: func(_ []string, out, _ io.Writer) error { _, err := fmt.Fprintln(out, "baton", Version); return err }})
+		Run: func(args []string, out, _ io.Writer) error {
+			if len(args) > 0 {
+				return fmt.Errorf("unexpected argument %q (usage: %s version)", args[0], prog())
+			}
+			_, err := fmt.Fprintln(out, "baton", Version)
+			return err
+		}})
 }

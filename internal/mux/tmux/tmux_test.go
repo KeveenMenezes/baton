@@ -88,7 +88,7 @@ func TestSnapshot(t *testing.T) {
 		t.Errorf("forgot %v", *forgot)
 	}
 	ps, err := m.Panes(context.Background(), "$1")
-	if err != nil || len(ps) != 3 || ps[1] != (mux.Pane{ID: "%2", TabID: "@2", WorkspaceID: "$1", Label: "implementer", AgentStatus: "working"}) {
+	if err != nil || len(ps) != 3 || ps[1] != (mux.Pane{ID: "%2", TabID: "@2", WorkspaceID: "$1", Label: "implementer", AgentStatus: "working", Cwd: "/t/2"}) {
 		t.Errorf("panes %+v %v", ps, err)
 	}
 	if _, err := m.Panes(context.Background(), "$9"); err == nil {

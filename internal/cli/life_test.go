@@ -160,7 +160,7 @@ func TestTitleHelpers(t *testing.T) {
 }
 
 func TestParseNew(t *testing.T) {
-	o, err := parseNew([]string{"4521", "fix", "--repo", "api", "--repo", "web", "--base", "dev", "--work", "--no-open"})
+	o, err := (&env{}).parseNew([]string{"4521", "fix", "--repo", "api", "--repo", "web", "--base", "dev", "--work", "--no-open"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestParseNew(t *testing.T) {
 		t.Errorf("parseNew: %+v", o)
 	}
 	for _, bad := range [][]string{{"--repo"}, {"--nope"}, {"a", "b", "c"}} {
-		if _, err := parseNew(bad); err == nil {
+		if _, err := (&env{}).parseNew(bad); err == nil {
 			t.Errorf("parseNew(%v): no error", bad)
 		}
 	}
@@ -242,6 +242,25 @@ func TestNewAddRepoClose(t *testing.T) {
 	if memory.TaskStage(note, "") != "done" || memory.FrontMatter(note, "closed") != "2026-12-13" ||
 		!strings.Contains(note, "task closed") || !strings.Contains(memory.FrontMatter(note, "repos"), "web") {
 		t.Errorf("closed note:\n%s", note)
+	}
+}
+
+// Closing asks only when a branch is not merged; with everything merged it goes on without a question.
+func TestCloseAsksOnlyUnmerged(t *testing.T) {
+	w := newLifeWorld(t, map[string]string{"TASK_TRACKER": "0"})
+	ok := must(t)
+	for _, n := range []string{"merged", "open"} {
+		ok(w.run("new", "-", n, "--repo", "api", "--no-open"))
+	}
+	w.tr.States = map[string]string{filepath.Join(w.root, "merged", "api"): "MERGED"}
+	asked := 0
+	host.Ask = func(string, io.Writer) bool { asked++; return false }
+	if out := ok(w.run("close", "merged")); asked != 0 || !strings.Contains(out, "task closed: merged") {
+		t.Errorf("merged: asked %d times\n%s", asked, out)
+	}
+	if code, _, errw := w.run("close", "open"); code == 0 || asked != 1 || !strings.Contains(errw, "cancelled (") ||
+		!store.Exists(filepath.Join(w.root, "open", "api")) {
+		t.Errorf("unmerged: %d, asked %d times, %s", code, asked, errw)
 	}
 }
 
@@ -442,7 +461,21 @@ func TestRelink(t *testing.T) {
 		strings.Count(out, "transcripts:") != 2 || memory.FrontMatter(read(t, filepath.Join(d, "TASK.md")), "ticket") != "" {
 		t.Errorf("dry run:\n%s", out)
 	}
-	ok(w.run("relink", "fix-thing", "me/tool#5", "--rename", "--yes"))
+	// on a terminal it shows the steps and asks there: a no changes nothing
+	asked := 0
+	life.TTY = func() bool { return true }
+	host.Ask = func(string, io.Writer) bool { asked++; return false }
+	if out := ok(w.run("relink", "fix-thing", "me/tool#5", "--rename")); asked != 1 || !strings.Contains(out, "front matter: ticket me/tool#5") ||
+		memory.FrontMatter(read(t, filepath.Join(d, "TASK.md")), "ticket") != "" {
+		t.Errorf("asked %d times:\n%s", asked, out)
+	}
+	// --dry-run never asks
+	ok(w.run("relink", "fix-thing", "me/tool#5", "-n"))
+	if asked != 1 {
+		t.Error("--dry-run asked")
+	}
+	host.Ask = func(string, io.Writer) bool { return true }
+	ok(w.run("relink", "fix-thing", "--rename", "me/tool#5"))
 	nd := filepath.Join(w.root, "tool-5-fix-thing")
 	note := read(t, filepath.Join(nd, "TASK.md"))
 	if memory.FrontMatter(note, "ticket") != "me/tool#5" || memory.FrontMatter(note, "upstream_state") != "open" ||

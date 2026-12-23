@@ -1,7 +1,7 @@
 == run 1 ==
 {
   "decision": "block",
-  "reason": "baton's config is invalid, so every baton command fails (the hooks' Log lines included): baton: $ROOT/config.toml: toml: line 2: expected end of table array name delimiter ']', but got '\\n' instead. Tell the user (baton config check); do not edit their config yourself. Then stop."
+  "reason": "baton's config is invalid, so every baton command fails (the hooks' Log lines included): task: $ROOT/config.toml: toml: line 2: expected end of table array name delimiter ']', but got '\\n' instead. Tell the user (baton config check); do not edit their config yourself. Then stop."
 }
 == run 2 ==
 {

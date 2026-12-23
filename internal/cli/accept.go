@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/model"
@@ -19,7 +20,7 @@ func init() {
 		Summary: "review findings: the reviewer records them, the implementer fixes them", Run: runFinding}
 	finding.Name = "finding"
 	register(finding)
-	finding.Name, finding.Usage, finding.Summary = "review-finding", `review-finding <id|.> …`, "the same as finding"
+	finding.Name, finding.Hidden = "review-finding", true // the name in the bash task
 	register(finding)
 }
 
@@ -38,24 +39,21 @@ func runAccept(args []string, out, errw io.Writer) error {
 	}
 	switch sub {
 	case "add":
-		var desc string
+		const usage = `accept <id|.> add "<description>" [--step "…"]…`
 		var steps []string
-		for i := 0; i < len(args); i++ {
-			if args[i] == "--step" {
-				i++
-				if value(args, i) == "" {
-					return fmt.Errorf("--step needs a text")
-				}
-				steps = append(steps, args[i])
-				continue
-			}
-			if desc != "" {
-				return fmt.Errorf("one description per criterion (quote it); steps go in --step")
-			}
-			desc = args[i]
+		rest, err := e.parse(usage, args, -1, opts{"--step": &steps})
+		if err != nil {
+			return err
 		}
+		if slices.Contains(steps, "") {
+			return fmt.Errorf("--step needs a text")
+		}
+		if len(rest) > 1 {
+			return fmt.Errorf("one description per criterion (quote it); steps go in --step")
+		}
+		desc := value(rest, 0)
 		if desc == "" {
-			return e.usage(`accept <id|.> add "<description>" [--step "…"]…`)
+			return e.usage(usage)
 		}
 		var aid string
 		if _, err := e.st.UpdateAcceptance(r.NoteDir, func(acc []model.Criterion) ([]model.Criterion, error) {
@@ -68,13 +66,15 @@ func runAccept(args []string, out, errw io.Writer) error {
 		_, err = fmt.Fprintln(out, aid)
 		return err
 	case "pass", "fail":
-		aid := value(args, 0)
-		if aid == "" {
-			return e.usage(`accept <id|.> %s <aid> [--note "…"]`, sub)
-		}
 		var note string
-		if value(args, 1) == "--note" {
-			note = value(args, 2)
+		usage := `accept <id|.> ` + sub + ` <aid> [--note "…"]`
+		rest, err := e.parse(usage, args, 1, opts{"--note": &note})
+		if err != nil {
+			return err
+		}
+		aid := value(rest, 0)
+		if aid == "" {
+			return e.usage(usage)
 		}
 		var line, msg string
 		if _, err := e.st.UpdateAcceptance(r.NoteDir, func(acc []model.Criterion) ([]model.Criterion, error) {
@@ -88,7 +88,11 @@ func runAccept(args []string, out, errw io.Writer) error {
 		e.info(cycle.Label(r.ID) + ": " + msg)
 		return nil
 	case "rm":
-		aid := value(args, 0)
+		rest, err := e.parse("accept <id|.> rm <aid>", args, 1, nil)
+		if err != nil {
+			return err
+		}
+		aid := value(rest, 0)
 		if _, err := e.st.UpdateAcceptance(r.NoteDir, func(acc []model.Criterion) ([]model.Criterion, error) {
 			return cycle.RemoveCriterion(acc, r.ID, aid)
 		}); err != nil {
@@ -97,7 +101,11 @@ func runAccept(args []string, out, errw io.Writer) error {
 		e.refresh(r)
 		return nil
 	case "list":
-		if value(args, 0) == "--json" {
+		var asJSON bool
+		if _, err := e.parse("accept <id|.> list [--json]", args, 0, opts{"--json": &asJSON}); err != nil {
+			return err
+		}
+		if asJSON {
 			b, err := store.Raw(r.NoteDir, store.AcceptanceFile, "[]")
 			if err == nil {
 				_, err = out.Write(b)
@@ -118,13 +126,15 @@ func runAccept(args []string, out, errw io.Writer) error {
 	return fmt.Errorf("%s accept: unknown command '%s'", e.Prog, sub)
 }
 
+const findingAdd = `finding <id> add <blocking|minor> <file[:line]> "summary"`
+
 func runFinding(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
 		return err
 	}
 	if len(args) < 2 {
-		return e.usage(`review-finding <id> add <blocking|minor> <file[:line]> "summary" | set <fid> open|fixed|accepted | list [--json]`)
+		return e.usage(`finding <id> add <blocking|minor> <file[:line]> "summary" | set <fid> open|fixed|accepted | list [--json]`)
 	}
 	id, sub, args := args[0], args[1], args[2:]
 	r, err := e.task(id)
@@ -136,12 +146,16 @@ func runFinding(args []string, out, errw io.Writer) error {
 	}
 	switch sub {
 	case "add":
+		args, err := e.parse(findingAdd, args, 3, nil)
+		if err != nil {
+			return err
+		}
 		sev, loc, sum := value(args, 0), value(args, 1), value(args, 2)
 		if sev != "blocking" && sev != "minor" {
 			return fmt.Errorf("severity: blocking or minor")
 		}
 		if loc == "" || sum == "" {
-			return e.usage(`review-finding <id> add <blocking|minor> <file[:line]> "summary"`)
+			return e.usage(findingAdd)
 		}
 		sha := store.FindingSHA(r.Dir, loc)
 		var fid string
@@ -156,6 +170,10 @@ func runFinding(args []string, out, errw io.Writer) error {
 		_, err = fmt.Fprintln(out, fid)
 		return err
 	case "set":
+		args, err := e.parse("finding <id> set <fid> open|fixed|accepted", args, 2, nil)
+		if err != nil {
+			return err
+		}
 		fid, status := value(args, 0), value(args, 1)
 		if _, err := e.st.UpdateReview(r.NoteDir, func(rev []model.Finding) ([]model.Finding, error) {
 			return cycle.SetFinding(rev, fid, status)
@@ -165,7 +183,11 @@ func runFinding(args []string, out, errw io.Writer) error {
 		e.logTask(r, fmt.Sprintf("review: finding %s %s", fid, status))
 		return nil
 	case "list":
-		if value(args, 0) == "--json" {
+		var asJSON bool
+		if _, err := e.parse("finding <id> list [--json]", args, 0, opts{"--json": &asJSON}); err != nil {
+			return err
+		}
+		if asJSON {
 			b, err := store.Raw(r.NoteDir, store.ReviewFile, "[]")
 			if err == nil {
 				_, err = out.Write(b)
@@ -179,5 +201,5 @@ func runFinding(args []string, out, errw io.Writer) error {
 		_, err = io.WriteString(out, cycle.FindingsText(rev))
 		return err
 	}
-	return fmt.Errorf("%s review-finding: unknown command '%s'", e.Prog, sub)
+	return fmt.Errorf("%s finding: unknown command '%s'", e.Prog, sub)
 }

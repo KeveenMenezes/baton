@@ -9,6 +9,8 @@
 - **Check** — the review and then the test; a plan can skip it (`check: no`) for a small, low-risk change.
 - **Round** — each return to build from check or ship.
 - **Ready** — an agent's proposal to move to the next stage; the user confirms.
+- **Advance** — the user's yes to what waits: the plan, a proposal, or a merged ship (key `y`, `baton act advance`).
+- **Undo** — takes back the last stage move or park within 60 seconds (key `z`, `baton act undo`; ADR 0014).
 - **Acceptance criterion** — a verifiable statement with steps; only the tester flips it to pass or fail.
 - **Finding** — a review result, *blocking* or *minor*; an open blocking finding sends the task back to build.
 - **Change map** — a graph of the systems a change touches, for changes across three or more.

@@ -32,6 +32,8 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
 - **Notes are the memory.** Each task is a Markdown note (an Obsidian vault works) that survives context
   compaction; code lives in git worktrees apart from the notes.
 - **Gates, not babysitting.** You approve the plan and the ship; everything between runs on its own.
+- **One key per action.** `y` advance, `s` stage, `p` park, `a` ask the agent, `z` undo, the same in the hub, the board
+  and the cycle panel ([ADR 0014](docs/adr/0014-one-action-layer-with-undo.md)).
 - **Any terminal.** herdr, tmux, or none (baton prints the command). Claude Code first; other runtimes are adapters.
 
 ## Install

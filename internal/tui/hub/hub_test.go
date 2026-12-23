@@ -2,6 +2,8 @@ package hub
 
 import (
 	"context"
+	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -137,8 +139,9 @@ func TestKeys(t *testing.T) {
 	f := &tui.Fake{Out: map[string]string{
 		"autopark --dry-run":      "would park t-c\n",
 		"relink t-a 123 --rename": "t-a → 123-x\n",
-		"park t-b":                "parked t-b\n",
-	}}
+		"act park t-b":            "parked t-b\n",
+		"close t-b":               "  api: 1 commit not merged\nClose t-b? [y/N] \nbaton: cancelled (no terminal?)\n",
+	}, Err: map[string]error{"close t-b": errors.New("exit status 1")}}
 	m := model(f, "")
 	tuitest.Drive(m, m.Init())
 	if sel(m) != "epic:e1" || !strings.Contains(m.Frame(), "preview of epic e1") {
@@ -150,19 +153,21 @@ func TestKeys(t *testing.T) {
 		ask      string
 	}{
 		{"down", "task:t-b", nil, ""},
-		{"y", "task:t-b", []string{"cycle t-b --key y"}, ""},
-		{"enter", "task:t-b", nil, ""}, // the output, until a key
+		{"y", "task:t-b", []string{"act advance t-b"}, ""},
 		{"h", "task:t-b", []string{"cycle t-b --history"}, ""},
-		{"p", "task:t-b", nil, "park t-b?"},
-		{"n", "task:t-b", nil, ""}, // no
-		{"p", "task:t-b", nil, "park t-b?"},
-		{"y", "task:t-b", []string{"park t-b"}, ""},
-		{"q", "task:t-b", nil, ""}, // the output goes
-		{"x", "task:t-b", nil, "close t-b (checks, worktrees go, branches stay)?"},
+		{"p", "task:t-b", []string{"act park t-b"}, ""}, // no question
+		{"q", "task:t-b", nil, ""},                      // the output goes
+		{"z", "task:t-b", []string{"act undo t-b"}, ""},
+		{"a", "task:t-b", []string{"act ask t-b"}, ""},
+		{"x", "task:t-b", []string{"close t-b"}, "close t-b anyway (worktrees go, branches stay)?"},
 		{"esc", "task:t-b", nil, ""},
+		{"x", "task:t-b", []string{"close t-b"}, "close t-b anyway (worktrees go, branches stay)?"},
+		{"s", "task:t-b", []string{"close t-b --yes"}, ""}, // s(im) is a yes too
 		{"s", "task:t-b", nil, "stage for t-b › "},
 		{"down", "task:t-b", nil, "stage for t-b › "},
-		{"enter", "task:t-b", []string{"stage t-b check --yes"}, ""},
+		{"enter", "task:t-b", []string{"act stage t-b check"}, ""},
+		{"s", "task:t-b", nil, "stage for t-b › "},
+		{"x", "task:t-b", []string{"act stage t-b discarded"}, ""},
 		{"m", "task:t-b", nil, "move t-b to › "},
 		{"down", "task:t-b", nil, "move t-b to › "},
 		{"enter", "task:t-b", []string{"move t-b e2"}, ""},
@@ -178,12 +183,10 @@ func TestKeys(t *testing.T) {
 		{"y", "task:t-a", []string{"autopark"}, ""},
 		{"up", "task:t-b", nil, ""},
 		{"up", "epic:e1", nil, ""},
-		{"S", "epic:e1", []string{"hub --act S epic e1"}, ""},
+		{"S", "epic:e1", []string{"epic sync e1"}, ""},
 		{"X", "epic:e1", nil, "close the epic e1 (archives it)?"},
 		{"y", "epic:e1", []string{"epic close e1"}, ""},
-		{"S", "epic:e1", []string{"hub --act S epic e1"}, ""},
-		{"esc", "epic:e1", nil, ""}, // the output goes
-		{"y", "epic:e1", nil, ""},   // nothing for y on an epic row
+		{"y", "epic:e1", nil, ""}, // nothing for y on an epic row
 	}
 	for i, s := range steps {
 		before := len(f.Called())
@@ -203,6 +206,45 @@ func TestKeys(t *testing.T) {
 	}
 }
 
+// A task moved to done leaves the list and the selection falls on its neighbour: z still takes back that move.
+func TestUndoAfterItLeft(t *testing.T) {
+	f := &tui.Fake{}
+	m := model(f, "")
+	load, left := m.Load, false
+	m.Load = func(ctx context.Context, column, closed bool, prs PRs) ([]Row, []Epic) {
+		rows, eps := load(ctx, column, closed, prs)
+		if left {
+			rows = slices.DeleteFunc(rows, func(r Row) bool { return r.Key == "t-b" })
+		}
+		return rows, eps
+	}
+	tuitest.Drive(m, m.Init())
+	left = true
+	for _, k := range []string{"down", "s", "d"} {
+		tuitest.Send(m, tuitest.Key(k))
+	}
+	if sel(m) == "task:t-b" {
+		t.Fatal("t-b did not leave")
+	}
+	left = false
+	tuitest.Send(m, tuitest.Key("z"))
+	if c := f.Called(); !slices.Equal(c, []string{"act stage t-b done", "act undo t-b"}) || sel(m) != "task:t-b" {
+		t.Errorf("calls %q, selected %s", c, sel(m))
+	}
+}
+
+// x on a merged and clean task closes it with no question.
+func TestCloseMerged(t *testing.T) {
+	f := &tui.Fake{Out: map[string]string{"close t-b": "t-b closed\n"}}
+	m := model(f, "")
+	tuitest.Drive(m, m.Init())
+	tuitest.Send(m, tuitest.Key("down"))
+	tuitest.Send(m, tuitest.Key("x"))
+	if m.Ask() != "" || len(f.Called()) != 1 || !strings.Contains(m.Frame(), "t-b closed") {
+		t.Errorf("ask %q, calls %v\n%s", m.Ask(), f.Called(), m.Frame())
+	}
+}
+
 // enter, R, C, n, N leave the popup and run on the terminal (fzf's become).
 func TestBecome(t *testing.T) {
 	cases := []struct {
@@ -215,7 +257,8 @@ func TestBecome(t *testing.T) {
 		{[]string{"C"}, []string{"agent", "e1", "controller", "--focus"}},
 		{[]string{"n"}, []string{"new-wizard"}},
 		{[]string{"N"}, []string{"epic", "new"}},
-		{[]string{"/", "p", "/", "a", "enter"}, []string{"hub", "--act", "enter", "dir", "/h/p/a"}},
+		{[]string{"/", "n", "e", "w", " ", "t", "a", "s", "k", "enter"}, []string{"new-wizard"}},
+		{[]string{"/", "p", "/", "a", "enter"}, []string{"open", "/h/p/a"}},
 	}
 	for _, c := range cases {
 		f := &tui.Fake{}
@@ -338,5 +381,116 @@ func TestFrame(t *testing.T) {
 		if w := len([]rune(tui.Strip(l))); w > 60 {
 			t.Errorf("line wider than 60: %d", w)
 		}
+	}
+}
+
+// A success is one line that goes by itself or with the next key, which still acts; a failure takes the full screen
+// and its key only goes back; the history (asked for) is whole.
+func TestStatusAndErrors(t *testing.T) {
+	f := &tui.Fake{Out: map[string]string{"act advance t-b": "table\n▸ t-b: plan approved\n",
+		"act advance t-a": "baton: t-a: nothing to confirm (no plan or stage proposed)\n", "act park t-b": "why\n! busy\n",
+		"cycle t-b --history": "one\ntwo\n", "autopark --dry-run": ""},
+		Err: map[string]error{"act park t-b": errors.New("exit status 1"), "act advance t-a": errors.New("exit status 1")}}
+	m := model(f, "")
+	tuitest.Drive(m, m.Init())
+	press := func(ks ...string) {
+		for _, k := range ks {
+			tuitest.Send(m, tuitest.Key(k))
+		}
+	}
+	has := func(what string, want, not []string) {
+		t.Helper()
+		fr := m.Frame()
+		for _, s := range want {
+			if !strings.Contains(fr, s) {
+				t.Errorf("%s: lacks %q:\n%s", what, s, fr)
+			}
+		}
+		for _, s := range not {
+			if strings.Contains(fr, s) {
+				t.Errorf("%s: has %q:\n%s", what, s, fr)
+			}
+		}
+	}
+	press("down", "y")
+	has("success", []string{"t-b: plan approved", "preview of"}, []string{"enter to go back", "table"})
+	old := m.statusN
+	press("y")
+	tuitest.Send(m, statusMsg{old}) // the first line's time is over: the second one stays
+	has("a later line", []string{"t-b: plan approved"}, nil)
+	tuitest.Send(m, statusMsg{m.statusN})
+	has("time over", nil, []string{"plan approved"})
+	press("y", "down")
+	has("next key", nil, []string{"plan approved"})
+	if sel(m) != "task:t-a" {
+		t.Errorf("the key after a success did not act: %s", sel(m))
+	}
+	press("y")
+	has("nothing proposed", []string{"t-a: nothing to confirm"}, []string{"enter to go back"})
+	press("A")
+	has("nothing to park", []string{"nothing to park"}, []string{"enter to go back"})
+	press("up", "p")
+	has("failure", []string{"why", "busy", "enter to go back"}, nil)
+	press("down")
+	has("after a failure", []string{"preview of task t-b"}, []string{"enter to go back"})
+	press("h")
+	has("history", []string{"one", "two", "enter to go back"}, nil)
+	press("down")
+	if sel(m) != "task:t-a" || m.out != "" {
+		t.Errorf("the key after the history did not act: %s", sel(m))
+	}
+	tuitest.Send(m, execMsg{what: "edit t-a", err: errors.New("exit status 2")})
+	has("a failed command on the terminal", []string{"edit t-a: exit status 2", "enter to go back"}, nil)
+}
+
+// A long failure is wrapped: its cause is at the end of the line.
+func TestErrorWraps(t *testing.T) {
+	long := "task: 1 worktree(s) not removed; the task stays open (fix them and run task close again) · " +
+		"git worktree remove /a/long/path/to/the/worktree/of/the/task: exit status 128: fatal: cannot remove a locked working tree"
+	f := &tui.Fake{Out: map[string]string{"close t-b": "task: cancelled (no terminal?)\n", "close t-b --yes": long + "\n"},
+		Err: map[string]error{"close t-b": errors.New("exit status 1"), "close t-b --yes": errors.New("exit status 1")}}
+	m := model(f, "")
+	m.Cols = 100
+	tuitest.Drive(m, m.Init())
+	for _, k := range []string{"down", "x", "y"} {
+		tuitest.Send(m, tuitest.Key(k))
+	}
+	fr := m.Frame()
+	if got := strings.Join(strings.Fields(tui.Strip(fr)), " "); !strings.Contains(got, "cannot remove a locked working tree enter to go back") {
+		t.Errorf("the cause is not shown:\n%s", fr)
+	}
+	for _, l := range strings.Split(fr, "\n") {
+		if n := len([]rune(tui.Strip(l))); n > 100 {
+			t.Errorf("a line of %d columns: %q", n, l)
+		}
+	}
+}
+
+// failing is a command on the terminal that prints its error there.
+type failing struct{ errw io.Writer }
+
+func (f *failing) SetStdin(io.Reader)    {}
+func (f *failing) SetStdout(io.Writer)   {}
+func (f *failing) SetStderr(w io.Writer) { f.errw = w }
+func (f *failing) Run() error {
+	_, _ = io.WriteString(f.errw, "task: the real cause\n")
+	return errors.New("exit status 1")
+}
+
+// The pane: a failed command waits on the terminal, where its message is; back in the hub, one line.
+func TestHeldFailure(t *testing.T) {
+	var errw strings.Builder
+	in := strings.NewReader("\nq")
+	h := &held{ExecCommand: &failing{}}
+	h.SetStdin(in)
+	h.SetStderr(&errw)
+	if err := h.Run(); err == nil || errw.String() != "task: the real cause\n\nenter to go back " || in.Len() != 1 {
+		t.Errorf("held: %v %q, %d bytes left", err, errw.String(), in.Len())
+	}
+	m := model(&tui.Fake{}, "e1")
+	tuitest.Drive(m, m.Init())
+	tuitest.Send(m, execMsg{what: "open t1", err: errors.New("exit status 1"), read: h.read})
+	if fr := m.Frame(); !strings.Contains(fr, "open t1: exit status 1") || strings.Contains(fr, "enter to go back") {
+		t.Errorf("frame:\n%s", fr)
 	}
 }

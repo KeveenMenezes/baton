@@ -114,10 +114,11 @@ type jsonPane struct {
 	WorkspaceID string `json:"workspace_id"`
 	Label       string `json:"label"`
 	Status      string `json:"agent_status"`
+	Cwd         string `json:"cwd"`
 }
 
 func (p jsonPane) pane() mux.Pane {
-	return mux.Pane{ID: p.ID, TabID: p.TabID, WorkspaceID: p.WorkspaceID, Label: p.Label, AgentStatus: p.Status}
+	return mux.Pane{ID: p.ID, TabID: p.TabID, WorkspaceID: p.WorkspaceID, Label: p.Label, AgentStatus: p.Status, Cwd: p.Cwd}
 }
 
 // Snapshot implements mux.Mux: agent, workspace and tab lists; each one that fails is left empty (the bash

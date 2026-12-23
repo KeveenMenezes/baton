@@ -45,6 +45,7 @@ type Pane struct {
 	WorkspaceID string
 	Label       string
 	AgentStatus string // "" when no agent runs in it
+	Cwd         string // its shell's folder ("" when the multiplexer does not say)
 }
 
 // Agent is a pane running a coding agent, with the agent's session id when the multiplexer knows it.

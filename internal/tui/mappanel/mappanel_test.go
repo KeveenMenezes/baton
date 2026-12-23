@@ -17,15 +17,15 @@ func sample() cycle.Map {
 }
 
 func TestFrame(t *testing.T) {
-	tuitest.Golden(t, "wide", Frame(sample(), "t1  map", 80, 20))
-	tuitest.Golden(t, "narrow", Frame(sample(), "t1  map", 30, 8))
+	tuitest.Golden(t, "wide", Frame(sample(), "t1  map", "baton", 80, 20))
+	tuitest.Golden(t, "narrow", Frame(sample(), "t1  map", "baton", 30, 8))
 }
 
 // The panel redraws when the map changes and on a resize; ? shows the legend.
 func TestPanel(t *testing.T) {
 	m, sig, draws := sample(), "1", 0
 	p := &panel.Model{Sig: func() string { return sig }, Key: Key, Cols: 80, Lines: 20,
-		Frame: func(c, l int) string { draws++; return Frame(m, "t1  map", c, l) }}
+		Frame: func(c, l int) string { draws++; return Frame(m, "t1  map", "baton", c, l) }}
 	var tm tea.Model = p
 	tm = tuitest.Drive(tm, p.Init())
 	before := tm.View().Content

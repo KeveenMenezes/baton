@@ -300,7 +300,7 @@ func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) err
 		if old := t.Notes.Field("session_reviewer"); old != "" {
 			closed, ok := s.freshReviewer(ctx, t, place, old)
 			if !ok {
-				t.Notes.Log(fmt.Sprintf("check: the previous reviewer is still busy; the fresh review waits (task stage %s check again when it is idle)", t.ID))
+				t.Notes.Log(fmt.Sprintf("check: the previous reviewer is still busy; the fresh review waits (%s stage %s check again when it is idle)", s.prog(), t.ID))
 				return nil
 			}
 			_ = t.Notes.SetField("previous_reviewer", previousReviewers(t.Notes.Field("previous_reviewer"), old, closed))

@@ -30,4 +30,4 @@ with one binary.
 - 2026-12-01 check = reviewer only.
 </file>
 
-Task cycle now: stage check · check: review (details: task accept . list, task review-finding . list).
+Task cycle now: stage check · check: review (details: task accept . list, task finding . list).

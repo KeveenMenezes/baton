@@ -19,6 +19,7 @@ type Snapshot struct {
 	Acc   []model.Criterion
 	Rev   []model.Finding
 	PR    model.PRs
+	Prog  string // the command's name in the texts ("": baton)
 }
 
 func plural(n int, w string) string {
@@ -172,7 +173,7 @@ func (s Snapshot) Block() string {
 		lines = append(lines, fmt.Sprintf("- %s %s: %s", st, c.ID, desc))
 	}
 	if len(todo) > 6 {
-		lines = append(lines, fmt.Sprintf("- … %d more pending (task accept . list)", len(todo)-6))
+		lines = append(lines, fmt.Sprintf("- … %d more pending (%s accept . list)", len(todo)-6, progOr(s.Prog)))
 	}
 	open, _ := s.open()
 	for i, f := range open {

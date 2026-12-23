@@ -21,7 +21,7 @@ import (
 
 func init() {
 	register(Command{Name: "board", Usage: "board [epic] [--json|--once] [--interval S] [--defer-autopark]",
-		Summary: "the live board of an epic: columns from Azure/GitHub, keys h/l j/k enter u p c a r ? q", Run: runBoard})
+		Summary: "the live board of an epic: columns from Azure/GitHub, keys h/l j/k enter u y s p a z c A r ? q", Run: runBoard})
 }
 
 // actions is what the screens act through: this binary.
@@ -54,7 +54,7 @@ func (e *env) account(epic string) string {
 
 // autoparker runs the auto-park of an epic (every epic when "") for the board and the hub pane, through the
 // screens' actions (this binary). It skips while the all-epics stamp is fresh (baton watch or the hub popup did every epic) or, for one epic,
-// while that epic's own stamp is, unless forced (a). It touches only the stamp of what it runs: an epic's run must
+// while that epic's own stamp is, unless forced (A). It touches only the stamp of what it runs: an epic's run must
 // not make the watch skip the other epics for a period.
 func (e *env) autoparker(epic string) func(ctx context.Context, force bool) string {
 	all := filepath.Join(e.Watch.Cache, "autopark.stamp")
@@ -103,31 +103,17 @@ func runBoard(args []string, out, errw io.Writer) error {
 		return err
 	}
 	usage := "board [epic] [--json|--once] [--interval S] [--defer-autopark]"
-	want, asJSON, once, deferAuto := "", false, false, false
-	interval := e.UI.BoardInterval
-	for i := 0; i < len(args); i++ {
-		switch a := args[i]; a {
-		case "--json":
-			asJSON = true
-		case "--once":
-			once = true
-		case "--defer-autopark":
-			deferAuto = true
-		case "--restart": // the bash's board_restart: the hub pane replaced the epic's board pane
+	for _, a := range args {
+		if a == "--restart" { // the bash's board_restart: the hub pane replaced the epic's board pane
 			return fmt.Errorf("board --restart is retired: the epic's board pane became the hub pane (%s epic open <epic> brings it up)", e.Prog)
-		case "--interval":
-			if i+1 >= len(args) {
-				return e.usage(usage)
-			}
-			i++
-			interval = atoiOr(args[i], interval)
-		default:
-			if strings.HasPrefix(a, "-") {
-				return e.usage(usage)
-			}
-			want = a
 		}
 	}
+	asJSON, once, deferAuto, secs := false, false, false, ""
+	rest, err := e.parse(usage, args, 1, opts{"--json": &asJSON, "--once": &once, "--defer-autopark": &deferAuto, "--interval": &secs})
+	if err != nil {
+		return err
+	}
+	want, interval := value(rest, 0), atoiOr(secs, e.UI.BoardInterval)
 	if want == "" {
 		want = e.epicHere()
 	}
@@ -175,7 +161,7 @@ func runBoard(args []string, out, errw io.Writer) error {
 		_, err = fmt.Fprintln(out, strings.ReplaceAll(f, tui.EL, ""))
 		return err
 	}
-	m := &boardview.Model{Load: load, Act: e.actions(), Autopark: e.autoparker(want), Title: title, Account: acct,
+	m := &boardview.Model{Load: load, Act: e.actionsWith("TASK_STAGE_BY=user"), Autopark: e.autoparker(want), Title: title, Account: acct,
 		WIP: e.UI.WIPLimit, Interval: time.Duration(interval) * time.Second,
 		Every: time.Duration(e.Watch.AutoparkEvery) * time.Second, Cols: max(cols, 80), Lines: max(lines, 24),
 		Fixed: cols > 0 && lines > 0, Cycle: cycleTag, Now: host.Now}

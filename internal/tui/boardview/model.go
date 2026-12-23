@@ -12,7 +12,7 @@ import (
 )
 
 // Help is the message ? shows.
-const Help = "columns from Azure/GitHub only · o/enter open · u up · p park · c cycle stage tags · a auto-park · r refresh · q quit"
+const Help = "o/enter open · u up · " + tui.ActionHelp + " · c stage tags · A auto-park · r refresh · q quit"
 
 // Model is the live board. Ported from cmd_board's loop (task/board.sh): data off screen, the frame rebuilt only
 // when something changed (Bubble Tea writes only the cells that changed), alternate screen restored on q, ctrl-c
@@ -21,7 +21,7 @@ type Model struct {
 	// Load reads the rows (with prs, the PR state too: the first load skips it, gh can be slow).
 	Load func(ctx context.Context, prs bool) ([]board.StatusRow, error)
 	Act  tui.Actions
-	// Autopark runs the epic's auto-park and returns its last parked/kept line ("" for none); force is the a key
+	// Autopark runs the epic's auto-park and returns its last parked/kept line ("" for none); force is the A key
 	// (it runs even when baton watch keeps the stamp fresh). nil: no auto-park.
 	Autopark func(ctx context.Context, force bool) string
 	Title    string
@@ -47,6 +47,7 @@ type Model struct {
 	shown     string
 	quitting  bool
 	autoForce bool
+	picking   string // s: the task whose stage the next key picks
 }
 
 type loadedMsg struct {
@@ -155,6 +156,20 @@ func (m *Model) key(k string) (tea.Model, tea.Cmd) {
 	m.fix()
 	ids := m.prep.IDs(m.col)
 	m.msg = ""
+	if id := m.picking; id != "" && k != "ctrl+c" {
+		m.picking = ""
+		if args := tui.ActStage(id, k); args != nil {
+			return m, m.act(args...)
+		}
+		m.msg = "no stage picked"
+		return m, nil
+	}
+	if args := tui.Act(m.sel, k); args != nil {
+		if m.sel == "" {
+			return m, m.load()
+		}
+		return m, m.act(args...)
+	}
 	switch k {
 	case "q", "ctrl+c":
 		m.quitting = true
@@ -189,12 +204,11 @@ func (m *Model) key(k string) (tea.Model, tea.Cmd) {
 			return m, m.act("open", m.sel, "--no-focus")
 		}
 		return m, m.load()
-	case "p":
+	case tui.KeyStage:
 		if m.sel != "" {
-			return m, m.act("park", m.sel)
+			m.picking, m.msg = m.sel, m.sel+" "+tui.StageMenu()
 		}
-		return m, m.load()
-	case "a":
+	case "A":
 		m.autoForce = true
 		return m, m.load()
 	case "r":

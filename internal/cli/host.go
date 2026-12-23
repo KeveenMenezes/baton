@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -22,14 +21,14 @@ import (
 // tests swap host for a fake.
 type Host struct {
 	Getenv func(string) string
-	Getwd  func() (string, error)
-	Now    func() time.Time
-	Stdin  io.Reader
-	// Ask puts a y/N question on the terminal; without one the answer is yes (the caller has already warned).
-	// Ported from cycle_ask (dotfiles task/cycle.sh).
+	// Unsetenv drops a variable from the process, so what a command starts does not inherit it (nil in the tests).
+	Unsetenv func(string)
+	Getwd    func() (string, error)
+	Now      func() time.Time
+	Stdin    io.Reader
+	// Ask is the one yes/no question of every command: a single key on a terminal, a line from a pipe, and no
+	// when nothing answers.
 	Ask func(question string, errw io.Writer) bool
-	// Tty says whether stdin is a terminal (the bash `-t 0`): a question is asked only then (nil: never).
-	Tty func() bool
 	// Cols is the width of the terminal on stdout (0 when stdout is not one).
 	Cols func() int
 	// Environ is the environment the adapters' tools run with (gh, az).
@@ -48,8 +47,8 @@ type Host struct {
 	Self func() (string, error)
 }
 
-var host = Host{Getenv: os.Getenv, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ttyAsk, Cols: ttyCols,
-	Tty: func() bool { return isTerminal(os.Stdin) }, Environ: os.Environ, Screen: ttyScreen, Append: appendLine, Touch: touch,
+var host = Host{Getenv: os.Getenv, Unsetenv: func(k string) { _ = os.Unsetenv(k) }, Getwd: os.Getwd, Now: time.Now, Stdin: os.Stdin, Ask: ask, Cols: ttyCols,
+	Environ: os.Environ, Screen: ttyScreen, Append: appendLine, Touch: touch,
 	Self: os.Executable}
 
 // errNoTerminal: a live screen started without a terminal (an agent's shell, a pipe).
@@ -93,20 +92,33 @@ func ttyCols() int {
 // isTerminal says whether f is a terminal (isatty, as the bash `-t 0`): /dev/null is a character device but not one.
 func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
 
-func ttyAsk(q string, errw io.Writer) bool {
-	if !isTerminal(os.Stdin) {
-		return true
-	}
-	tty, err := os.Open("/dev/tty")
-	if err != nil {
-		return true
-	}
-	defer func() { _ = tty.Close() }()
+// ask puts a [y/N] question on stdin: one key, no Enter, on a terminal; a line from a pipe. No answer is a no.
+func ask(q string, errw io.Writer) bool {
 	fmt.Fprintf(errw, "%s [y/N] ", q)
-	a, err := bufio.NewReader(tty).ReadString('\n')
-	if err != nil && a == "" {
+	if !isTerminal(os.Stdin) {
+		a, _ := stdin.ReadString('\n')
+		fmt.Fprintln(errw)
+		return saidYes(a)
+	}
+	fd := int(os.Stdin.Fd())
+	old, err := term.MakeRaw(fd)
+	if err != nil {
 		return false
 	}
-	a = strings.TrimRight(a, "\r\n")
-	return a == "y" || a == "Y"
+	k, err := stdin.ReadByte()
+	_ = term.Restore(fd, old)
+	if err != nil || k < ' ' { // Esc, Enter, ctrl-c
+		k = 'n'
+	}
+	fmt.Fprintf(errw, "%c\n", k)
+	return saidYes(string(rune(k)))
+}
+
+// saidYes: y, s, yes or sim, in any case.
+func saidYes(a string) bool {
+	switch strings.ToLower(strings.TrimSpace(a)) {
+	case "y", "s", "yes", "sim":
+		return true
+	}
+	return false
 }

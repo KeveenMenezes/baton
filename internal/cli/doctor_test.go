@@ -89,7 +89,7 @@ func TestDoctorMigrate(t *testing.T) {
 			t.Errorf("no %q in the vault note:\n%s", want, n)
 		}
 	}
-	if out := ok(run("list", "e1", "--json")); !strings.Contains(out, `"t1"`) {
+	if out := ok(run("list", "--json")); !strings.Contains(out, `"t1"`) {
 		t.Errorf("list by the epic (a wikilink now):\n%s", out)
 	}
 	if !strings.Contains(n, "epic: \"[[e1]]\"") {

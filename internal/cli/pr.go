@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,10 +22,10 @@ import (
 
 // The PR round (spec §6): pr sync reads the PRs of the task's branches into .task/pr.json; pr comments hands the
 // colleagues' new comments to the implementer; pr drafts posts the replies it drafted (only with the user's yes)
-// and copies the nudge; pr body writes the description. Nothing reaches GitHub without the user's key press (a, or
+// and copies the nudge; pr body writes the description. Nothing reaches GitHub without the user's key press (d, or
 // --post --yes). Ported from the PR rounds of dotfiles task/cycle.sh.
 
-const prUsage = "pr <id|.> sync | comments [--send] | drafts [--post [--yes]] | body [--post [--yes]]"
+const prUsage = "pr <id|.> sync | comments [--send] | drafts [--post [--yes]|--dry-run] | body [--post [--yes]|--dry-run]"
 
 // lifeReviews is the PR round's GitHub; tests swap it for a fake.
 var lifeReviews = func(e *env) tracker.Reviews { return e.github() }
@@ -33,10 +34,10 @@ func init() {
 	register(Command{Name: "pr", Usage: prUsage,
 		Summary: "the PR round: sync the PRs and comments, hand the new comments to the implementer, post the drafted replies, the description",
 		Run:     runPR})
-	register(Command{Name: "pr-body", Usage: "pr-body <id|.> [--post [--yes]]",
+	register(Command{Name: "pr-body", Hidden: true, Usage: "pr-body <id|.> [--post [--yes]]",
 		Summary: "the PR description: the context and the change map as Mermaid (posted only with --post and a yes)",
 		Run: func(args []string, out, errw io.Writer) error {
-			return runPR(append([]string{at(args, 0), "body"}, tail(args, 1)...), out, errw)
+			return runPR(append(slices.Clone(args), "body"), out, errw)
 		}})
 	register(Command{Name: "__cycle-tick", Usage: "__cycle-tick <id> [--sync]", Run: runCycleTick})
 }
@@ -53,15 +54,26 @@ func runPR(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var send, post, yes, dry bool
+	args, err = e.parse(prUsage, args, 2, opts{"--send": &send, "--post": &post, "--yes": &yes, "--dry-run": &dry})
+	if err != nil {
+		return err
+	}
 	if len(args) < 2 || args[0] == "" {
 		return e.usage("%s", prUsage)
 	}
+	switch sub := args[1]; {
+	case send && sub != "comments", (post || yes || dry) && sub != "drafts" && sub != "body":
+		return e.usage("%s", prUsage)
+	case yes && !post:
+		return fmt.Errorf("--yes confirms --post (%s pr %s %s --post --yes)", e.Prog, args[0], sub)
+	}
+	post = post && !dry
 	r, err := e.task(args[0])
 	if err != nil {
 		return err
 	}
 	ctx := context.Background()
-	flag := func(i int, f string) bool { return at(args, i) == f }
 	switch args[1] {
 	case "sync":
 		if err := e.prSync(ctx, r); err != nil {
@@ -79,11 +91,11 @@ func runPR(args []string, out, errw io.Writer) error {
 		e.info(fmt.Sprintf("%s: PR state refreshed (%d comments%s)", r.ID, n, stale))
 		return nil
 	case "comments":
-		return e.prComments(ctx, r, flag(2, "--send"))
+		return e.prComments(ctx, r, send)
 	case "drafts":
-		return e.prDrafts(ctx, r, flag(2, "--post"), flag(3, "--yes"))
+		return e.prDrafts(ctx, r, post, yes)
 	case "body":
-		return e.prBody(ctx, r, flag(2, "--post"), flag(3, "--yes"))
+		return e.prBody(ctx, r, post, yes)
 	}
 	return fmt.Errorf("%s pr: unknown command '%s'", e.Prog, args[1])
 }
@@ -166,9 +178,9 @@ func (e *env) prComments(ctx context.Context, r store.Ref, send bool) error {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "New review comments on the pull request of task %s (round input). Triage each one: a question → "+
-		"write the answer as a draft in .task/drafts/reply-<id>.md (the user posts it with a); a change request → note "+
-		"it in TASK.md and run task ready . build --note \"PR round: <summary>\"; a disagreement → write it in TASK.md "+
-		"Next step for the user. Do not post anything yourself.", r.ID)
+		"write the answer as a draft in .task/drafts/reply-<id>.md (the user posts it with d); a change request → note "+
+		"it in TASK.md and run %s ready . build --note \"PR round: <summary>\"; a disagreement → write it in TASK.md "+
+		"Next step for the user. Do not post anything yourself.", r.ID, e.Prog)
 	ids := make([]string, 0, len(cs))
 	for _, c := range cs {
 		at := ""
@@ -221,9 +233,9 @@ func (e *env) prDrafts(ctx context.Context, r store.Ref, post, yes bool) error {
 	}
 	if !yes {
 		if !life.TTY() {
-			return errors.New("posting to GitHub needs the user's confirmation (--yes or the a key)")
+			return errors.New("posting to GitHub needs the user's confirmation (--yes or the d key)")
 		}
-		if a, ok := life.Line(fmt.Sprintf("post %d replies and re-request review? [y/N] ", len(replies)), e.errw); !ok || !yesAnswer(a) {
+		if !e.outwardAsk(fmt.Sprintf("post %d replies and re-request review?", len(replies))) {
 			fmt.Fprintln(e.out, "nothing posted")
 			return nil
 		}
@@ -348,7 +360,7 @@ func (e *env) prNudgeCheck(r store.Ref) {
 		e.warn(err.Error())
 		return
 	}
-	e.logTask(r, fmt.Sprintf("PR round: no answer for %d working hours; nudge drafted (a copies it)", hours))
+	e.logTask(r, fmt.Sprintf("PR round: no answer for %d working hours; nudge drafted (d copies it)", hours))
 }
 
 var blankRun = regexp.MustCompile(`\n(\s*\n)+`)
@@ -404,7 +416,7 @@ func (e *env) prBody(ctx context.Context, r store.Ref, post, yes bool) error {
 			return errors.New("posting to GitHub needs the user's confirmation (--yes)")
 		}
 		fmt.Fprint(e.out, body)
-		if a, ok := life.Line("replace the PR description with this? [y/N] ", e.errw); !ok || !yesAnswer(a) {
+		if !e.outwardAsk("replace the PR description with this?") {
 			e.info("nothing posted")
 			return nil
 		}

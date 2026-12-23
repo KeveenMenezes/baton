@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/KeveenMenezes/baton/internal/agent/claude"
-	"github.com/KeveenMenezes/baton/internal/board"
 	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/screen"
@@ -32,9 +31,6 @@ type place = screen.Place
 
 // errNotOnScreen: the multiplexer shows nothing (none) or is not running; the caller prints what to run instead.
 var errNotOnScreen = errors.New("not on screen")
-
-// closeTask closes a task (checks, worktrees, stage): set by the close command; nil until it is registered.
-var closeTask func(e *env, r store.Ref, yes bool) error
 
 // refreshEpic rewrites an epic's generated task block: set by the epic commands; nil until they are registered.
 var refreshEpic func(e *env, root int, epic string)
@@ -160,6 +156,74 @@ func (e *env) openOnScreen(r store.Ref, o openOpts) error {
 		e.closePopup()
 	}
 	return nil
+}
+
+// folderOnScreen focuses the workspace labeled as dir's base name, created with its shell in dir when there is none
+// (made true). A workspace of another folder with the same base name is not it: then the label has the parent too.
+func (e *env) folderOnScreen(dir string, focus bool) (label string, made bool, err error) {
+	ctx, m := context.Background(), e.muxOf(e.errw)
+	if mux.IsHeadless(m) {
+		return "", false, errNotOnScreen
+	}
+	snap, err := m.Snapshot(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	base, ws := filepath.Base(dir), ""
+	label = base
+	long := filepath.Join(filepath.Base(filepath.Dir(dir)), base)
+	for _, w := range snap.Workspaces {
+		if w.Label == long {
+			label, ws = long, w.ID
+			break
+		}
+		if w.Label != base || ws != "" {
+			continue
+		}
+		if panes, _ := m.Panes(ctx, w.ID); ofAnotherFolder(panes, dir) {
+			label = long
+		} else {
+			ws = w.ID
+		}
+	}
+	if ws == "" {
+		if ws, _, _, err = m.CreateWorkspace(ctx, dir, label, ""); err != nil {
+			return "", false, err
+		}
+		made = true
+	}
+	if focus {
+		if err := m.Focus(ctx, mux.Focus{Workspace: ws}); err != nil {
+			return label, made, err
+		}
+		e.closePopup()
+	}
+	return label, made, nil
+}
+
+// ofAnotherFolder says whether a workspace labeled as dir's base name is of another folder with that name: a pane is
+// in it, and none is in dir. Panes elsewhere (the user moved) say nothing.
+func ofAnotherFolder(panes []mux.Pane, dir string) bool {
+	resolve := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return p
+	}
+	base, other := filepath.Base(dir), false
+	dir = resolve(dir)
+	for _, p := range panes {
+		if p.Cwd == "" {
+			continue
+		}
+		for d := resolve(p.Cwd); d != filepath.Dir(d); d = filepath.Dir(d) {
+			if d == dir {
+				return false
+			}
+			other = other || filepath.Base(d) == base
+		}
+	}
+	return other
 }
 
 // closePopup: herdr's prefix+ctrl+p runs gh-dash with TASK_IN_POPUP=1; once a task is on screen the popup goes
@@ -344,18 +408,9 @@ func (e *env) epicNoteIn(i int, id string) string {
 	return e.st.EpicNote(id)
 }
 
-// Exit offers task close for a task done or discarded: closed with yes, or when the user says so on a terminal;
-// otherwise the hint. Ported from cycle_exit (dotfiles task/cycle.sh).
-func (d desk) Exit(_ context.Context, t screen.Task, _ string, yes bool) error {
-	r, err := d.e.task(t.ID)
-	if err != nil {
-		return err
-	}
-	// --yes (no question) only says how to close it, as the bash: the close itself is always the user's answer
-	if closeTask != nil && !yes && host.Tty != nil && host.Tty() && host.Ask != nil &&
-		host.Ask("close "+board.Label(t.ID)+" now (task close: checks, worktrees go, branches stay)?", d.e.errw) {
-		return closeTask(d.e, r, true)
-	}
+// Exit says how to close a task that is done or discarded: closing is always the user's own command (the hub's x).
+// Ported from cycle_exit (dotfiles task/cycle.sh), which asked on a terminal.
+func (d desk) Exit(_ context.Context, t screen.Task, _ string, _ bool) error {
 	d.e.info("to close it: " + d.e.Prog + " close " + t.ID + " (the branches stay)")
 	return nil
 }

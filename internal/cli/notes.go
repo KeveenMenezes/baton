@@ -51,24 +51,24 @@ func runLint(args []string, out, errw io.Writer) error {
 		return err
 	}
 	mode := memory.LintAll
-	var files []string
-	for _, a := range args {
-		switch a {
-		case "--all":
-			files = append(files, e.st.Notes()...)
-		case "--quiet":
-			if mode == memory.LintAll {
-				mode = memory.LintQuiet
-			}
-		case "--brief":
-			mode = memory.LintBrief
-		default:
-			n, err := e.st.Note(a, e.cwd)
-			if err != nil {
-				return err
-			}
-			files = append(files, n)
-		}
+	var all, quiet, brief bool
+	names, err := e.parse("lint [<dir|id|note>…] [--all] [--quiet|--brief]", args, -1,
+		opts{"--all": &all, "--quiet": &quiet, "--brief": &brief})
+	if err != nil {
+		return err
+	}
+	switch {
+	case brief:
+		mode = memory.LintBrief
+	case quiet:
+		mode = memory.LintQuiet
+	}
+	files, err := e.noteFiles(names)
+	if err != nil {
+		return err
+	}
+	if all {
+		files = append(files, e.st.Notes()...)
 	}
 	if len(files) == 0 {
 		n, err := e.st.Note(".", e.cwd)
@@ -95,22 +95,17 @@ func runLint(args []string, out, errw io.Writer) error {
 	return nil
 }
 
-// keepFlag takes "--keep N" out of args.
-func keepFlag(args []string, def int) ([]string, int, error) {
-	var rest []string
-	for i := 0; i < len(args); i++ {
-		if args[i] != "--keep" {
-			rest = append(rest, args[i])
-			continue
-		}
-		i++
-		n, err := strconv.Atoi(value(args, i))
+// noteFiles are the notes of names: folders, ids or notes.
+func (e *env) noteFiles(names []string) ([]string, error) {
+	var files []string
+	for _, a := range names {
+		n, err := e.st.Note(a, e.cwd)
 		if err != nil {
-			return nil, 0, fmt.Errorf("--keep: a number")
+			return nil, err
 		}
-		def = n
+		files = append(files, n)
 	}
-	return rest, def, nil
+	return files, nil
 }
 
 func runRotate(args []string, out, errw io.Writer) error {
@@ -118,25 +113,23 @@ func runRotate(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	args, keep, err := keepFlag(args, e.LogKeep)
+	const usage = "rotate [--dry-run] [--keep N] <dir|id|note>…"
+	dry, num, keep := false, "", e.LogKeep
+	names, err := e.parse(usage, args, -1, opts{"--dry-run": &dry, "--keep": &num})
 	if err != nil {
 		return err
 	}
-	dry := false
-	var files []string
-	for _, a := range args {
-		if a == "--dry-run" {
-			dry = true
-			continue
+	if num != "" {
+		if keep, err = strconv.Atoi(num); err != nil {
+			return fmt.Errorf("--keep: a number")
 		}
-		n, err := e.st.Note(a, e.cwd)
-		if err != nil {
-			return err
-		}
-		files = append(files, n)
+	}
+	files, err := e.noteFiles(names)
+	if err != nil {
+		return err
 	}
 	if len(files) == 0 {
-		return e.usage("rotate [--dry-run] [--keep N] <dir|id|note>…")
+		return e.usage(usage)
 	}
 	for _, f := range files {
 		r, err := e.st.Rotate(f, keep, dry)

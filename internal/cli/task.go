@@ -100,7 +100,7 @@ func (e *env) logTask(r store.Ref, lines ...string) {
 
 // snapshot reads what the summary shows; an unreadable file counts as empty, as in cycle-summary.sh.
 func (e *env) snapshot(dir string) cycle.Snapshot {
-	var s cycle.Snapshot
+	s := cycle.Snapshot{Prog: e.Prog}
 	s.State, _ = e.st.State(dir)
 	s.Acc, _ = e.st.Acceptance(dir)
 	s.Rev, _ = e.st.Review(dir)
@@ -126,7 +126,9 @@ func (e *env) facts(dir string) (cycle.Facts, error) {
 	if err != nil {
 		return cycle.Facts{}, err
 	}
-	return cycle.FactsOf(acc, rev), nil
+	f := cycle.FactsOf(acc, rev)
+	f.Prog = e.Prog
+	return f, nil
 }
 
 // apply writes what a transition did besides its state: the Log, the effects (run on screen), the warnings and the

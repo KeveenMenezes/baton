@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 
 	"github.com/KeveenMenezes/baton/internal/cycle"
@@ -13,12 +12,18 @@ import (
 // the Log and the block under Next step, then runs the effects on screen (ADR 0005).
 // Ported from cmd_stage, cmd_ready, cmd_approve (dotfiles task/cycle.sh).
 
+const (
+	stageUsage   = "stage <id|.> [stage] [--check yes|no[: why]] [--yes] [--json]"
+	readyUsage   = "ready <id|.> <next> [--note text] [--check yes|no[: why]] [--json]"
+	approveUsage = "approve <id|.> [--check yes|no[: why]]"
+)
+
 func init() {
-	register(Command{Name: "stage", Usage: "stage <id|.> [stage] [--check yes|no[: why]] [--yes] [--json]",
+	register(Command{Name: "stage", Usage: stageUsage,
 		Summary: "show or set the stage (the user's confirmation; clears the proposal)", Run: runStage})
-	register(Command{Name: "ready", Usage: "ready <id|.> <next> [--note text] [--check yes|no[: why]] [--json]",
+	register(Command{Name: "ready", Usage: readyUsage,
 		Summary: "an agent says its part is done (the cycle moves by itself where it can)", Run: runReady})
-	register(Command{Name: "approve", Usage: "approve <id|.> [--check yes|no[: why]]",
+	register(Command{Name: "approve", Usage: approveUsage,
 		Summary: "gate 1: the user approves the plan and its check decision", Run: runApprove})
 }
 
@@ -27,30 +32,18 @@ func runStage(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var id, s, chk string
+	var chk string
 	var json, yes bool
-	for i := 0; i < len(args); i++ {
-		switch a := args[i]; a {
-		case "--json":
-			json = true
-		case "--yes", "-y":
-			yes = true
-		case "--check":
-			i++
-			chk = value(args, i)
-		default:
-			if id == "" {
-				id = a
-			} else {
-				s = a
-			}
-		}
+	hint := ""
+	rest, err := e.parse(stageUsage, args, 2, opts{"--json": &json, "--yes": &yes, "--check": &chk})
+	if err != nil {
+		return err
 	}
+	id, s := value(rest, 0), value(rest, 1)
 	r, err := e.task(id)
 	if err != nil {
 		return err
 	}
-	at := host.Now()
 	if chk != "" {
 		v, why, err := cycle.ParseCheck(chk)
 		if err != nil {
@@ -74,30 +67,21 @@ func runStage(args []string, out, errw io.Writer) error {
 			return err
 		}
 		cur = cycle.NormalizeState(cur)
-		if !cycle.StepOK(cur.Stage, ns, cur.CheckNeeded()) { // unusual: warn and ask, never refuse
+		if !cycle.StepOK(cur.Stage, ns, cur.CheckNeeded()) { // unusual: said, never refused nor asked (act undo takes it back)
 			e.warn(cycle.Unusual(r.ID, cur.Stage, ns))
-			if !yes && !host.Ask("move anyway?", errw) {
-				e.info(fmt.Sprintf("stage unchanged (%s)", cur.Stage))
-				return nil
-			}
 		}
-		f, err := e.facts(r.NoteDir)
-		if err != nil {
+		if _, err := e.setStage(r, ns, yes); err != nil {
 			return err
 		}
-		o, err := e.update(r.NoteDir, func(st model.State) (cycle.Outcome, error) {
-			return cycle.SetStage(st, r.ID, ns, e.StageBy, yes, f, at), nil
-		})
-		if err != nil {
-			return err
+		if !json && life.TTY() { // a person typed it; scripts get the stage alone
+			hint = e.undoHint(r)
 		}
-		e.apply(r, o)
 	}
 	st, err := e.st.State(r.NoteDir)
 	if err != nil {
 		return err
 	}
-	return e.stateOut(r, json, cycle.StageText(cycle.NormalizeState(st), r.ID))
+	return e.stateOut(r, json, cycle.StageText(cycle.NormalizeState(st), r.ID, e.Prog)+hint)
 }
 
 func runReady(args []string, out, errw io.Writer) error {
@@ -105,26 +89,13 @@ func runReady(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var id, next, note, chk string
+	var note, chk string
 	var json bool
-	for i := 0; i < len(args); i++ {
-		switch a := args[i]; a {
-		case "--json":
-			json = true
-		case "--note":
-			i++
-			note = value(args, i)
-		case "--check":
-			i++
-			chk = value(args, i)
-		default:
-			if id == "" {
-				id = a
-			} else {
-				next = a
-			}
-		}
+	rest, err := e.parse(readyUsage, args, 2, opts{"--json": &json, "--note": &note, "--check": &chk})
+	if err != nil {
+		return err
 	}
+	id, next := value(rest, 0), value(rest, 1)
 	r, err := e.task(id)
 	if err != nil {
 		return err
@@ -166,16 +137,12 @@ func runApprove(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var id, chk string
-	for i := 0; i < len(args); i++ {
-		if args[i] == "--check" {
-			i++
-			chk = value(args, i)
-		} else {
-			id = args[i]
-		}
+	var chk string
+	rest, err := e.parse(approveUsage, args, 1, opts{"--check": &chk})
+	if err != nil {
+		return err
 	}
-	r, err := e.task(id)
+	r, err := e.task(value(rest, 0))
 	if err != nil {
 		return err
 	}

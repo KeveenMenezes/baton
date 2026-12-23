@@ -25,17 +25,10 @@ func runMove(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var pos []string
 	relink, yes := false, false
-	for _, a := range args {
-		switch a {
-		case "--relink":
-			relink = true
-		case "--yes":
-			yes = true
-		default:
-			pos = append(pos, a)
-		}
+	pos, err := e.parse(moveUsage, args, 2, opts{"--relink": &relink, "--yes": &yes})
+	if err != nil {
+		return err
 	}
 	if len(pos) != 2 {
 		return e.usage("%s", moveUsage)

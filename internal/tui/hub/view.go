@@ -19,14 +19,16 @@ const (
 // the preview is 80 columns or more. Ported from hub_help (task/hub.sh).
 var helpText = `task rows
 enter|open
-y|approve the gate / proposal
+y|advance: plan, proposal, merged PR
 s|set the stage
+p|park
+a|ask the agent for a stage
+z|undo (60 s)
 h|stage history
 e|edit TASK.md
 R|start a role agent
 m|move to another epic
 L|link to a ticket
-p|park
 x|close
 ----
 epic rows
@@ -115,6 +117,10 @@ func (m *Model) Frame() string {
 	if m.out != "" {
 		var out []string
 		for _, l := range strings.Split(strings.TrimRight(m.out, "\n"), "\n") {
+			if m.outErr && m.Cols > 0 { // the cause may be at the end of a long line
+				out = append(out, strings.Split(ansi.Wrap(l, m.Cols, ""), "\n")...)
+				continue
+			}
 			out = append(out, cut(l, m.Cols))
 		}
 		out = append(out, "", tui.Dim+"enter to go back"+tui.Reset)
@@ -169,6 +175,9 @@ func (m *Model) left(w int) []string {
 	if m.closed {
 		info += " (done tasks too)"
 	}
+	if m.status != "" {
+		info = "  " + strings.TrimSpace(tui.Strip(m.status))
+	}
 	if a := m.ask; a != nil && a.options == nil {
 		q := a.q
 		if a.input {
@@ -183,7 +192,14 @@ func (m *Model) left(w int) []string {
 		}
 		return append(out, cut("\033[38;2;255;192;102m"+q+tui.Reset, w))
 	}
-	out = append(out, cut(tui.Dim+info+tui.Reset, w))
+	color := tui.Dim
+	if m.status != "" {
+		color = tui.Cyan
+		if strings.HasPrefix(m.status, "! ") {
+			color = tui.Amber
+		}
+	}
+	out = append(out, cut(color+info+tui.Reset, w))
 	header := Header
 	if m.Pane != "" {
 		header = m.Label + PaneHeader

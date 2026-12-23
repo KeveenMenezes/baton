@@ -6,6 +6,6 @@
 [38;2;107;107;107macceptance: 1/2 passing[0m
 
 [1mwaiting on you[0m
-  [38;2;255;192;102mblocked: env[0m dev db down  [38;2;107;107;107m(task preflight t-check when fixed)[0m
+  [38;2;255;192;102mblocked: env[0m dev db down  [38;2;107;107;107m(baton preflight t-check when fixed)[0m
 
 [38;2;107;107;107m13:49 · → build  13:59 build → check[0m

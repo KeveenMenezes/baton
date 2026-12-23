@@ -2,6 +2,9 @@ package hub
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -9,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/tui"
 )
 
@@ -23,10 +27,10 @@ const (
 )
 
 // Header is the popup hub's header line; the pane's starts with the epic's label.
-const Header = "enter open · y approve · s stage · p park · x close · R role · L link ticket · n new task · / search · ? keys · q quit"
+const Header = "enter open · " + tui.ActionHelp + " · x close · R role · L link ticket · n new task · / search · ? keys · q quit"
 
 // PaneHeader is the pane's header after the epic's label.
-const PaneHeader = " · Azure/GitHub columns · enter open · y approve · p park · ? keys"
+const PaneHeader = " · Azure/GitHub columns · enter open · " + tui.ActionHelp + " · ? keys"
 
 // Model is the hub. Ported from cmd_hub and hub_pane (task/hub.sh): fzf's list, search and preview, the actions of
 // hub_act with their confirmations, selectors and prompt inside the screen.
@@ -67,8 +71,14 @@ type Model struct {
 	prevKey  string
 	showPrev bool
 	help     bool
-	out      string // an action's output, shown until a key
+	out      string // full screen: a failed action's output, or the history, shown until a key
+	outErr   bool   // out is a failure: the key that leaves it does nothing else
+	status   string // one line about the last action, shown until a key or statusFor
+	statusN  int
 	ask      *ask
+	moved    string // the task of the last act done here, and when: z reaches it after it left the list
+	movedAt  time.Time
+	back     string // the task an undo brings back: the next load selects it
 	gen      int
 	lastAuto time.Time
 	shown    string
@@ -81,6 +91,7 @@ type ask struct {
 	pre     string // what came before the question (a dry run)
 	options []string
 	labels  []string
+	keys    string // a letter per option picks it at once
 	input   bool
 	text    string
 	cur     int
@@ -95,8 +106,36 @@ type loadedMsg struct {
 }
 type previewMsg struct{ key, text string }
 type refreshMsg struct{ gen int }
-type actedMsg struct{ out string }
-type execMsg struct{ err error }
+type statusMsg struct{ n int }
+type actedMsg struct {
+	args []string
+	out  string
+	err  error
+	full bool // show the output whole (the history)
+}
+type execMsg struct {
+	what string
+	err  error
+	read bool // its message was read on the terminal (held)
+}
+
+// statusFor is how long the line of a successful action stays.
+const statusFor = 3 * time.Second
+
+// say puts one line in the info line; the command takes it away later.
+func (m *Model) say(s string) tea.Cmd {
+	m.statusN++
+	m.status = s
+	n := m.statusN
+	return tui.Tick(statusFor, func(time.Time) tea.Msg { return statusMsg{n} })
+}
+
+func (m *Model) fail(out string, err error) {
+	if strings.TrimSpace(out) == "" {
+		out = err.Error()
+	}
+	m.out, m.outErr = out, true
+}
 
 func (m *Model) trace(s string) {
 	if m.Trace != nil {
@@ -216,6 +255,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		first := !m.loaded
 		m.loaded = true
 		m.trace("reload")
+		if m.back != "" {
+			m.sel, m.back = Row{Kind: "task", Key: m.back}, ""
+		}
 		m.fix()
 		m.prevKey = "" // the preview follows the new data
 		cmds := []tea.Cmd{m.wantPreview()}
@@ -242,21 +284,41 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(append(cmds, m.load(Cached))...)
 	case actedMsg:
-		m.out = msg.out
-		if strings.TrimSpace(m.out) == "" {
-			m.out = ""
+		switch {
+		case msg.err != nil && msg.args[0] == "act" && strings.Contains(msg.out, "nothing to "): // nothing proposed or to undo: no failure
+			return m, m.say(tui.LastLine(msg.out))
+		case msg.err != nil:
+			m.fail(msg.out, msg.err)
+		case msg.full && strings.TrimSpace(msg.out) != "":
+			m.out, m.outErr = msg.out, false
+			return m, nil
+		default:
+			m.remember(msg.args)
+			s := tui.LastLine(msg.out)
+			if s == "" {
+				s = "done: " + strings.Join(msg.args, " ")
+			}
+			return m, tea.Batch(m.say(s), m.load(Cached))
 		}
 		return m, m.load(Cached)
+	case statusMsg:
+		if msg.n == m.statusN {
+			m.status = ""
+		}
+		return m, nil
+	case sayMsg:
+		return m, m.say(string(msg))
 	case execMsg:
+		if msg.err != nil && msg.read {
+			return m, tea.Batch(m.say("! "+msg.what+": "+msg.err.Error()), m.load(Cached))
+		}
+		if msg.err != nil {
+			m.fail("", fmt.Errorf("%s: %w", msg.what, msg.err))
+		}
 		return m, m.load(Cached)
 	case askMsg:
 		then := msg.then
-		m.ask = &ask{q: msg.q, pre: strings.TrimRight(msg.out, "\n"), then: func(a string) tea.Cmd {
-			if a == "y" {
-				return m.run(then...)
-			}
-			return nil
-		}}
+		m.ask = &ask{q: msg.q, pre: strings.TrimRight(msg.out, "\n"), then: func(string) tea.Cmd { return m.run(then...) }}
 		return m, nil
 	case tea.WindowSizeMsg:
 		if !m.Fixed {
@@ -277,16 +339,19 @@ func (m *Model) quit() (tea.Model, tea.Cmd) {
 }
 
 // keys the hub binds (fzf: HUB_ALL_KEYS); the others type into the query.
-const bound = "yshpxeRmLSCXnNAq?"
+const bound = "yspazhxeRmLSCXnNAq?"
 
 func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
 	if k == "ctrl+c" {
 		return m.quit()
 	}
+	m.status = "" // the key goes on to its own work
 	if m.out != "" {
 		m.out = ""
-		return m, nil
+		if m.outErr || m.ask != nil || k == "enter" || k == "esc" || k == "q" { // these only go back
+			return m, nil
+		}
 	}
 	if m.ask != nil {
 		return m.answer(msg)
@@ -378,42 +443,63 @@ func (m *Model) move(d int) {
 
 func (m *Model) listHeight() int { return max(1, m.Lines-3) }
 
-// run is an action off screen: its output is shown until a key, then the rows reload (fzf: execute + reload).
+// run is an action off screen, then the rows reload (fzf: execute + reload): a line when it worked, its whole
+// output when it failed.
 func (m *Model) run(args ...string) tea.Cmd {
 	return func() tea.Msg {
 		out, err := m.Act.Run(context.Background(), args...)
-		if err != nil && strings.TrimSpace(out) == "" {
-			out = err.Error()
-		}
-		return actedMsg{out}
+		return actedMsg{args: args, out: out, err: err}
 	}
 }
 
 // term is a command on the terminal (an editor, a wizard, a role's agent in the pane), then a reload.
-func (m *Model) term(c tea.ExecCommand) tea.Cmd {
+func (m *Model) term(what string, c tea.ExecCommand) tea.Cmd {
 	run := m.exec
 	if run == nil {
 		run = tea.Exec
 	}
-	return run(c, func(err error) tea.Msg { return execMsg{err} })
+	h, ok := c.(*held)
+	return run(c, func(err error) tea.Msg { return execMsg{what, err, ok && h.read} })
+}
+
+// held is a command on the pane's terminal that waits for enter when it fails: its message is there, and the hub is
+// about to cover it.
+type held struct {
+	tea.ExecCommand
+	in   io.Reader
+	errw io.Writer
+	read bool
+}
+
+func (h *held) SetStdin(r io.Reader)  { h.in = r; h.ExecCommand.SetStdin(r) }
+func (h *held) SetStderr(w io.Writer) { h.errw = w; h.ExecCommand.SetStderr(w) }
+
+func (h *held) Run() error {
+	err := h.ExecCommand.Run()
+	if err == nil || h.in == nil || h.errw == nil {
+		return err
+	}
+	_, _ = io.WriteString(h.errw, "\nenter to go back ")
+	h.read = true
+	for b := make([]byte, 1); ; { // a byte at a time: what comes after the enter is the hub's
+		n, rerr := h.in.Read(b)
+		if rerr != nil || n > 0 && (b[0] == '\n' || b[0] == '\r') {
+			return err
+		}
+	}
 }
 
 // become leaves the popup for a command on the terminal (fzf's become); the pane runs it and stays.
 func (m *Model) become(args ...string) (tea.Model, tea.Cmd) {
 	if m.Pane != "" {
-		return m, m.term(m.Act.Interactive(args...))
+		return m, m.term(strings.Join(args, " "), &held{ExecCommand: m.Act.Interactive(args...)})
 	}
 	m.Become = args
 	return m.quit()
 }
 
 func (m *Model) confirm(q string, then func() tea.Cmd) (tea.Model, tea.Cmd) {
-	m.ask = &ask{q: q, then: func(a string) tea.Cmd {
-		if a == "y" {
-			return then()
-		}
-		return nil
-	}}
+	m.ask = &ask{q: q, then: func(string) tea.Cmd { return then() }}
 	return m, nil
 }
 
@@ -453,10 +539,16 @@ func (m *Model) answer(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, a.then(a.options[a.cur])
 		case "esc", "q":
 			m.ask = nil
+		default:
+			if i := strings.Index(a.keys, k); i >= 0 && len(k) == 1 {
+				m.ask = nil
+				return m, a.then(a.options[i])
+			}
 		}
 	default:
 		m.ask = nil
-		if k == "y" || k == "Y" {
+		switch k { // any other key is a no
+		case "y", "Y", "s", "S":
 			return m, a.then("y")
 		}
 	}
@@ -470,8 +562,10 @@ func (m *Model) enter() (tea.Model, tea.Cmd) {
 		return m.become("open", r.Key)
 	case "epic":
 		return m.become("epic", "open", r.Key)
-	case "dir", "new":
-		return m.become("hub", "--act", "enter", r.Kind, r.Key)
+	case "dir":
+		return m.become("open", r.Key)
+	case "new":
+		return m.become("new-wizard")
 	}
 	return m, nil
 }
@@ -497,25 +591,46 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 		return m.become("epic", "new")
 	case "A":
 		return m, func() tea.Msg {
-			out, _ := m.Act.Run(context.Background(), "autopark", "--dry-run")
+			args := []string{"autopark", "--dry-run"}
+			out, err := m.Act.Run(context.Background(), args...)
+			if err != nil {
+				return actedMsg{args: args, out: out, err: err}
+			}
+			if !strings.Contains(out, "would park") { // at most why some are kept
+				if out = tui.LastLine(out); out == "" {
+					out = "nothing to park"
+				}
+				return sayMsg(out)
+			}
 			return askMsg{out: out, q: "park these?", then: []string{"autopark"}}
 		}
 	}
+	if k == tui.KeyUndo && m.gone() {
+		return m, m.run(tui.Act(m.moved, k)...)
+	}
+	if args := tui.Act(id, k); args != nil && kind == "task" {
+		return m, m.run(args...)
+	}
 	switch k + ":" + kind {
-	case "y:task":
-		return m, m.run("cycle", id, "--key", "y")
 	case "s:task":
-		st := []string{"build", "check", "ship", "done", "discarded", "paused"}
-		return m.pick("stage for "+id+" › ", st, nil, func(s string) tea.Cmd { return m.run("stage", id, s, "--yes") })
+		a := &ask{q: "stage for " + id + " › ", then: func(key string) tea.Cmd { return m.run(tui.ActStage(id, key)...) }}
+		for _, s := range tui.Stages {
+			a.keys += s.Key
+			a.options, a.labels = append(a.options, s.Key), append(a.labels, s.Key+"  "+s.Stage)
+		}
+		m.ask = a
+		return m, nil
 	case "h:task":
-		return m, m.run("cycle", id, "--history")
-	case "p:task":
-		return m.confirm("park "+id+"?", func() tea.Cmd { return m.run("park", id) })
+		return m, func() tea.Msg {
+			args := []string{"cycle", id, "--history"}
+			out, err := m.Act.Run(context.Background(), args...)
+			return actedMsg{args: args, out: out, err: err, full: true}
+		}
 	case "x:task":
-		return m.confirm("close "+id+" (checks, worktrees go, branches stay)?", func() tea.Cmd { return m.run("close", id) })
+		return m, m.closeTask(id)
 	case "e:task":
 		if m.Edit != nil {
-			return m, m.term(m.Edit(id))
+			return m, m.term("edit "+id, m.Edit(id))
 		}
 		return m, nil
 	case "R:task":
@@ -541,14 +656,14 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 			return func() tea.Msg {
 				out, err := m.Act.Run(context.Background(), "relink", id, t, "--rename")
 				if err != nil {
-					return actedMsg{out}
+					return actedMsg{args: []string{"relink", id, t}, out: out, err: err}
 				}
 				return askMsg{out: out, q: "apply it?", then: []string{"relink", id, t, "--rename", "--yes"}}
 			}
 		}}
 		return m, nil
 	case "S:epic":
-		return m, m.run("hub", "--act", "S", "epic", id)
+		return m, m.run("epic", "sync", id)
 	case "C:epic":
 		return m.become("agent", id, "controller", "--focus")
 	case "X:epic":
@@ -557,11 +672,53 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 	if kind == "" {
 		return m, nil
 	}
-	m.out = "nothing for " + k + " on a " + kind + " row"
-	return m, nil
+	return m, m.say("nothing for " + k + " on a " + kind + " row")
 }
 
-// askMsg is a dry run's output followed by a y/N question (A, L).
+// remember keeps the task a move was made on; its undo forgets it.
+func (m *Model) remember(args []string) {
+	if len(args) < 3 || args[0] != "act" || args[1] == "ask" {
+		return
+	}
+	if args[1] == "undo" {
+		if args[2] == m.moved { // it may be back in the list: selected again
+			m.back = m.moved
+		}
+		m.moved = ""
+		return
+	}
+	m.moved, m.movedAt = args[2], time.Now()
+}
+
+// gone says the task just moved is no longer in the list (done and discarded leave it): the row now selected is
+// another task, and z still means the move.
+func (m *Model) gone() bool {
+	return m.moved != "" && time.Since(m.movedAt) < cycle.UndoWindow &&
+		!slices.ContainsFunc(m.rows, func(r Row) bool { return r.Kind == "task" && r.Key == m.moved })
+}
+
+// sayMsg is a line to show with nothing else done.
+type sayMsg string
+
+// closeTask closes the task; the question comes only when the command stops for one (a branch not merged: with no
+// terminal its answer is no).
+func (m *Model) closeTask(id string) tea.Cmd {
+	return func() tea.Msg {
+		args := []string{"close", id}
+		out, err := m.Act.Run(context.Background(), args...)
+		i := strings.Index(out, "cancelled (")
+		if err == nil || i < 0 {
+			return actedMsg{args: args, out: out, err: err}
+		}
+		out = out[:strings.LastIndex(out[:i], "\n")+1] // the branches, without the answer nobody gave
+		if j := strings.Index(out, "Close "+id+"?"); j >= 0 {
+			out = out[:j]
+		}
+		return askMsg{out: out, q: "close " + id + " anyway (worktrees go, branches stay)?", then: append(args, "--yes")}
+	}
+}
+
+// askMsg is a command's output followed by a y/N question (A, L, x).
 type askMsg struct {
 	out  string
 	q    string

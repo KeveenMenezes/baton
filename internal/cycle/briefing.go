@@ -52,12 +52,13 @@ func Briefing(id, what string, s Snapshot, extra string) string {
 			part = "the user approved the plan. Now write the code, the automated tests and the docs, without asking again. When it is done: task ready . check (the check starts by itself: a fresh reviewer, then the tester)."
 		}
 	case "check":
-		part = `fresh review, read-only. Skip style; report only correctness, security, data and behaviour problems. Use the skill agent-skills:code-review-and-quality, and agent-skills:security-and-hardening when the change touches money, auth or personal data. Scope: every repository and branch of the task (production ports too, checked against develop). In a new round first verify every open finding (listed below), then review the diff since its recorded sha. Record each finding: task review-finding . add <blocking|minor> <file[:line]> "<summary>"; mark fixed ones: task review-finding . set <id> fixed. When done: task ready . check --note "review done" (an open blocking finding sends the task back to build by itself; otherwise the tester starts).`
+		part = `fresh review, read-only. Skip style; report only correctness, security, data and behaviour problems. Use the skill agent-skills:code-review-and-quality, and agent-skills:security-and-hardening when the change touches money, auth or personal data. Scope: every repository and branch of the task (production ports too, checked against develop). In a new round first verify every open finding (listed below), then review the diff since its recorded sha. Record each finding: task finding . add <blocking|minor> <file[:line]> "<summary>"; mark fixed ones: task finding . set <id> fixed. When done: task ready . check --note "review done" (an open blocking finding sends the task back to build by itself; otherwise the tester starts).`
 	case "test":
 		part = `run every acceptance criterion (listed below; an older task without criteria: the ## Acceptance section of TASK.md) for real and record each one: task accept . pass|fail <id> --note "<evidence>" (only you flip them). Skills: agent-skills:test-driven-development (a bug = a failing test first), agent-skills:browser-testing-with-devtools (front ends), postman:api-testing (HTTP). Write no feature code. All pass: task ready . ship --note "<evidence>" (the user decides to ship). A failure: task ready . build --note "repro: <steps>" (back to build by itself).`
 	case "ship":
 		part = `prepare the pull request: task pr-body . gives the description (posting needs the user's approval). Colleague comments come to you as input; a change they ask for: task ready . build --note "PR round: <summary>" (back to build by itself).`
 	}
+	part = Named(part, s.Prog)
 	round := ""
 	if s.State.Rounds > 0 {
 		round = fmt.Sprintf(" (round %d)", s.State.Rounds)

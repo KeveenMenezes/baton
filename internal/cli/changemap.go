@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -87,35 +86,25 @@ func positional(sub string, pos []string, names ...string) error {
 	return nil
 }
 
+// mapArgs is parse with map.py's errors: the flags of o in any position, then exactly the positional names.
+func mapArgs(sub string, args []string, o opts, names ...string) ([]string, error) {
+	pos, err := splitFlags(args, o)
+	if err != nil {
+		return nil, usageErr{sub, err.Error()}
+	}
+	return pos, positional(sub, pos, names...)
+}
+
 // nodeArgs reads add-node's arguments: id kind label, and --summary, --link, --status anywhere (also --x=v).
 func nodeArgs(args []string) (cycle.Node, error) {
 	n := cycle.Node{Status: "planned"}
-	var pos []string
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		k, v, eq := strings.Cut(a, "=")
-		if k != "--summary" && k != "--link" && k != "--status" {
-			pos = append(pos, a)
-			continue
-		}
-		if !eq {
-			i++
-			if i >= len(args) {
-				return n, usageErr{"add-node", fmt.Sprintf("argument %s: expected one argument", k)}
-			}
-			v = args[i]
-		}
-		switch k {
-		case "--summary":
-			n.Summary = v
-		case "--link":
-			n.Link = v
-		case "--status":
-			n.Status = cycle.NormStatus(v)
-			if err := choice("add-node", "--status", n.Status, cycle.NodeStatuses); err != nil {
-				return n, err
-			}
-		}
+	pos, err := splitFlags(args, opts{"--summary": &n.Summary, "--link": &n.Link, "--status": &n.Status})
+	if err != nil {
+		return n, usageErr{"add-node", err.Error()}
+	}
+	n.Status = cycle.NormStatus(n.Status)
+	if err := choice("add-node", "--status", n.Status, cycle.NodeStatuses); err != nil {
+		return n, err
 	}
 	if len(pos) >= 2 {
 		if err := choice("add-node", "kind", pos[1], cycle.NodeKinds); err != nil {
@@ -161,11 +150,16 @@ func runMap(args []string, out, errw io.Writer) error {
 		e.effects(r, []cycle.Effect{{"map-pane"}}) // the map pane under the cycle panel, once the map has a node
 		return nil
 	case "add-edge":
-		if err := positional(sub, args, "from", "to"); err != nil {
+		args, err := mapArgs(sub, args, nil, "from", "to")
+		if err != nil {
 			return e.mapUsageErr(err)
 		}
 		return edit(func(m cycle.Map) (cycle.Map, bool, error) { return m.AddEdge(args[0], args[1]) })
 	case "set":
+		args, err := splitFlags(args, nil)
+		if err != nil {
+			return e.mapUsageErr(usageErr{sub, err.Error()})
+		}
 		logged := strings.Join(args, " → ") // the bash logs what it was given
 		if len(args) == 2 {
 			args[1] = cycle.NormStatus(args[1])
@@ -185,6 +179,14 @@ func runMap(args []string, out, errw io.Writer) error {
 		e.logTask(r, "map: "+logged)
 		return nil
 	case "order", "show", "mermaid":
+		var asJSON bool
+		usage, o := "map <id> "+sub, opts{}
+		if sub == "order" {
+			usage, o = usage+" [--json]", opts{"--json": &asJSON}
+		}
+		if _, err := e.parse(usage, args, 0, o); err != nil {
+			return err
+		}
 		m, err := e.st.Map(r.NoteDir)
 		if err != nil {
 			return err
@@ -196,7 +198,7 @@ func runMap(args []string, out, errw io.Writer) error {
 			txt = store.MapJSON(m) + "\n"
 		case sub == "mermaid":
 			txt = m.Mermaid()
-		case value(args, 0) == "--json":
+		case asJSON:
 			txt = store.OrderJSON(m) + "\n"
 		default:
 			txt = m.OrderText()
@@ -204,13 +206,14 @@ func runMap(args []string, out, errw io.Writer) error {
 		_, err = io.WriteString(out, txt)
 		return err
 	case "render":
-		if slices.Contains(args, "--watch") {
-			return e.mapWatch(r)
-		}
-		o, err := renderOptions(args)
+		o, watch, err := renderOptions(args)
 		if err != nil {
 			return e.mapUsageErr(err)
 		}
+		if watch {
+			return e.mapWatch(r)
+		}
+		o.Prog = e.Prog
 		m, err := e.st.Map(r.NoteDir)
 		if err != nil {
 			return err
@@ -221,49 +224,25 @@ func runMap(args []string, out, errw io.Writer) error {
 	return fmt.Errorf("%s map: unknown command '%s'", e.Prog, sub)
 }
 
-// renderOptions parses `map render [--cols N] [--lines N] [--title T] [--no-color]`. The width defaults as
+// renderOptions parses `map render [--cols N] [--lines N] [--title T] [--no-color] [--watch]`. The width defaults as
 // Python's shutil.get_terminal_size: COLUMNS, else the terminal on stdout, else 100.
-func renderOptions(args []string) (mapgraph.Options, error) {
-	o := mapgraph.Options{Color: true}
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		name, val, inline := strings.Cut(a, "=")
-		take := func() (string, error) {
-			if inline {
-				return val, nil
-			}
-			if i+1 >= len(args) {
-				return "", usageErr{"render", fmt.Sprintf("argument %s: expected one argument", name)}
-			}
-			i++
-			return args[i], nil
+func renderOptions(args []string) (o mapgraph.Options, watch bool, err error) {
+	var cols, lines string
+	var noColor bool
+	if _, err := mapArgs("render", args, opts{"--cols": &cols, "--lines": &lines, "--title": &o.Title,
+		"--no-color": &noColor, "--watch": &watch}); err != nil {
+		return o, false, err
+	}
+	o.Color = !noColor
+	for _, f := range []struct {
+		name, v string
+		to      *int
+	}{{"--cols", cols, &o.Cols}, {"--lines", lines, &o.Lines}} {
+		if f.v == "" {
+			continue
 		}
-		num := func() (int, error) {
-			v, err := take()
-			if err != nil {
-				return 0, err
-			}
-			n, err := strconv.Atoi(v)
-			if err != nil {
-				return 0, usageErr{"render", fmt.Sprintf("argument %s: invalid int value: '%s'", name, v)}
-			}
-			return n, nil
-		}
-		var err error
-		switch name {
-		case "--cols":
-			o.Cols, err = num()
-		case "--lines":
-			o.Lines, err = num()
-		case "--title":
-			o.Title, err = take()
-		case "--no-color":
-			o.Color = false
-		default:
-			err = usageErr{"render", "unrecognized arguments: " + a}
-		}
-		if err != nil {
-			return o, err
+		if *f.to, err = strconv.Atoi(f.v); err != nil {
+			return o, false, usageErr{"render", fmt.Sprintf("argument %s: invalid int value: '%s'", f.name, f.v)}
 		}
 	}
 	if o.Cols <= 0 {
@@ -275,10 +254,10 @@ func renderOptions(args []string) (mapgraph.Options, error) {
 			o.Cols = 100
 		}
 	}
-	return o, nil
+	return o, watch, nil
 }
 
-// mapWatch is `map <id> render --watch`: the map in a panel redrawn when map.json changes and on a resize; ? r q.
+// mapWatch is `map <id> render --watch`: the map in a panel redrawn when map.json changes and on a resize; ? r.
 // Ported from map_sig/map_frame/map_key on panel_watch (dotfiles task/cycle.sh).
 func (e *env) mapWatch(r store.Ref) error {
 	title := cyclepanel.Title(r.ID, "map", e.accountOf(r))
@@ -293,7 +272,7 @@ func (e *env) mapWatch(r store.Ref) error {
 		},
 		Frame: func(c, l int) string {
 			mp, _ := e.st.Map(r.NoteDir)
-			return mappanel.Frame(norm(mp), title, c, l)
+			return mappanel.Frame(norm(mp), title, e.Prog, c, l)
 		}}
 	if t := host.Getenv("PANEL_TRACE"); t != "" {
 		m.Trace = func(s string) { host.Append(t, s) }

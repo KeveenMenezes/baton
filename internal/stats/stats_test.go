@@ -93,6 +93,8 @@ func TestTaskCalls(t *testing.T) {
 		{"(task status --json)", "status"},
 		{"x | task  list", "list"},
 		{"tasks list", ""},
+		{"baton ready . check && baton finding . set f1 fixed", "ready|finding set"},
+		{"cd ~/baton && make check", ""},
 	} {
 		if got := strings.Join(TaskCalls(c.cmd), "|"); got != c.want {
 			t.Errorf("TaskCalls(%q) = %q, want %q", c.cmd, got, c.want)

@@ -119,7 +119,7 @@ func model(f *tui.Fake, data []board.StatusRow) *Model {
 }
 
 func TestKeys(t *testing.T) {
-	f := &tui.Fake{Out: map[string]string{"park t-prog": "\x1b[1m→\x1b[0m parking\nparked t-prog\n"}}
+	f := &tui.Fake{Out: map[string]string{"act park t-prog": "\x1b[1m→\x1b[0m parking\nparked t-prog\n"}}
 	m := model(f, rows())
 	tuitest.Drive(m, m.Init())
 	if m.Selected() != "t-plan" {
@@ -137,7 +137,14 @@ func TestKeys(t *testing.T) {
 		{"o", "t-test2", "open t-test2"},
 		{"enter", "t-test2", "open t-test2"},
 		{"u", "t-test2", "open t-test2 --no-focus"},
-		{"p", "t-test2", "park t-test2"},
+		{"p", "t-test2", "act park t-test2"},
+		{"y", "t-test2", "act advance t-test2"},
+		{"a", "t-test2", "act ask t-test2"},
+		{"z", "t-test2", "act undo t-test2"},
+		{"s", "t-test2", ""},
+		{"d", "t-test2", "act stage t-test2 done"},
+		{"s", "t-test2", ""},
+		{"q", "t-test2", ""}, // no stage has q: nothing, and the board stays
 		{"h", "t-rev", ""},
 		{"left", "t-prog", ""},
 	}
@@ -157,7 +164,7 @@ func TestKeys(t *testing.T) {
 		t.Error("the action's last line is not in the footer")
 	}
 	tuitest.Send(m, tuitest.Key("?"))
-	if !strings.Contains(m.Frame(), "columns from Azure/GitHub only") {
+	if !strings.Contains(m.Frame(), "y advance · s stage") {
 		t.Error("? shows no help")
 	}
 	tuitest.Send(m, tuitest.Key("c"))
@@ -207,9 +214,9 @@ func TestAutoparkAndTrace(t *testing.T) {
 	if !strings.Contains(m.Frame(), "auto-park: parked t-rev (idle 55h)") {
 		t.Error("no auto-park message")
 	}
-	tuitest.Send(m, tuitest.Key("a"))
+	tuitest.Send(m, tuitest.Key("A"))
 	if len(autos) != 2 || !autos[1] {
-		t.Errorf("a: autoparks %v", autos)
+		t.Errorf("A: autoparks %v", autos)
 	}
 	_ = m.View()
 	if strings.Join(trace, ",") != "reload,reload,write,reload" {

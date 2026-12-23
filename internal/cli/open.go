@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/mux"
@@ -15,10 +18,13 @@ import (
 // The task on screen: open, park, autopark, agent, bg, run-tab, panels (task-v2-lifecycle). The screen work is
 // internal/screen's; these parse the arguments and print.
 
+const openUsage = "open <id>|<folder> [--no-agent] [--no-focus]"
+const parkUsage = "park <id> [--force] [--reason TEXT]"
+
 func init() {
-	register(Command{Name: "open", Usage: "open <id> [--no-agent] [--no-focus]",
-		Summary: "the task on screen (its workspace or tab, the panels) with its implementer; unparks it", Run: runOpen})
-	register(Command{Name: "park", Usage: "park <id> [--force] [--reason TEXT]",
+	register(Command{Name: "open", Usage: openUsage,
+		Summary: "the task on screen (its workspace or tab, the panels) with its implementer, unparked; or a folder's workspace", Run: runOpen})
+	register(Command{Name: "park", Usage: parkUsage,
 		Summary: "closes the task's screen and keeps its sessions (open brings them back)", Run: runPark})
 	register(Command{Name: "autopark", Usage: "autopark [epic…] [--dry-run]",
 		Summary: "parks the open tasks done upstream or idle for TASK_PARK_HOURS (never a working agent)", Run: runAutopark})
@@ -37,19 +43,17 @@ func runOpen(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	o, id := openOpts{Agent: true, Focus: true}, ""
-	for _, a := range args {
-		switch a {
-		case "--no-agent":
-			o.Agent = false
-		case "--no-focus":
-			o.Focus = false
-		default:
-			id = a
-		}
+	var noAgent, noFocus bool
+	rest, err := e.parse(openUsage, args, 1, opts{"--no-agent": &noAgent, "--no-focus": &noFocus})
+	if err != nil {
+		return err
 	}
+	o, id := openOpts{Agent: !noAgent, Focus: !noFocus}, value(rest, 0)
 	if id == "" {
-		return e.usage("open <id> [--no-agent] [--no-focus]")
+		return e.usage(openUsage)
+	}
+	if strings.Contains(id, "/") { // a folder (the hub's rows): no task id has a slash
+		return e.openFolder(id, o.Focus)
 	}
 	r, err := e.task(id)
 	if err != nil {
@@ -58,40 +62,54 @@ func runOpen(args []string, out, errw io.Writer) error {
 	return e.openOnScreen(r, o)
 }
 
+// openFolder focuses the workspace named after a folder, made there when missing; a task's folder opens the task.
+// Ported from hub_act's enter on a dir row (dotfiles task/hub.sh).
+func (e *env) openFolder(dir string, focus bool) error {
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(e.cwd, dir)
+	}
+	dir = filepath.Clean(dir)
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return fmt.Errorf("no folder %s", dir)
+	}
+	if r, err := e.st.Task(".", dir); err == nil {
+		return e.openOnScreen(r, openOpts{Agent: true, Focus: focus})
+	}
+	label, made, err := e.folderOnScreen(dir, focus)
+	if errors.Is(err, errNotOnScreen) {
+		e.info("no screen: the folder is " + dir)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if made {
+		e.info("workspace created: " + label)
+	} else {
+		e.info("workspace: " + label)
+	}
+	return nil
+}
+
 func runPark(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
 		return err
 	}
-	id, force, reason := "", false, "manual"
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--force":
-			force = true
-		case "--reason":
-			if i+1 >= len(args) {
-				return e.usage("park <id> [--force] [--reason TEXT]")
-			}
-			reason = args[i+1]
-			i++
-		default:
-			id = args[i]
-		}
+	force, reason := false, "manual"
+	rest, err := e.parse(parkUsage, args, 1, opts{"--force": &force, "--reason": &reason})
+	if err != nil {
+		return err
 	}
+	id := value(rest, 0)
 	if id == "" {
-		return e.usage("park <id> [--force] [--reason TEXT]")
+		return e.usage(parkUsage)
 	}
 	r, err := e.task(id)
 	if err != nil {
 		return err
 	}
-	err = e.screenOf().Park(context.Background(), e.screenTask(r), reason, force)
-	var ref screen.Refused
-	if errors.As(err, &ref) {
-		e.warn(ref.Msg)
-		return exitCode(1)
-	}
-	return err
+	return e.refused(e.park(r, reason, force))
 }
 
 // epicIDs are the epics of every space. Ported from epic_ids (dotfiles task/epic.sh).
@@ -101,13 +119,10 @@ func runAutopark(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	dry, epics := false, []string{}
-	for _, a := range args {
-		if a == "--dry-run" || a == "-n" {
-			dry = true
-		} else {
-			epics = append(epics, a)
-		}
+	dry := false
+	epics, err := e.parse("autopark [epic…] [--dry-run]", args, -1, opts{"--dry-run": &dry})
+	if err != nil {
+		return err
 	}
 	eps := e.allEpics() // every epic of every space (both 0-loose)
 	if len(epics) > 0 {
@@ -123,8 +138,10 @@ func runAutopark(args []string, out, errw io.Writer) error {
 	s := e.screenOf()
 	for _, ep := range eps {
 		lines, _ := s.Autopark(context.Background(), ep, dry)
-		for _, l := range lines {
-			e.info(l)
+		for _, l := range lines { // the dry run's list is the output asked for
+			if _, err := fmt.Fprintln(out, l); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -150,17 +167,14 @@ func runAgent(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var pos []string
+	const usage = "agent <id> [implementer|reviewer|tester] [--focus]"
 	focus := false
-	for _, a := range args {
-		if a == "--focus" {
-			focus = true
-		} else {
-			pos = append(pos, a)
-		}
+	pos, err := e.parse(usage, args, 2, opts{"--focus": &focus})
+	if err != nil {
+		return err
 	}
-	if len(pos) == 0 || len(pos) > 2 {
-		return e.usage("agent <id> [implementer|reviewer|tester] [--focus]")
+	if len(pos) == 0 {
+		return e.usage(usage)
 	}
 	role := model.RoleImplementer
 	if len(pos) == 2 {
@@ -190,6 +204,10 @@ func runAgent(args []string, out, errw io.Writer) error {
 
 // taskHere is the task argument, or the task of the working folder (bg and run-tab run from the task's panes).
 func (e *env) taskHere(args []string, cmd string) (store.Ref, error) {
+	args, err := e.parse(cmd+" [id]", args, 1, nil)
+	if err != nil {
+		return store.Ref{}, err
+	}
 	if len(args) > 0 && args[0] != "" {
 		return e.task(args[0])
 	}
@@ -258,15 +276,12 @@ func runPanels(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	id, rearrange := "", false
-	for _, a := range args {
-		if a == "--rearrange" {
-			rearrange = true
-		} else {
-			id = a
-		}
+	rearrange := false
+	rest, err := e.parse("panels <id|.> [--rearrange]", args, 1, opts{"--rearrange": &rearrange})
+	if err != nil {
+		return err
 	}
-	r, err := e.task(id)
+	r, err := e.task(value(rest, 0))
 	if err != nil {
 		return err
 	}

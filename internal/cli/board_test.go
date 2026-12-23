@@ -84,10 +84,10 @@ func TestBoardLive(t *testing.T) {
 		t.Fatalf("code %d: %s", code, errw)
 	}
 	b, _ := os.ReadFile(calls)
-	if got := string(b); got != "autopark env\npark t1\n" {
+	if got := string(b); got != "autopark env\nact park t1\n" {
 		t.Errorf("calls %q", got)
 	}
-	if !strings.Contains(frame, "done: park t1") {
+	if !strings.Contains(frame, "done: act park t1") {
 		t.Errorf("frame %q", frame)
 	}
 	tr, _ := os.ReadFile(trace)
@@ -105,7 +105,7 @@ func TestBoardLive(t *testing.T) {
 	if code, _, _ := run("board", "env"); code != 0 {
 		t.Fatal(code)
 	}
-	if b, _ := os.ReadFile(calls); string(b) != "park t1\n" {
+	if b, _ := os.ReadFile(calls); string(b) != "act park t1\n" {
 		t.Errorf("with a fresh epic stamp: calls %q", b)
 	}
 	// a fresh all-epics stamp (baton watch parked every epic): left alone too
@@ -115,7 +115,7 @@ func TestBoardLive(t *testing.T) {
 	if code, _, _ := run("board", "env"); code != 0 {
 		t.Fatal(code)
 	}
-	if b, _ := os.ReadFile(calls); string(b) != "park t1\n" {
+	if b, _ := os.ReadFile(calls); string(b) != "act park t1\n" {
 		t.Errorf("with a fresh watch stamp: calls %q", b)
 	}
 }

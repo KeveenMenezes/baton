@@ -12,14 +12,14 @@ import (
 )
 
 // Help is the ? line.
-const Help = "map: A ──> B = A depends on B · r redraw · q quit · statuses change with task map <id> set"
+const Help = "map: A ──> B = A depends on B · r redraw · ctrl-c close · statuses change with map <id> set"
 
 // Frame is the map for a pane of cols × lines (one line kept for the prompt, as the bash map_frame).
-func Frame(m cycle.Map, title string, cols, lines int) string {
-	return mapgraph.Render(m, mapgraph.Options{Cols: cols, Lines: lines - 1, Title: title, Color: true})
+func Frame(m cycle.Map, title, prog string, cols, lines int) string {
+	return mapgraph.Render(m, mapgraph.Options{Cols: cols, Lines: lines - 1, Title: title, Color: true, Prog: prog})
 }
 
-// Key is the panel's only key besides r and q: ? shows what the arrows mean.
+// Key is the panel's only key besides r: ? shows what the arrows mean.
 func Key(k string) tea.Cmd {
 	if k == "?" {
 		return panel.Say(Help)

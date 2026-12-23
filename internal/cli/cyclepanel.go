@@ -18,7 +18,7 @@ import (
 
 func init() {
 	register(Command{Name: "cycle", Usage: "cycle <id|.> [--watch] | --history [--json] | --ask-stage",
-		Summary: "the cycle panel of a task (keys y k g p s c a r ? q), or its stage history with the time per stage",
+		Summary: "the cycle panel of a task (keys y s p a z k c d r ?), or its stage history with the time per stage",
 		Run:     runCycle})
 }
 
@@ -71,40 +71,31 @@ func cycleSig(r store.Ref) string {
 }
 
 // runCycle is `cycle`. Ported from cmd_cycle (dotfiles task/cycle.sh): the panel (--watch), the frame once (no
-// flag), the history (loop.py) and --ask-stage (the panel's key s).
+// flag), the history (loop.py) and --ask-stage (act ask).
 func runCycle(args []string, out, errw io.Writer) error {
 	e, err := newEnv(out, errw)
 	if err != nil {
 		return err
 	}
 	usage := "cycle <id|.> [--watch] | --history [--json] | --ask-stage"
-	id, watch, hist, asJSON, ask := "", false, false, false, false
-	for _, a := range args {
-		switch a {
-		case "--ask-stage":
-			ask = true
-		case "--watch":
-			watch = true
-		case "--history":
-			hist = true
-		case "--json":
-			asJSON = true
-		default:
-			if strings.HasPrefix(a, "-") || id != "" {
-				return e.usage(usage)
-			}
-			id = a
-		}
+	watch, hist, asJSON, ask := false, false, false, false
+	rest, err := e.parse(usage, args, 1, opts{"--ask-stage": &ask, "--watch": &watch, "--history": &hist, "--json": &asJSON})
+	if err != nil {
+		return err
 	}
 	if asJSON && !hist || watch && hist || ask && (watch || hist) {
 		return e.usage(usage)
 	}
-	r, err := e.task(id)
+	r, err := e.task(value(rest, 0))
 	if err != nil {
 		return err
 	}
 	if ask {
-		_, err = fmt.Fprintln(out, e.askStage(context.Background(), r))
+		msg, err := e.askStage(context.Background(), r)
+		if err != nil {
+			msg = err.Error()
+		}
+		_, err = fmt.Fprintln(out, msg)
 		return err
 	}
 	if hist {
@@ -117,7 +108,7 @@ func runCycle(args []string, out, errw io.Writer) error {
 		return err
 	}
 	frame := func(cols, _ int) string {
-		return cyclepanel.Frame(e.cycleData(r), cols, cyclepanel.Opts{Now: host.Now()})
+		return cyclepanel.Frame(e.cycleData(r), cols, cyclepanel.Opts{Now: host.Now(), Prog: e.Prog})
 	}
 	cols, lines := atoiOr(host.Getenv("BOARD_COLS"), 0), atoiOr(host.Getenv("BOARD_LINES"), 0)
 	fixed := cols > 0 && lines > 0
@@ -133,7 +124,7 @@ func runCycle(args []string, out, errw io.Writer) error {
 	}
 	act := e.actionsWith("TASK_STAGE_BY=user")
 	keys := &cyclepanel.Keys{ID: r.ID, Load: func() cyclepanel.Data { return e.cycleData(r) }, Act: act, Now: host.Now}
-	m := &panel.Model{Sig: func() string { return cycleSig(r) }, Frame: frame, Key: keys.Key, Cols: cols,
+	m := &panel.Model{Sig: func() string { return cycleSig(r) }, Frame: frame, Key: keys.Key, Pending: func() bool { return keys.Pending() != "" }, Cols: cols,
 		Lines: lines, Fixed: fixed}
 	if t := host.Getenv("PANEL_TRACE"); t != "" {
 		m.Trace = func(s string) { host.Append(t, s) }
@@ -141,22 +132,22 @@ func runCycle(args []string, out, errw io.Writer) error {
 	return e.screen(m, "this panel needs a terminal")
 }
 
-// askStagePrompt is what key s sends the implementer.
+// askStagePrompt is what the key a sends the implementer (%s: this command's name).
 const askStagePrompt = "The user asks you to propose the stage of this task. Judge only the development work (plan written? " +
 	"map built? code done? automated tests passing? QA running?), never the PR, the branch or the Azure/GitHub state. " +
-	"Then run: task ready . <stage> --note \"<why>\"."
+	"Then run: %s ready . <stage> --note \"<why>\"."
 
-// askStage asks the task's implementer to propose a stage and returns the panel's message.
+// askStage asks the task's implementer to propose a stage and returns what to say.
 // Ported from cycle_ask_stage (dotfiles task/cycle.sh).
-func (e *env) askStage(ctx context.Context, r store.Ref) string {
+func (e *env) askStage(ctx context.Context, r store.Ref) (string, error) {
 	text, _ := store.ReadNote(r.Note)
 	name := agent.TaskName(r.ID, memory.FrontMatter(text, "ticket"), model.RoleImplementer)
 	m := e.muxOf(io.Discard)
 	if _, ok, err := m.Agent(ctx, name); err != nil || !ok {
-		return fmt.Sprintf("no implementer running (%s agent %s implementer)", e.Prog, r.ID)
+		return "", fmt.Errorf("no implementer running (%s agent %s implementer)", e.Prog, r.ID)
 	}
-	if err := m.Prompt(ctx, name, askStagePrompt); err != nil {
-		return "could not reach " + name
+	if err := m.Prompt(ctx, name, fmt.Sprintf(askStagePrompt, e.Prog)); err != nil {
+		return "", fmt.Errorf("could not reach %s", name)
 	}
-	return "asked " + name + " to propose a stage"
+	return "asked " + name + " to propose a stage", nil
 }

@@ -15,6 +15,9 @@ func runPath(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if args, err = e.parse("path <id>", args, 1, nil); err != nil {
+		return err
+	}
 	if len(args) != 1 {
 		return e.usage("path <id>")
 	}

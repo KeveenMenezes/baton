@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -24,30 +23,10 @@ func runAddRepo(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var pos []string
 	w := worktree{}
-	for k := 0; k < len(args); k++ {
-		a := args[k]
-		switch a {
-		case "--base", "--variant", "--branch":
-			if k+1 >= len(args) {
-				return fmt.Errorf("%s needs a value", a)
-			}
-			k++
-			switch a {
-			case "--base":
-				w.Base = args[k]
-			case "--variant":
-				w.Variant = args[k]
-			default:
-				w.Branch = args[k]
-			}
-		default:
-			if strings.HasPrefix(a, "-") {
-				return fmt.Errorf("unknown option: %s", a)
-			}
-			pos = append(pos, a)
-		}
+	pos, err := e.parse(addRepoUsage, args, 2, opts{"--base": &w.Base, "--variant": &w.Variant, "--branch": &w.Branch})
+	if err != nil {
+		return err
 	}
 	if len(pos) != 2 {
 		return e.usage("%s", addRepoUsage)

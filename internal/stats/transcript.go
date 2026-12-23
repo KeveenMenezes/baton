@@ -215,15 +215,15 @@ const ws = `[\t\n\v\f\r\x{1c}-\x{1f}\x{85}\p{Z}]`
 const nws = `[^\t\n\v\f\r\x{1c}-\x{1f}\x{85}\p{Z}]`
 
 var (
-	taskCall = regexp.MustCompile(`(?:^` + ws + `*|[;&|(` + "`" + `\n]` + ws + `*|/bin/|\b[A-Z_][A-Z0-9_]*=` + nws + `*` + ws + `+)task` +
+	taskCall = regexp.MustCompile(`(?:^` + ws + `*|[;&|(` + "`" + `\n]` + ws + `*|/bin/|\b[A-Z_][A-Z0-9_]*=` + nws + `*` + ws + `+)(?:task|baton)` +
 		ws + `+([a-z][a-z-]*)((?:` + ws + `+[^\t\n\v\f\r\x{1c}-\x{1f}\x{85}\p{Z};&|)` + "`" + `]+){0,2})`)
 	verb = regexp.MustCompile(`^[a-z][a-z-]*$`)
 	// task accept <id|.> list → "accept list"; task epic sync → "epic sync"
-	verbAfterID = map[string]bool{"accept": true, "review-finding": true, "map": true, "pr": true}
+	verbAfterID = map[string]bool{"accept": true, "finding": true, "review-finding": true, "map": true, "pr": true}
 	verbFirst   = map[string]bool{"epic": true}
 )
 
-// TaskCalls is the `task` subcommands one Bash command line runs: ["log", "accept list", …].
+// TaskCalls is the subcommands of this program (baton, or its link task) one Bash command line runs: ["log", "accept list", …].
 // Ported from task_calls (dotfiles task/stats.py).
 func TaskCalls(command string) []string {
 	var out []string
