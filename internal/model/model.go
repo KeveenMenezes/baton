@@ -87,6 +87,8 @@ type State struct {
 	EnvBlocked   []string // what only the user can fix before the tester starts
 	Check        string   // the plan's check decision: yes | no; "" before there is one (counts as yes)
 	CheckWhy     *string  // nil: null (approved with no reason given)
+	Reviewing    string   // the commits the running reviewer was given, "<repo>@<sha> …"
+	Reviewed     string   // those of the last finished review ("": none yet): the next one starts from them
 }
 
 // CheckNeeded reports whether the task goes through the check (no decision counts as yes).

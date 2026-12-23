@@ -21,10 +21,13 @@ environment. Each step was a question with one possible answer, and a forgotten 
 - **The watch does the waiting** (`settle`, on every tick): a `ship` task whose pull requests are all merged is done
   and closes; so does a task whose upstream item closed; a tester held back by the preflight starts once it passes; a
   fresh review starts once the running reviewer stops. What cannot move is notified once while it lasts.
-- **Not knowing is not idle.** With the multiplexer down nothing closes, since an agent may be at work; a reviewer or a
-  tester that could not start stays pending, and the watch tries it again on every tick.
+- **Not knowing is not idle.** With the multiplexer down nothing closes by itself, since an agent may be at work; a
+  reviewer or a tester that could not start stays pending, and the watch tries it again on every tick. The user's own
+  `close` and `relink` go on when no server runs (or none is installed), and refuse on any other failure.
 - **New code during the check** (`ready . check` by the implementer, known by its session, or by its pane after a
-  `/clear`) starts a fresh review with no question. An agent nobody can name never ends a review. The tester cannot propose the ship while a review is open.
+  `/clear`) starts a fresh review with no question. It covers the delta: `reviewing` in state.json is the commits a
+  reviewer was given, and they become `reviewed` when it finishes. A review cut short reviewed nothing, so with none
+  finished the next one covers the whole change. An agent nobody can name never ends a review. The tester cannot propose the ship while a review is open.
 - **An agent's command never closes a task**, not even by moving it to `done`: the deny rules of ADR 0013 hold for the
   close inside the stage move. The watch and the user's keys do it.
 - **The panels open by default** (`panels` in config.toml, `TASK_CYCLE`), and the messages name the key (`y` in the

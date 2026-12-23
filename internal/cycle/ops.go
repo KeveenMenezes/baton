@@ -252,7 +252,7 @@ func Ready(st model.State, id string, next model.Stage, note, chk, why string, f
 			o.Message = "a fresh review of the new commits starts by itself"
 			return o
 		case f.ReviewWaits:
-			o := Outcome{State: st}
+			o := Outcome{State: reviewed(st)}
 			o.log("check: review of older commits done" + with(note) + "; a fresh review follows")
 			o.effect("roles", string(model.StageCheck), string(model.StageCheck))
 			o.Message = "the code changed during the review: a fresh reviewer starts when you stop"
@@ -268,6 +268,9 @@ func Ready(st model.State, id string, next model.Stage, note, chk, why string, f
 			return Outcome{State: st, Message: "not proposed: the code changed, a fresh review runs first (then the tester)"}
 		}
 	case [2]model.Stage{model.StageCheck, model.StageBuild}, [2]model.Stage{model.StageShip, model.StageBuild}:
+		if f.Role == model.RoleReviewer && s == model.StageCheck && st.CheckPhase == model.PhaseReview {
+			st = reviewed(st)
+		}
 		o := Outcome{State: st}
 		o.log("ready: back to build" + with(note))
 		o.merge(SetStage(st, id, model.StageBuild, "agent", true, f, at))
@@ -286,10 +289,20 @@ func Ready(st model.State, id string, next model.Stage, note, chk, why string, f
 	return o
 }
 
+// reviewed keeps the commits the reviewer was given as reviewed: the next review looks only at what came after them.
+// Commits made while it worked are not among them.
+func reviewed(st model.State) model.State {
+	if st.Reviewing != "" {
+		st.Reviewed = st.Reviewing
+	}
+	return st
+}
+
 // ReviewDone ends the review: open blocking findings send the task back to build (a new round); otherwise the
 // check moves on to the tester (the bash side runs the preflight first).
 // Ported from cycle_review_done (dotfiles task/cycle.sh).
 func ReviewDone(st model.State, id, note string, f Facts, at time.Time) Outcome {
+	st = reviewed(st)
 	if f.Blocking != "" {
 		o := Outcome{State: st}
 		o.log("check: blocking findings open → back to build")

@@ -61,7 +61,7 @@ space's root in `~/.config/baton/config.toml`, ADR 0006). A space with a notes v
 ```
 <notes>/tasks/<id>/<id>.md         the task's note: front matter (stage, epic: "[[<epic>]]", ticket, repos, prs, parked, closed…), Context, Plan, Decisions, Next step, Log
 <notes>/tasks/<id>/<id>.log.md     older Log entries (memory.Rotate moves them)
-<notes>/tasks/<id>/.task/state.json       rounds, stage_log, ready proposal, plan approval, check decision (the stage: the note's front matter, ADR 0008)
+<notes>/tasks/<id>/.task/state.json       rounds, stage_log, ready proposal, plan approval, check decision, the commits under review and reviewed (the stage: the note's front matter, ADR 0008)
 <notes>/tasks/<id>/.task/acceptance.json  acceptance criteria (only the tester flips them)
 <notes>/tasks/<id>/.task/review.json      review findings
 <notes>/tasks/<id>/.task/map.json         the change map

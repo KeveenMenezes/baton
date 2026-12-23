@@ -2,6 +2,7 @@ package cycle
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/KeveenMenezes/baton/internal/model"
 )
@@ -29,6 +30,22 @@ func BriefedRole(what string) model.Role {
 	return RoleOf(model.Stage(what))
 }
 
+// reviewScope says what the review covers: the whole change until one review has finished, then only what came after
+// the commits that one was given (reviewed: "<repo>@<sha> …").
+func reviewScope(reviewed string) string {
+	if reviewed == "" {
+		return "Scope: the whole change (no review of it has finished yet), in every repository and branch of the task (production ports too, checked against develop). First verify any open finding listed below."
+	}
+	var diffs []string
+	for _, r := range strings.Fields(reviewed) {
+		if repo, sha, ok := strings.Cut(r, "@"); ok {
+			diffs = append(diffs, fmt.Sprintf("git -C %s diff %s", repo, sha))
+		}
+	}
+	return "Scope: a delta review. First verify every open finding (listed below), then review only what changed since the last finished review: " +
+		strings.Join(diffs, "; ") + " (after a rebase: git range-diff against that sha, leaving out what the base branch brought). The code before it is already reviewed: read it only to judge the delta. A repository not named here is new: review all of it."
+}
+
 // Briefing is the message a role gets when its part starts: what (a stage, "plan-approved" or "test"), the part's
 // instructions and the role's own extra ones (extra: config.toml's [roles.<role>] brief, the place for company tools),
 // then where the cycle stands (Snapshot.Brief). Ported from cycle_briefing (dotfiles task/cycle.sh).
@@ -52,7 +69,7 @@ func Briefing(id, what string, s Snapshot, extra string) string {
 			part = "the user approved the plan. Now write the code, the automated tests and the docs, without asking again. When it is done: task ready . check (the check starts by itself: a fresh reviewer, then the tester)."
 		}
 	case "check":
-		part = `fresh review, read-only. Skip style; report only correctness, security, data and behaviour problems. Use the skill agent-skills:code-review-and-quality, and agent-skills:security-and-hardening when the change touches money, auth or personal data. Scope: every repository and branch of the task (production ports too, checked against develop). In a new round first verify every open finding (listed below), then review the diff since its recorded sha. Record each finding: task finding . add <blocking|minor> <file[:line]> "<summary>"; mark fixed ones: task finding . set <id> fixed. When done: task ready . check --note "review done" (an open blocking finding sends the task back to build by itself; otherwise the tester starts).`
+		part = `fresh review, read-only. Skip style; report only correctness, security, data and behaviour problems. Use the skill agent-skills:code-review-and-quality, and agent-skills:security-and-hardening when the change touches money, auth or personal data. ` + reviewScope(s.State.Reviewed) + ` Record each finding: task finding . add <blocking|minor> <file[:line]> "<summary>"; mark fixed ones: task finding . set <id> fixed. When done: task ready . check --note "review done" (an open blocking finding sends the task back to build by itself; otherwise the tester starts).`
 	case "test":
 		part = `run every acceptance criterion (listed below; an older task without criteria: the ## Acceptance section of TASK.md) for real and record each one: task accept . pass|fail <id> --note "<evidence>" (only you flip them). Skills: agent-skills:test-driven-development (a bug = a failing test first), agent-skills:browser-testing-with-devtools (front ends), postman:api-testing (HTTP). Write no feature code. All pass: task ready . ship --note "<evidence>" (the user decides to ship). A failure: task ready . build --note "repro: <steps>" (back to build by itself).`
 	case "ship":

@@ -23,8 +23,8 @@ build → check → ship. Your part is in check, in your own tab; you are briefe
 stage from a PR, a branch or the Azure/GitHub state, and never edit `.task/` by hand.
 - **check, the review** (yours: a fresh session each check, effort high, read-only): use the skill
   `agent-skills:code-review-and-quality`, and `agent-skills:security-and-hardening` when the change touches money,
-  auth or personal data. Scope: every repository and branch of the task (production ports too, against develop). In a
-  new round first verify each open finding (your briefing lists them), then review the diff since its sha. Record
-  findings with `task finding . add <blocking|minor> <file[:line]> "<summary>"` and mark fixed ones with
+  auth or personal data. Scope: every repository and branch of the task (production ports too, against develop). After
+  the first finished review the next ones are delta reviews: verify each open finding, then review only what changed
+  since the commit your briefing names. Record findings with `task finding . add <blocking|minor> <file[:line]> "<summary>"` and mark fixed ones with
   `task finding . set <id> fixed`. When done: `task ready . check --note "review done"` — an open blocking
   finding sends the task back to build by itself; otherwise the tester starts.

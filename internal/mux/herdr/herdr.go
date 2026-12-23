@@ -54,9 +54,12 @@ func (Mux) Name() string { return "herdr" }
 
 // call runs a command and decodes its "result" into out (nil: only the exit code counts).
 func (m Mux) call(ctx context.Context, out any, args ...string) error {
-	b, _, err := m.do(ctx, args)
+	b, errOut, err := m.do(ctx, args)
 	what := "herdr " + strings.Join(args[:min(2, len(args))], " ")
 	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) || bytes.Contains(errOut, []byte(`"server_not_running"`)) {
+			return fmt.Errorf("%s: %w (%w)", what, mux.ErrNotRunning, err)
+		}
 		return fmt.Errorf("%s: %w", what, err)
 	}
 	if out == nil {

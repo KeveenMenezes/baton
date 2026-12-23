@@ -103,6 +103,9 @@ func IsHeadless(m Mux) bool { _, ok := m.(Headless); return ok }
 var (
 	// ErrNoScreen: the multiplexer is not running or cannot do it (none); the caller hands the work back.
 	ErrNoScreen = errors.New("no multiplexer")
+	// ErrNotRunning: the multiplexer has no server running or is not installed, so nothing is on its screen; any other
+	// failure says nothing about what is.
+	ErrNotRunning = errors.New("not running")
 	// ErrShellLoading: the pane's shell is still starting (direnv, prompt); starting the agent may be retried.
 	ErrShellLoading = errors.New("the pane's shell is not ready yet")
 	// ErrAgentNotReady: the agent waits on a prompt in its pane (the folder's trust prompt, the first time).

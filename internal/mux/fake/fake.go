@@ -5,6 +5,7 @@ package fake
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -186,10 +187,17 @@ func (m *Mux) ClosePane(_ context.Context, id string) error {
 		return err
 	}
 	var ps []mux.Pane
+	tab, left := "", map[string]bool{}
 	for _, p := range m.PaneList {
 		if p.ID != id {
 			ps = append(ps, p)
+			left[p.TabID] = true
+		} else {
+			tab = p.TabID
 		}
+	}
+	if tab != "" && !left[tab] { // a tab goes with its last pane, as in herdr and tmux
+		m.TabList = slices.DeleteFunc(slices.Clone(m.TabList), func(t mux.Tab) bool { return t.ID == tab })
 	}
 	var as []mux.Agent
 	for _, a := range m.Agents {

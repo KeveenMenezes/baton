@@ -328,3 +328,27 @@ func TestChangeMap(t *testing.T) {
 		}
 	}
 }
+
+// A finished review leaves its commits as reviewed, whichever way it ends; one that did not finish leaves the last.
+func TestReviewedCommits(t *testing.T) {
+	at := time.Unix(1797990000, 0)
+	for _, c := range []struct {
+		name  string
+		phase string
+		next  model.Stage
+		f     Facts
+		want  string
+	}{
+		{"done", model.PhaseReview, model.StageCheck, Facts{Role: model.RoleReviewer}, "api@new"},
+		{"blocking findings", model.PhaseReview, model.StageCheck, Facts{Role: model.RoleReviewer, Blocking: "[f1]"}, "api@new"},
+		{"older commits", model.PhaseReview, model.StageCheck, Facts{Role: model.RoleReviewer, ReviewWaits: true}, "api@new"},
+		{"reviewer sends it back", model.PhaseReview, model.StageBuild, Facts{Role: model.RoleReviewer}, "api@new"},
+		{"implementer cuts it short", model.PhaseReview, model.StageCheck, Facts{Role: model.RoleImplementer}, "api@old"},
+		{"back to build unfinished", model.PhaseReview, model.StageBuild, Facts{Role: model.RoleImplementer}, "api@old"},
+	} {
+		st := model.State{Stage: model.StageCheck, CheckPhase: c.phase, PlanApproved: true, Reviewing: "api@new", Reviewed: "api@old"}
+		if o := Ready(st, "x", c.next, "", "", "", c.f, at); o.State.Reviewed != c.want {
+			t.Errorf("%s: reviewed %q, want %q", c.name, o.State.Reviewed, c.want)
+		}
+	}
+}

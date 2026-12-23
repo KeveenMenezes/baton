@@ -275,3 +275,25 @@ func TestSessionWithoutLabelIsNoTask(t *testing.T) {
 		t.Errorf("the user's session taken for the task: %+v", w)
 	}
 }
+
+// Only "no server" and "not installed" say that nothing is on screen (the messages are tmux's own).
+func TestSnapshotNotRunning(t *testing.T) {
+	dir := t.TempDir()
+	for msg, want := range map[string]bool{
+		"no server running on /tmp/tmux-501/default":                            true,
+		"error connecting to /tmp/tmux-501/default (No such file or directory)": true,
+		"error connecting to /tmp/tmux-501/default (Permission denied)":         false,
+		"lost server": false,
+	} {
+		bin := filepath.Join(dir, "tmux")
+		if err := os.WriteFile(bin, []byte("#!/bin/sh\necho '"+msg+"' >&2\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := (Mux{Bin: bin}).Snapshot(context.Background()); err == nil || errors.Is(err, mux.ErrNotRunning) != want {
+			t.Errorf("%s: %v", msg, err)
+		}
+	}
+	if _, err := (Mux{Bin: "no-such-tmux-here"}).Snapshot(context.Background()); !errors.Is(err, mux.ErrNotRunning) {
+		t.Errorf("not installed: %v", err)
+	}
+}

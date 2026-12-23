@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/KeveenMenezes/baton/internal/board"
 	"github.com/KeveenMenezes/baton/internal/memory"
+	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
@@ -136,8 +138,11 @@ func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 		e.warn(fmt.Sprintf("%d branch(es) not merged; the code stays in the branches, only the worktrees go away", unmerged))
 	}
 	// the pane running this (an agent of the task closing its own task, through the user's "!") never blocks
-	if busy, err := e.busyAgents(r); err != nil {
-		return fmt.Errorf("cannot tell whether an agent of this task works, so it is not closed: %s", firstLine(err.Error()))
+	// and a multiplexer that is not running has no agent on screen: the user's own close trusts that, the automatic
+	// one (closeFinished) does not, since the watch may look at another server than the user's
+	if busy, err := e.busyAgents(r); err != nil && !errors.Is(err, mux.ErrNotRunning) {
+		return fmt.Errorf("cannot tell whether an agent of this task works, so it is not closed: %s (nothing on screen? BATON_MUX=none %s close %s)",
+			firstLine(err.Error()), e.Prog, r.ID)
 	} else if busy != "" {
 		return fmt.Errorf("an agent of this task is working or blocked (%s); never closed", busy)
 	}

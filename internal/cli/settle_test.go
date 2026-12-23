@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -393,5 +394,74 @@ func TestReadyCheckAfterClear(t *testing.T) {
 				t.Errorf("phase %v, want %s", p, c.phase)
 			}
 		})
+	}
+}
+
+// Commits made during the check get a review of the delta: what came after the commits the last finished review was
+// given. One cut short reviewed nothing, so the next covers the whole change.
+func TestReadyCheckBriefsTheDelta(t *testing.T) {
+	w, m, d := gateWorld(t, nil)
+	ok := must(t)
+	ok(w.run("open", "job", "--no-agent"))
+	host.Preflight = func(string) []string { return []string{"tunnel down"} }
+	git := filepath.Join(d, "api", ".git")
+	must0(t, os.RemoveAll(git))
+	must0(t, os.MkdirAll(git, 0o755))
+	commit := func(c string) {
+		must0(t, os.WriteFile(filepath.Join(git, "HEAD"), []byte(strings.Repeat(c, 40)+"\n"), 0o644))
+	}
+	ready := func(who string) string {
+		t.Helper()
+		getenv := host.Getenv
+		host.Getenv = func(k string) string {
+			if k == "BATON_AGENT" {
+				return who
+			}
+			return getenv(k)
+		}
+		defer func() { host.Getenv = getenv }()
+		n := len(m.Calls)
+		ok(w.run("ready", "job", "check"))
+		return strings.Join(m.Calls[n:], "\n")
+	}
+	setStage(t, d, "build")
+	writeState(t, d, `{"stage":"build","plan_approved":true}`)
+	commit("a")
+	if c := ready("tjob-impl"); !strings.Contains(c, "Scope: the whole change") {
+		t.Fatalf("first review:\n%s", c)
+	}
+	commit("b") // the first review is cut short
+	if c := ready("tjob-impl"); !strings.Contains(c, "Scope: the whole change") {
+		t.Fatalf("after an unfinished review:\n%s", c)
+	}
+	commit("c") // while the reviewer looks at b
+	ready("tjob-rev")
+	if s := state(t, d); s["check_phase"] != "test" || s["reviewed"] != "api@bbbbbbb" {
+		t.Fatalf("state %v", s)
+	}
+	if c := ready("tjob-impl"); !strings.Contains(c, "Scope: a delta review.") || !strings.Contains(c, "git -C api diff bbbbbbb") {
+		t.Errorf("during the test:\n%s", c)
+	}
+}
+
+// The user's own close goes on with no multiplexer running (no agent can be on screen); the automatic one does not,
+// nor does either when the multiplexer runs and fails.
+func TestCloseMultiplexerNotRunning(t *testing.T) {
+	w, m, d := gateWorld(t, nil)
+	wt := filepath.Join(d, "api")
+	w.vcs.In = map[string]bool{wt: true}
+	m.Fail = map[string]error{"Snapshot": fmt.Errorf("herdr agent list: %w", mux.ErrNotRunning)}
+	if _, _, errw := w.run("stage", "job", "done"); !strings.Contains(errw, "cannot tell whether an agent works") || !store.Exists(wt) {
+		t.Fatalf("stage done: %s", errw)
+	}
+	fails := m.Fail
+	m.Fail = map[string]error{"Snapshot": errors.New("timeout")}
+	if code, _, errw := w.run("close", "job"); code == 0 || !strings.Contains(errw, "BATON_MUX=none") || !store.Exists(wt) {
+		t.Fatalf("close, no answer: %d %s", code, errw)
+	}
+	m.Fail = fails
+	must(t)(w.run("close", "job"))
+	if _, closed := stageOf(t, d); !closed || store.Exists(wt) {
+		t.Error("close, not running: not closed")
 	}
 }

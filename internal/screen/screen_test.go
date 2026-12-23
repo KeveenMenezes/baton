@@ -25,6 +25,7 @@ type notes struct {
 	snap     cycle.Snapshot
 	blocked  []string
 	waits    bool
+	giving   string
 }
 
 func (n *notes) Field(k string) string { return n.fields[k] }
@@ -46,6 +47,11 @@ func (n *notes) ReviewWaits(on bool) bool {
 }
 func (n *notes) SetEnvBlocked(p []string) error {
 	n.blocked = append([]string{}, p...)
+	return nil
+}
+func (n *notes) Heads() string { return "api@abc1234" }
+func (n *notes) SetReviewing(h string) error {
+	n.giving = h
 	return nil
 }
 func newNotes(st model.State) *notes {
@@ -509,12 +515,12 @@ func TestRolesReviewerNotStarted(t *testing.T) {
 		}
 		run()
 		run()
-		if !n.waits || (n.fields["session_reviewer"] == "rev-1") != c.keeps || len(warns) == 0 {
+		if !n.waits || n.giving != "" || (n.fields["session_reviewer"] == "rev-1") != c.keeps || len(warns) == 0 {
 			t.Errorf("%s: waits %v fields %v warns %v", c.name, n.waits, n.fields, warns)
 		}
 		m.Fail = nil
 		run()
-		if n.waits || n.fields["previous_reviewer"] != "rev-1" || n.fields["session_reviewer"] == "" ||
+		if n.waits || n.giving != "api@abc1234" || n.fields["previous_reviewer"] != "rev-1" || n.fields["session_reviewer"] == "" ||
 			!strings.Contains(strings.Join(m.Calls, "\n"), ", check. Your part: fresh review") {
 			t.Errorf("%s, up again: waits %v fields %v\n%s", c.name, n.waits, n.fields, strings.Join(m.Calls, "\n"))
 		}

@@ -31,6 +31,8 @@ type Notes interface {
 	Cycle() cycle.Snapshot                 // the cycle files, read now
 	ReviewWaits(on bool) bool              // a fresh review waits for the running reviewer (true: it did not before)
 	SetEnvBlocked(problems []string) error // the state's env_blocked (empty: the tester may start)
+	Heads() string                         // the worktrees' commits now, "<repo>@<sha> …"
+	SetReviewing(heads string) error       // the commits the reviewer was given ("": no reviewer has any)
 }
 
 // Task is the task the effects are for.
@@ -333,9 +335,14 @@ func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) err
 		if prev == model.StageCheck {
 			s.parkRole(ctx, t, model.RoleTester) // it tests again after the review
 		}
+		heads := t.Notes.Heads() // before the briefing: a commit made meanwhile belongs to the next review
 		err := s.briefAt(ctx, t, place, nr, string(next))
 		if err != nil { // the next try starts afresh: no session to make way for
 			_ = t.Notes.DelField("session_reviewer")
+			heads = ""
+		}
+		if werr := t.Notes.SetReviewing(heads); werr != nil {
+			s.Warn("could not write what the reviewer of " + t.ID + " looks at: " + werr.Error())
 		}
 		t.Notes.ReviewWaits(err != nil)
 		return err
