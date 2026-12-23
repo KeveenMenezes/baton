@@ -25,7 +25,9 @@ folder, and a trusted parent does not count (checked with 2.1.356). Every task i
 
 ## Consequences
 - `env …`, `bash -c '…'` or another path to the binary are no longer denied by a fixed rule. In auto mode a line in
-  the user's `autoMode.soft_deny` covers them; in the other modes they ask, as any command that is not allowed.
+  the user's `autoMode.soft_deny` covers them, and **each Claude account needs its own** (the `settings.json` of every
+  folder in `claude_dirs`): baton does not write there. In the other modes they ask, as any command that is not
+  allowed.
 - Reads with `git -C <repo>` still ask in a folder that is not trusted (auto mode judges them). A rule such as
   `Bash(git -C * log:*)` would also match `git -C x -c alias.y='!…' y log`, so there is none.
 - A session the user opens by hand in a task folder has the deny rules and the hooks, not the allowlist.
