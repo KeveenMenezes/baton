@@ -155,7 +155,8 @@ func runReady(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_ = store.ReadyRan(r.NoteDir, in, stageKey(o.State) != in) // at worst the Stop hook reminds once more
+	// at worst the Stop hook reminds once more; the session is the agent's, whose own Stop hook sends the same id
+	_ = store.ReadyRan(r.NoteDir, in, stageKey(o.State), host.Getenv("CLAUDE_CODE_SESSION_ID"))
 	e.apply(r, o)
 	return e.stateOut(r, json, o.Message)
 }

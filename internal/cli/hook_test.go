@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -49,14 +50,18 @@ func TestHookAgentState(t *testing.T) {
 
 // The Stop hook asks for a turn only when the agent did nothing of what it asks in this stage and round.
 func TestHookStopSkipsTheTurn(t *testing.T) {
-	stop := func(t *testing.T, run func(...string) (int, string, string)) bool {
+	stopAs := func(t *testing.T, run func(...string) (int, string, string), session string, active bool) bool {
 		t.Helper()
-		host.Stdin = strings.NewReader(`{"cwd":"` + mustGetwd(t) + `"}`)
+		host.Stdin = strings.NewReader(hookJSON(map[string]any{"cwd": mustGetwd(t), "session_id": session, "stop_hook_active": active}))
 		code, out, errw := run("hook", "stop")
 		if code != 0 || errw != "" {
 			t.Fatalf("stop: %d %s", code, errw)
 		}
 		return strings.Contains(out, `"block"`)
+	}
+	stop := func(t *testing.T, run func(...string) (int, string, string)) bool {
+		t.Helper()
+		return stopAs(t, run, "impl", false)
 	}
 	ok := func(t *testing.T, run func(...string) (int, string, string), args ...string) {
 		t.Helper()
@@ -98,17 +103,61 @@ func TestHookStopSkipsTheTurn(t *testing.T) {
 			t.Error("reminded after task ready")
 		}
 	})
-	t.Run("task ready moved the stage", func(t *testing.T) {
-		_, run := fixture(t, nil)
+	// a build approved and handed to the check by session (the user's shell: "")
+	toCheck := func(t *testing.T, session string, before func(run func(...string) (int, string, string))) func(...string) (int, string, string) {
+		t.Helper()
+		_, run := fixture(t, map[string]string{"CLAUDE_CODE_SESSION_ID": session})
 		ok(t, run, "stage", "t1", "build")
+		if before != nil {
+			before(run)
+		}
 		ok(t, run, "ready", "t1", "build", "--note", "plan: x", "--check", "yes: y")
 		ok(t, run, "approve", "t1")
 		ok(t, run, "ready", "t1", "check", "--note", "done")
+		return run
+	}
+	reviewerOnce := func(t *testing.T, run func(...string) (int, string, string)) {
+		t.Helper()
+		if first, second := stopAs(t, run, "rev", false), stopAs(t, run, "rev", false); !first || second {
+			t.Error("the check's own agent: want one reminder, at its first stop")
+		}
+	}
+	t.Run("task ready moved the stage", func(t *testing.T) {
+		run := toCheck(t, "impl", nil)
 		if stop(t, run) {
 			t.Error("the implementer that moved it is reminded")
 		}
-		if first, second := stop(t, run), stop(t, run); !first || second {
-			t.Error("the check's own agent: want one reminder")
+		reviewerOnce(t, run)
+	})
+	t.Run("task ready in the turn the hook asked for", func(t *testing.T) {
+		run := toCheck(t, "impl", func(run func(...string) (int, string, string)) {
+			if !stop(t, run) {
+				t.Error("no reminder in build")
+			}
+		})
+		if stopAs(t, run, "impl", true) {
+			t.Error("a loop: reminded while the hook is active")
+		}
+		if _, err := os.Stat(filepath.Join(mustGetwd(t), ".task", "stage-moved")); err == nil {
+			t.Error("stage-moved is left")
+		}
+		reviewerOnce(t, run)
+	})
+	t.Run("the reviewer stops before the implementer", func(t *testing.T) {
+		run := toCheck(t, "impl", nil)
+		reviewerOnce(t, run)
+		if stop(t, run) {
+			t.Error("the implementer is reminded of the check")
+		}
+	})
+	t.Run("task ready from the user's shell", func(t *testing.T) {
+		reviewerOnce(t, toCheck(t, "", nil))
+	})
+	t.Run("the mover's record is of a stage already left", func(t *testing.T) {
+		run := toCheck(t, "impl", nil)
+		ok(t, run, "stage", "t1", "build")
+		if !stop(t, run) {
+			t.Error("the new round's build has no reminder")
 		}
 	})
 }

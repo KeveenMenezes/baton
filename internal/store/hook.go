@@ -143,8 +143,8 @@ func Unmark(dir, name string) error {
 }
 
 // The Stop hook's memory of a stage and round, in the task's .task/: reminded-<key> once the agent was reminded (or
-// ran task ready), next-<key> Next step's first line when the stage started, and stage-moved while the agent that
-// moved the stage has not stopped yet.
+// ran task ready), next-<key> Next step's first line when the stage started, and stage-moved, the session that
+// moved the stage and where to, until that session stops.
 const (
 	reminded   = "reminded-"
 	nextAt     = "next-"
@@ -179,20 +179,27 @@ func NextChanged(dir, key, line string) bool {
 	return err == nil && strings.TrimSuffix(string(b), "\n") != line
 }
 
-// ReadyRan records a task ready: no reminder for the stage and round it ran in and, when it moved the stage, none at
-// the next stop, which is the same agent's (the new stage keeps its own reminder).
-func ReadyRan(dir, key string, moved bool) error {
-	if _, err := Mark(dir, reminded+key); err != nil {
+// ReadyRan records a task ready that ran in stage and round from and left the task in to: no reminder for from and,
+// when it moved the stage, none at the next stop of session, the agent that ran it (the new stage's own agent keeps
+// its reminder). With no session (the user's shell) there is no such stop to expect.
+func ReadyRan(dir, from, to, session string) error {
+	if _, err := Mark(dir, reminded+from); err != nil {
 		return err
 	}
-	if !moved {
+	if from == to || session == "" {
 		return nil
 	}
-	_, err := Mark(dir, stageMoved)
-	return err
+	return writeAtomic(Path(dir, stageMoved), []byte(session+" "+to+"\n"), ".moved.")
 }
 
-// TakeMoved says whether the agent that is stopping has just moved the stage, once.
-func TakeMoved(dir string) bool {
-	return os.Remove(Path(dir, stageMoved)) == nil
+// TakeMoved says, once, whether session, which is stopping, is the one that moved the task to stage and round key.
+// Another session's stop leaves the record for the one it names; one of a stage already left is dropped.
+func TakeMoved(dir, session, key string) bool {
+	p := Path(dir, stageMoved)
+	b, err := os.ReadFile(p)
+	if err != nil || session == "" {
+		return false
+	}
+	by, to, _ := strings.Cut(strings.TrimSpace(string(b)), " ")
+	return by == session && os.Remove(p) == nil && to == key
 }

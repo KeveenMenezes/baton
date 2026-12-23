@@ -116,7 +116,7 @@ tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem 
 |---|---|---|
 | `session-start` | SessionStart | a task: the epic's title, Goal and Shared decisions (`memory.EpicDigest`) and the cycle line, plus the note after a compaction or when it is in the vault; an epic: its note on the same terms |
 | `post-tool` | PostToolUse (Bash, Edit, Write, MultiEdit) | a Log line for a push, a PR opened or a green test run (`internal/shellcmd`; the same line twice is written once, `.task/autolog.json`); after an edit of the note: rotation, the Next step block, and one line to the agent over the size limit |
-| `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; no turn when the agent already ran `task ready` (at the stop after it too, `.task/stage-moved`) or changed that line since the stage started (`.task/next-<stage>-r<round>`); a broken config said once |
+| `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; no turn when the agent already ran `task ready` (when that moved the stage, at that session's next stop too, `.task/stage-moved`) or changed that line since the stage started (`.task/next-<stage>-r<round>`); a broken config said once |
 | `agent-state` | every event; not installed with `mux = herdr` | the agents' registry (ADR 0009) |
 
 `baton doctor hooks [--apply]` brings every task's and epic's settings to the template (an archived epic's too,

@@ -75,6 +75,7 @@ func hookAgentState(errw io.Writer) error {
 // hookInput is what Claude Code sends a hook on stdin (the fields these hooks read).
 type hookInput struct {
 	Cwd            string          `json:"cwd"`
+	Session        string          `json:"session_id"`
 	Source         string          `json:"source"`
 	ToolName       string          `json:"tool_name"`
 	StopHookActive bool            `json:"stop_hook_active"`
@@ -317,7 +318,7 @@ func (h *hookEnv) noteEdited(note, file string, w *bytes.Buffer) error {
 // what it asks: task ready ran, or Next step's first line changed, in this stage and round.
 // Ported from stop-reminder.sh (dotfiles task/hooks).
 func hookStop(h *hookEnv, w *bytes.Buffer) error {
-	if host.Getenv("TASK_STOP_HOOK") == "off" || h.in.StopHookActive {
+	if host.Getenv("TASK_STOP_HOOK") == "off" {
 		return nil
 	}
 	note, _, text := h.note()
@@ -330,6 +331,11 @@ func hookStop(h *hookEnv, w *bytes.Buffer) error {
 	}
 	st, _ := h.st.State(dir)
 	stage := memory.TaskStage(text, string(st.Stage))
+	key := store.StageKey(stage, st.Rounds)
+	moved := store.TakeMoved(dir, h.in.Session, key) // taken in the turn this hook asked for too: it is this stop's
+	if h.in.StopHookActive {
+		return nil
+	}
 	switch stage {
 	case "done", "discarded", "paused", "descartada", "pausada":
 		return nil
@@ -348,8 +354,7 @@ func hookStop(h *hookEnv, w *bytes.Buffer) error {
 		msg, _, _ := strings.Cut(h.configErr.Error(), "\n")
 		return block(fmt.Sprintf("baton's config is invalid, so every baton command fails (the hooks' Log lines included): %s: %s. Tell the user (baton config check); do not edit their config yourself. Then stop.", prog(), msg))
 	}
-	key := store.StageKey(stage, st.Rounds)
-	if store.TakeMoved(dir) || store.NextChanged(dir, key, memory.FirstLine(text)) {
+	if moved || store.NextChanged(dir, key, memory.FirstLine(text)) {
 		return nil // the agent did its part already: a reminder is a turn for nothing
 	}
 	if first, err := store.Remind(dir, key); err != nil || !first {
