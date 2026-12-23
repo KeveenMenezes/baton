@@ -213,6 +213,8 @@ func hookSessionStart(h *hookEnv, w *bytes.Buffer) error {
 		}
 	}
 	if store.HasState(dir) {
+		st, _ := h.st.State(dir)
+		_ = store.StageStarted(dir, store.StageKey(memory.TaskStage(text, string(st.Stage)), st.Rounds), memory.FirstLine(text), false)
 		fmt.Fprintf(w, "\nTask cycle now: %s (details: task accept . list, task review-finding . list).\n", h.snapshot(dir).Line())
 	}
 	return nil
@@ -311,7 +313,8 @@ func (h *hookEnv) noteEdited(note, file string, w *bytes.Buffer) error {
 // block under it is refreshed on every stop), the change map's statuses when there is one, and to call `task ready`
 // when the stage's work is done (and, past the size limit, to move long sections out of the note); a broken config
 // is said once. It never loops: nothing while a Stop hook is already active, outside task folders, without a cycle
-// state, on an exit (done / discarded / paused) or when this stage was already reminded.
+// state, on an exit (done / discarded / paused), when this stage was already reminded, or when the agent already did
+// what it asks: task ready ran, or Next step's first line changed, in this stage and round.
 // Ported from stop-reminder.sh (dotfiles task/hooks).
 func hookStop(h *hookEnv, w *bytes.Buffer) error {
 	if host.Getenv("TASK_STOP_HOOK") == "off" || h.in.StopHookActive {
@@ -345,8 +348,11 @@ func hookStop(h *hookEnv, w *bytes.Buffer) error {
 		msg, _, _ := strings.Cut(h.configErr.Error(), "\n")
 		return block(fmt.Sprintf("baton's config is invalid, so every baton command fails (the hooks' Log lines included): %s: %s. Tell the user (baton config check); do not edit their config yourself. Then stop.", prog(), msg))
 	}
-	marker := fmt.Sprintf("reminded-%s-r%d", or(stage, "none"), st.Rounds)
-	if first, err := store.Mark(dir, marker); err != nil || !first {
+	key := store.StageKey(stage, st.Rounds)
+	if store.TakeMoved(dir) || store.NextChanged(dir, key, memory.FirstLine(text)) {
+		return nil // the agent did its part already: a reminder is a turn for nothing
+	}
+	if first, err := store.Remind(dir, key); err != nil || !first {
 		return err
 	}
 	var reason string

@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -139,4 +140,59 @@ func Unmark(dir, name string) error {
 		return err
 	}
 	return nil
+}
+
+// The Stop hook's memory of a stage and round, in the task's .task/: reminded-<key> once the agent was reminded (or
+// ran task ready), next-<key> Next step's first line when the stage started, and stage-moved while the agent that
+// moved the stage has not stopped yet.
+const (
+	reminded   = "reminded-"
+	nextAt     = "next-"
+	stageMoved = "stage-moved"
+)
+
+// StageKey names a stage and round in those files.
+func StageKey(stage string, round int) string {
+	if stage == "" {
+		stage = "none"
+	}
+	return fmt.Sprintf("%s-r%d", stage, round)
+}
+
+// Remind says whether the agent is still to be reminded in this stage and round, and records it.
+func Remind(dir, key string) (bool, error) { return Mark(dir, reminded+key) }
+
+// StageStarted keeps line, Next step's first line as the stage starts; again: over the one already kept.
+func StageStarted(dir, key, line string, again bool) error {
+	p := Path(dir, nextAt+key)
+	if !again {
+		if _, err := os.Stat(p); err == nil {
+			return nil
+		}
+	}
+	return writeAtomic(p, []byte(line+"\n"), ".next.")
+}
+
+// NextChanged says whether line is not the one kept when the stage started (false when none was kept).
+func NextChanged(dir, key, line string) bool {
+	b, err := os.ReadFile(Path(dir, nextAt+key))
+	return err == nil && strings.TrimSuffix(string(b), "\n") != line
+}
+
+// ReadyRan records a task ready: no reminder for the stage and round it ran in and, when it moved the stage, none at
+// the next stop, which is the same agent's (the new stage keeps its own reminder).
+func ReadyRan(dir, key string, moved bool) error {
+	if _, err := Mark(dir, reminded+key); err != nil {
+		return err
+	}
+	if !moved {
+		return nil
+	}
+	_, err := Mark(dir, stageMoved)
+	return err
+}
+
+// TakeMoved says whether the agent that is stopping has just moved the stage, once.
+func TakeMoved(dir string) bool {
+	return os.Remove(Path(dir, stageMoved)) == nil
 }
