@@ -21,9 +21,9 @@ func render(t string, kv ...string) string {
 }
 
 // settingsJSON is a task or epic folder's .claude/settings.json: the hooks (SessionStart brings the note in; Stop;
-// PostToolUse; the agent's state) and the deny rules, as doctor hooks writes it. Ported from render_settings
+// PostToolUse; the agent's state outside herdr) and the permission rules, as doctor hooks writes it. Ported from render_settings
 // (dotfiles task/epic.sh).
 func (e *env) settingsJSON() (string, error) {
-	b, err := renderSettings()
+	b, err := e.renderSettings()
 	return string(b), err
 }

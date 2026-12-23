@@ -476,10 +476,7 @@ func TestNewUsesEmbeddedTemplates(t *testing.T) {
 	if c := read(t, filepath.Join(d, "CLAUDE.md")); !strings.Contains(c, "# Task tpl") || !strings.Contains(c, "Mine: run make lint.") {
 		t.Errorf("CLAUDE.md:\n%s", c)
 	}
-	want, err := renderSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
+	want := settingsOf(t)
 	if got := read(t, store.SettingsFile(d)); got != string(want) {
 		t.Errorf("settings.json differs from doctor hooks':\n%s\n---\n%s", got, want)
 	}

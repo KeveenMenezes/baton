@@ -122,7 +122,7 @@ type Screen struct {
 	Record      bool   // BATON_EFFECTS_ONLY=1: no effect runs, every one is only appended to BATON_EFFECTS (tests)
 	Notify      bool   // TASK_NOTIFY, notify, default 1: the ready notification
 	Visual      bool   // TASK_VISUAL, visual, default 1: the workspace's stage / needs_you tokens
-	RolesDir    string // TASK_ROLES_DIR (<role>.md and settings-200k.json); "": the embedded roles, which cli writes out (assets.Materialize)
+	RolesDir    string // TASK_ROLES_DIR (<role>.md, settings-200k.json and settings-1m.json); "": the embedded roles, which cli writes out (assets.Materialize)
 	AgentKind   string // TASK_AGENT_KIND, runtime, default claude
 	BriefSuffix string // TASK_BRIEF_SUFFIX: appended to every briefing (tests: "reply only OK")
 	// Brief is each role's extra instructions, appended to its part of the briefing: TASK_BRIEF_<role>, else

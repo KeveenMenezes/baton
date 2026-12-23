@@ -22,8 +22,9 @@ follow-ups, "an agent is waiting on you" notifications) is baton's, so agents sp
   briefs the agents and notifies (tmux and the desktop).
 - **none:** `mux = "none"`: baton prints the agent's command and briefing for you to run in any terminal; `park`
   and the tabs need a multiplexer (they say so).
-- **The agents' state** comes from Claude Code's hooks: add `baton hook agent-state` to every event of the
-  project's `.claude/settings.json` (SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse,
+- **The agents' state** comes from Claude Code's hooks: with these two multiplexers baton puts `baton hook
+  agent-state` on every event of the task's `.claude/settings.json` (after changing `mux`: `baton doctor hooks
+  --apply`; SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse,
   Notification, Stop, SessionEnd), and `baton status`/`list`/`watch` show each agent working, idle or blocked
   ([ADR 0009](docs/adr/0009-tmux-none-registry-preflight.md)).
 
@@ -60,7 +61,7 @@ the fields Obsidian queries (`stage`, `epic`, `repos`, `prs`, `parked`, `closed`
 an embedded view ([ADR 0008](docs/adr/0008-front-matter-is-the-query-surface.md)).
 The roles and templates ship inside the binary; `~/.config/baton/roles/<name>.md` (or `templates/<name>`) replaces
 one, `<name>.local.md` adds to it, and `baton doctor roles` shows where each comes from. Every task's
-`.claude/settings.json` runs `baton hook session-start|post-tool|stop|agent-state` (`baton doctor hooks --apply`
+`.claude/settings.json` runs `baton hook session-start|post-tool|stop`, plus `agent-state` without herdr (`baton doctor hooks --apply`
 brings them all to the current template).
 An environment variable still wins over the file, setting by setting (a test or a one-off run): `BATON_ROOTS`
 (colon-separated folders holding `<id>/` and `_epics/<id>/`), `BATON_NOTES` and the rest are in

@@ -1,6 +1,6 @@
 {
   "permissions": {
-    "deny": ["Bash(task close:*)", "Bash(baton close:*)", "Bash(*task close*)", "Bash(*baton close*)"]
+    "deny": ["Bash(task close:*)", "Bash(baton close:*)"]
   },
   "hooks": {
     "SessionStart": [

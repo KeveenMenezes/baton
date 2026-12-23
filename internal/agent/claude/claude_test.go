@@ -17,7 +17,7 @@ func TestArgs(t *testing.T) {
 	}{
 		{"new", func(*agent.Spec) {}, "--append-system-prompt-file /d/roles/reviewer.md -n 6424 · x · reviewer --settings /d/roles/settings-200k.json --session-id u1"},
 		{"resume, model, effort, 1M", func(s *agent.Spec) { s.Resume, s.Model, s.Effort, s.Window1M = true, "opus", "high", true },
-			"--append-system-prompt-file /d/roles/reviewer.md -n 6424 · x · reviewer --model opus --effort high --resume u1"},
+			"--append-system-prompt-file /d/roles/reviewer.md -n 6424 · x · reviewer --model opus --effort high --settings /d/roles/settings-1m.json --resume u1"},
 		{"the vault note's folder", func(s *agent.Spec) { s.Dirs = []string{"/v/tasks/6424-x"} },
 			"--append-system-prompt-file /d/roles/reviewer.md -n 6424 · x · reviewer --settings /d/roles/settings-200k.json --add-dir /v/tasks/6424-x --session-id u1"},
 	}
