@@ -36,8 +36,9 @@ type Issues interface {
 	AddSubIssue(ctx context.Context, parent, child string) error
 	SubIssues(ctx context.Context, ref string) ([]Sub, error)
 	PR(ctx context.Context, repo string, n int) (PR, error)
-	// PRState is the state of the PR of the branch checked out in worktree (MERGED, OPEN, CLOSED; "" when none).
-	PRState(ctx context.Context, worktree string) string
+	// PRState is the state of the PR of the branch checked out in worktree (MERGED, OPEN, CLOSED; "" when none) and the
+	// PR's last commit.
+	PRState(ctx context.Context, worktree string) (state, head string)
 	// NewEpicIssue creates an epic's issue in repo: issues must be enabled there; the label "epic" is made when
 	// missing and set on it.
 	NewEpicIssue(ctx context.Context, repo, title string) (int, error)

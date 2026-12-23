@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -10,9 +11,10 @@ import (
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
-// unclose takes the task out of closed (was says it was): the worktrees come back from the note's Repositories
-// block, on their branches, and closed: goes.
-func (e *env) unclose(r store.Ref) (was bool, err error) {
+// restore brings a closed task's worktrees back (was says it was closed), from the note's Repositories block, on their
+// branches. closed: stays for the caller to delete once the task is open; a worktree that does not come back is an
+// error, so the next open tries it again.
+func (e *env) restore(r store.Ref) (was bool, err error) {
 	text, err := store.ReadNote(r.Note)
 	if err != nil || memory.FrontMatter(text, "closed") == "" {
 		return false, nil // no note to read: Open says it better
@@ -25,16 +27,21 @@ func (e *env) unclose(r store.Ref) (was bool, err error) {
 	for _, n := range store.Repos(r.Dir) {
 		there[n] = true
 	}
+	var failed []string
 	for _, b := range repoBranches(text) {
 		if there[b[0]] {
 			continue
 		}
 		repo, variant := e.repoOf(i, b[0])
 		if err := e.addWorktree(i, r, worktree{Repo: repo, Variant: variant, Branch: b[1]}); err != nil {
-			e.warn(cycle.Label(r.ID) + ": worktree not recreated: " + err.Error())
+			failed = append(failed, b[0]+": "+err.Error())
 		}
 	}
-	return true, e.st.DelField(r.Note, "closed")
+	if len(failed) > 0 {
+		return true, fmt.Errorf("%s not reopened, worktree not recreated: %s (fix it, or drop its line from the note's Repositories, and open it again)",
+			r.ID, strings.Join(failed, "; "))
+	}
+	return true, nil
 }
 
 var repoLineRx = regexp.MustCompile("^- `([^`]+)` — (\\S+)$")

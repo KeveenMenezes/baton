@@ -3,7 +3,7 @@
 printf '%s|token=%s\n' "$*" "${GH_TOKEN:-}" >>"${FAKE_GH_LOG:-/dev/null}"
 case "$*" in
 "pr view 4 --repo me/tool"*) echo '{"headRefName":"feat/9/fix","title":"Fix the thing"}' ;;
-"pr view feat/5/x --json state -q .state") echo 'direnv: loading'; echo MERGED ;;
+"pr view feat/5/x --json state,headRefOid -q .state + "*) echo 'direnv: loading'; echo MERGED abc123 ;;
 "api graphql"*"parent {"*)
     case ${FAKE_GH_MODE:-} in
     noparent) echo '{"data":{"repository":{"issue":{"title":"Loose","parent":null}}}}' ;;
@@ -18,11 +18,11 @@ case "$*" in
 "api repos/me/tool/issues/12 --jq .id") echo 9912 ;;
 "api -X POST repos/me/epics/issues/1/sub_issues -F sub_issue_id=9912") echo '{}' ;;
 "api repos/me/epics/issues/1/sub_issues"*) printf 'me/tool#12\x1fopen\x1fqa\x1fme\nme/tool#13\x1fclosed\x1f\x1f\n' ;;
-"pr view feat/5/x --json url,number,state,isDraft,mergedAt,reviews,comments")
+"pr view feat/5/x --json url,number,state,isDraft,mergedAt,headRefOid,reviews,comments")
     case ${FAKE_GH_MODE:-} in
     nopr) echo 'no pull requests found for branch "x"' >&2; exit 1 ;;
     failed) echo 'HTTP 502' >&2; exit 1 ;;
-    *) echo 'direnv: loading'; echo '{"number":7,"url":"https://github.com/me/tool/pull/7","state":"OPEN","isDraft":false,"mergedAt":null,"reviews":[{"id":"PRR_1","author":{"login":"ana"},"body":"Looks off","submittedAt":"2026-12-01T10:00:00Z"},{"id":"PRR_2","author":{"login":"ana"},"body":"","submittedAt":"2026-12-01T10:01:00Z"}],"comments":[{"id":"IC_3","author":{"login":"me"},"body":"thanks","createdAt":"2026-12-01T11:00:00Z"}]}' ;;
+    *) echo 'direnv: loading'; echo '{"number":7,"url":"https://github.com/me/tool/pull/7","state":"OPEN","isDraft":false,"mergedAt":null,"headRefOid":"abc123","reviews":[{"id":"PRR_1","author":{"login":"ana"},"body":"Looks off","submittedAt":"2026-12-01T10:00:00Z"},{"id":"PRR_2","author":{"login":"ana"},"body":"","submittedAt":"2026-12-01T10:01:00Z"}],"comments":[{"id":"IC_3","author":{"login":"me"},"body":"thanks","createdAt":"2026-12-01T11:00:00Z"}]}' ;;
     esac ;;
 "api repos/{owner}/{repo}/pulls/7/comments") echo '[{"id":55,"user":{"login":"bob"},"body":"why?","path":"a.go","line":null,"original_line":12,"created_at":"2026-12-02T09:00:00Z"}]' ;;
 "api user --jq .login") echo 'direnv: x'; echo me ;;

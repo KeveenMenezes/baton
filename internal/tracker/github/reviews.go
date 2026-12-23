@@ -38,6 +38,7 @@ type ghReviewView struct {
 	State    string `json:"state"`
 	IsDraft  bool   `json:"isDraft"`
 	MergedAt string `json:"mergedAt"`
+	Head     string `json:"headRefOid"`
 	Reviews  []struct {
 		ID          json.RawMessage `json:"id"`
 		Author      ghAuthor        `json:"author"`
@@ -77,7 +78,7 @@ func (g *GitHub) Review(ctx context.Context, wt string) (model.PR, bool, error) 
 	if err != nil || b == "" {
 		return model.PR{}, false, nil
 	}
-	out, err := g.in(ctx, wt, "pr", "view", b, "--json", "url,number,state,isDraft,mergedAt,reviews,comments")
+	out, err := g.in(ctx, wt, "pr", "view", b, "--json", "url,number,state,isDraft,mergedAt,headRefOid,reviews,comments")
 	if err != nil {
 		if noPRRx.MatchString(string(out)) {
 			return model.PR{}, false, nil
@@ -88,7 +89,7 @@ func (g *GitHub) Review(ctx context.Context, wt string) (model.PR, bool, error) 
 	if err := json.Unmarshal(jsonFrom(out, "{"), &v); err != nil {
 		return model.PR{}, false, fmt.Errorf("gh pr view in %s: %w", wt, err)
 	}
-	pr := model.PR{Number: v.Number, URL: v.URL, State: v.State, Draft: v.IsDraft, Merged: v.MergedAt != "", MergedAt: v.MergedAt,
+	pr := model.PR{Number: v.Number, URL: v.URL, State: v.State, Draft: v.IsDraft, Merged: v.MergedAt != "", MergedAt: v.MergedAt, Head: v.Head,
 		Comments: []model.Comment{}}
 	for _, r := range v.Reviews {
 		if r.Body != "" {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"io"
 
 	"github.com/KeveenMenezes/baton/internal/agent"
@@ -122,6 +123,10 @@ func runReady(args []string, out, errw io.Writer) error {
 		return err
 	}
 	f.Role = e.callerRole(r)
+	if f.Role == "" && n == model.StageCheck && host.Getenv("CLAUDE_CODE_SESSION_ID") != "" {
+		// an agent nobody can name must not end the review: at worst one more review runs
+		f.Role = model.RoleImplementer
+	}
 	f.ReviewWaits = store.Marked(r.NoteDir, reviewPending)
 	at := host.Now()
 	var in string
@@ -139,14 +144,30 @@ func runReady(args []string, out, errw io.Writer) error {
 }
 
 // callerRole is the role of the task whose agent runs this command: its Claude session is the note's session_<role>
-// (or, where baton starts the panes itself, BATON_AGENT is its name); "" when neither says.
+// (or, where baton starts the panes itself, BATON_AGENT is its name);
+// after a /clear, which changes the session, the agent's name on screen. "" when none says.
 func (e *env) callerRole(r store.Ref) model.Role {
 	text, _ := store.ReadNote(r.Note)
 	session, name := host.Getenv("CLAUDE_CODE_SESSION_ID"), host.Getenv("BATON_AGENT")
-	for _, role := range []model.Role{model.RoleImplementer, model.RoleReviewer, model.RoleTester} {
+	roles := []model.Role{model.RoleImplementer, model.RoleReviewer, model.RoleTester}
+	for _, role := range roles {
 		if session != "" && memory.FrontMatter(text, "session_"+string(role)) == session ||
 			name != "" && agent.TaskName(r.ID, memory.FrontMatter(text, "ticket"), role) == name {
 			return role
+		}
+	}
+	pane := selfPane()
+	if session == "" || pane == "" {
+		return ""
+	}
+	ctx, m := context.Background(), e.muxOf(e.errw)
+	if snap, err := m.Snapshot(ctx); err == nil {
+		for _, a := range snap.Agents {
+			for _, role := range roles {
+				if a.PaneID == pane && a.Name == agent.TaskName(r.ID, memory.FrontMatter(text, "ticket"), role) {
+					return role
+				}
+			}
 		}
 	}
 	return ""

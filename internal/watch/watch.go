@@ -126,13 +126,17 @@ func (w *Watcher) settle(ctx context.Context) {
 	now := []string{}
 	for _, n := range w.Steps.Settle(ctx) {
 		if n.Key != "" {
-			now = append(now, n.Key)
 			if slices.Contains(before, n.Key) {
+				now = append(now, n.Key)
 				continue
 			}
 		}
+		var err error
 		if w.Notify {
-			_ = w.Mux.Notify(ctx, n.Title, n.Body, "request")
+			err = w.Mux.Notify(ctx, n.Title, n.Body, "request")
+		}
+		if n.Key != "" && err == nil { // one that did not get out (the multiplexer is down) is told on a later tick
+			now = append(now, n.Key)
 		}
 		w.say("%s (%s)", n.Title, n.Body)
 	}

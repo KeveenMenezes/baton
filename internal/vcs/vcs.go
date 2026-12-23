@@ -23,8 +23,9 @@ type VCS interface {
 	Branch(dir string) string
 	// Dirty counts the worktree's changed and untracked files (git status --porcelain lines).
 	Dirty(dir string) (int, error)
-	// Merged reports whether every commit of the worktree is in origin's default branch (fetched when it can be).
-	Merged(dir string) bool
+	// Merged reports whether every commit of the worktree is in origin's default branch or in head, the last commit of
+	// its merged pull request ("": none; a squash leaves no other trace). Both are fetched when they can be.
+	Merged(dir, head string) bool
 	// CheckedOut is the worktree of main that has branch checked out ("" when none).
 	CheckedOut(main, branch string) string
 	// Fetch fetches ref from origin into main; an error when the remote does not have it.

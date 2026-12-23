@@ -136,22 +136,22 @@ func (g *GitHub) PR(ctx context.Context, repo string, n int) (tracker.PR, error)
 
 // PRState implements tracker.Issues: gh pr view in the worktree, with its folder's account.
 // Ported from cmd_close (dotfiles bin/task).
-func (g *GitHub) PRState(ctx context.Context, wt string) string {
+func (g *GitHub) PRState(ctx context.Context, wt string) (state, head string) {
 	b, err := git(ctx, wt, "branch", "--show-current")
 	if err != nil || b == "" {
-		return ""
+		return "", ""
 	}
-	out, err := g.in(ctx, wt, "pr", "view", b, "--json", "state", "-q", ".state")
+	out, err := g.in(ctx, wt, "pr", "view", b, "--json", "state,headRefOid", "-q", `.state + " " + .headRefOid`)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	s := strings.TrimSpace(lines[len(lines)-1]) // direnv's lines come first
-	switch s {
+	state, head, _ = strings.Cut(strings.TrimSpace(lines[len(lines)-1]), " ") // direnv's lines come first
+	switch state {
 	case "MERGED", "OPEN", "CLOSED":
-		return s
+		return state, head
 	}
-	return ""
+	return "", ""
 }
 
 // NewEpicIssue implements tracker.Issues. Ported from epic_new --github, gh_require_issues and gh_issue_create

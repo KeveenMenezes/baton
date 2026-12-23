@@ -177,6 +177,16 @@ func (s *Service) startTester(ctx context.Context, t Task) error {
 		problems = s.Preflight(ctx, t)
 	}
 	was := t.Notes.Cycle().State.EnvBlocked
+	var back error
+	if len(problems) == 0 && s.Roles {
+		// env_blocked is emptied only after the tester has its briefing: a start that failed keeps it waiting, and
+		// baton watch tries again
+		if err := s.brief(ctx, t, model.RoleTester, "test"); errors.Is(err, errHandBack) {
+			back = handBackAs{cycle.Effect{"brief", string(model.RoleTester), "test"}}
+		} else if err != nil {
+			problems = []string{err.Error()}
+		}
+	}
 	if err := t.Notes.SetEnvBlocked(problems); err != nil {
 		s.Warn("could not write the preflight of " + t.ID + ": " + err.Error())
 	}
@@ -184,15 +194,8 @@ func (s *Service) startTester(ctx context.Context, t Task) error {
 		if !slices.Equal(was, problems) { // baton watch asks again on every tick
 			t.Notes.Log(fmt.Sprintf("check: blocked: env — %s (the tester starts when it is fixed)", strings.Join(problems, ";")))
 		}
-		return nil
 	}
-	if !s.Roles {
-		return nil
-	}
-	if err := s.brief(ctx, t, model.RoleTester, "test"); errors.Is(err, errHandBack) {
-		return handBackAs{cycle.Effect{"brief", string(model.RoleTester), "test"}}
-	}
-	return nil
+	return back
 }
 
 // Relabel is relabel for `visual report`.
@@ -288,20 +291,28 @@ func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) err
 	if !s.Roles {
 		return nil
 	}
+	if next != model.StageCheck {
+		t.Notes.ReviewWaits(false)
+	}
 	nr := cycle.RoleOf(next)
 	var place placement
 	if nr != "" {
 		var err error
-		if place, err = s.place(ctx, t); err != nil {
+		if place, err = s.place(ctx, t); err != nil && !errors.Is(err, errHandBack) || place.down {
+			// nothing is touched: a review that cannot start stays pending
+			s.Warn(fmt.Sprintf("could not start the %s of %s", nr, t.ID))
+			if nr == model.RoleReviewer {
+				t.Notes.ReviewWaits(true)
+			}
+			return err
+		}
+		if err != nil {
 			return err // before anything is done: the bash runs the whole effect
 		}
 	}
 	if prev == model.StageCheck && next != model.StageCheck {
 		s.parkRole(ctx, t, model.RoleReviewer)
 		s.parkRole(ctx, t, model.RoleTester)
-	}
-	if next != model.StageCheck {
-		t.Notes.ReviewWaits(false)
 	}
 	if nr == "" {
 		return nil
@@ -319,10 +330,15 @@ func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) err
 			_ = t.Notes.SetField("previous_reviewer", previousReviewers(t.Notes.Field("previous_reviewer"), old, closed))
 			_ = t.Notes.DelField("session_reviewer")
 		}
-		t.Notes.ReviewWaits(false)
 		if prev == model.StageCheck {
 			s.parkRole(ctx, t, model.RoleTester) // it tests again after the review
 		}
+		err := s.briefAt(ctx, t, place, nr, string(next))
+		if err != nil { // the next try starts afresh: no session to make way for
+			_ = t.Notes.DelField("session_reviewer")
+		}
+		t.Notes.ReviewWaits(err != nil)
+		return err
 	}
 	return s.briefAt(ctx, t, place, nr, string(next))
 }
@@ -344,6 +360,9 @@ func previousReviewers(prevs, old, closed string) string {
 // one closes; a working or blocked reviewer is left alone (false). It returns the session of the agent that made way
 // ("" when none ran): after a /clear it is not old. Ported from cycle_fresh_reviewer (task/cycle.sh).
 func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, old string) (string, bool) {
+	if _, err := s.Mux.Snapshot(ctx); err != nil {
+		return "", false // nobody knows whether it works
+	}
 	a, ok := s.agentOf(ctx, old)
 	if !ok { // after a /clear the old reviewer runs a new session under the same name: it makes way too
 		if b, found, err := s.Mux.Agent(ctx, s.name(t, model.RoleReviewer)); err == nil && found {
@@ -383,21 +402,28 @@ func (s *Service) brief(ctx context.Context, t Task, r model.Role, what string) 
 	return s.briefAt(ctx, t, place, r, what)
 }
 
+// briefAt fails when the role did not get its briefing (warned here): the caller keeps what makes it try again.
 func (s *Service) briefAt(ctx context.Context, t Task, place placement, r model.Role, what string) error {
+	notStarted := fmt.Errorf("could not start the %s of %s", r, t.ID)
 	if place.down {
-		s.Warn(fmt.Sprintf("could not start the %s of %s", r, t.ID))
-		return nil
+		s.Warn(notStarted.Error())
+		return notStarted
 	}
 	snap := t.Notes.Cycle()
 	// the reviewer's / tester's tab comes to the front when the user moved the stage
 	focus := (r == model.RoleReviewer || r == model.RoleTester) && lastBy(snap.State) == "user"
 	name, err := s.roleUp(ctx, t, place, r, focus)
 	if err != nil {
-		s.Warn(fmt.Sprintf("could not start the %s of %s", r, t.ID))
-		return nil
+		s.Warn(notStarted.Error())
+		return notStarted
 	}
-	if s.Mux.Prompt(ctx, name, cycle.Briefing(t.ID, what, t.Notes.Cycle(), s.Env.Brief[string(r)])+s.Env.BriefSuffix) != nil {
+	now := t.Notes.Cycle()
+	if what == "test" {
+		now.State.EnvBlocked = nil // the preflight passed: the caller empties it once the tester has this
+	}
+	if s.Mux.Prompt(ctx, name, cycle.Briefing(t.ID, what, now, s.Env.Brief[string(r)])+s.Env.BriefSuffix) != nil {
 		s.Warn("could not brief " + name)
+		return errors.New("could not brief " + name)
 	}
 	if place.headless {
 		t.Notes.Log(fmt.Sprintf("cycle: %s → %s (%s): briefing printed (no multiplexer)", what, r, name))

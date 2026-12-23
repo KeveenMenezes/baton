@@ -70,7 +70,7 @@ func TestOpenParkOnScreen(t *testing.T) {
 	if ps := e.placesOnScreen(r); len(ps) != 1 || ps[0].Kind != "workspace" {
 		t.Errorf("places = %v", ps)
 	}
-	if b := e.busyOnScreen(r, true, selfPane()); len(b) != 0 {
+	if b, err := e.busyOnScreen(r, true, selfPane()); err != nil || len(b) != 0 {
 		t.Errorf("busy = %q", b)
 	}
 	e.wipOnScreen(e.epicOf("e1"))

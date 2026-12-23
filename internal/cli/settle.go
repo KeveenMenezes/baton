@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/KeveenMenezes/baton/internal/board"
@@ -44,6 +45,10 @@ func (e *env) settle(ctx context.Context) []watch.Notice {
 			out = e.settleTester(r, out)
 		case memory.OpenTask(text) && st.Stage == model.StageCheck && st.CheckPhase == model.PhaseReview && store.Marked(r.NoteDir, reviewPending):
 			e.apply(r, cycle.Outcome{Effects: []cycle.Effect{{"roles", string(model.StageCheck), string(model.StageCheck)}}})
+			if store.Marked(r.NoteDir, reviewPending) && !e.reviewerWorks(r) {
+				out = append(out, watch.Notice{Key: "review " + r.ID, Title: board.WSLabel(r.ID) + " review waits: the reviewer could not start",
+					Body: "it is tried again on every tick"})
+			}
 		case store.Marked(r.NoteDir, closePending):
 			if memory.OpenTask(text) { // reopened meanwhile
 				_ = store.Unmark(r.NoteDir, closePending)
@@ -55,26 +60,32 @@ func (e *env) settle(ctx context.Context) []watch.Notice {
 	return out
 }
 
+// reviewerWorks reports whether the pending review waits for a reviewer still at work, which is no news.
+func (e *env) reviewerWorks(r store.Ref) bool {
+	busy, err := e.busyOnScreen(r, true, "")
+	return err == nil && slices.ContainsFunc(busy, func(b string) bool { return strings.Contains(b, string(model.RoleReviewer)) })
+}
+
 // mergedPRs reports whether the last sync saw every pull request of this round merged.
 func (e *env) mergedPRs(dir string, st model.State) bool {
 	prs, err := e.st.PRs(dir)
 	return err == nil && cycle.Merged(st, prs.PRs)
 }
 
-// mergedAll reports whether nothing of the task is left to merge: this round's pull requests are merged and every
-// repository without one is already in its default branch.
+// mergedAll reports whether nothing of the task is left to merge: this round's pull requests are merged with
+// every commit of their worktrees, and every repository without one is already in its default branch.
 func (e *env) mergedAll(r store.Ref, st model.State) bool {
 	if !e.mergedPRs(r.NoteDir, st) {
 		return false
 	}
-	has := map[string]bool{}
+	head := map[string]string{} // repository → its merged pull request's last commit
 	prs, _ := e.st.PRs(r.NoteDir)
 	for _, p := range prs.PRs {
-		has[p.Repo] = true
+		head[p.Repo] = p.Head
 	}
 	v := lifeVCS(e)
 	for _, n := range store.Repos(r.Dir) {
-		if p := filepath.Join(r.Dir, n); !has[n] && !store.IsLink(p) && !v.Merged(p) {
+		if p := filepath.Join(r.Dir, n); !store.IsLink(p) && !v.Merged(p, head[n]) {
 			return false
 		}
 	}

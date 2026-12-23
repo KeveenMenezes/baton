@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -43,7 +44,7 @@ func settleNow(t *testing.T) []watch.Notice {
 	return e.settle(context.Background())
 }
 
-const mergedPR = `{"prs":[{"repo":"api","number":1,"state":"MERGED","merged":true,"comments":[]}],"fetched":1}`
+const mergedPR = `{"prs":[{"repo":"api","number":1,"state":"MERGED","merged":true,"head":"pr-head","comments":[]}],"fetched":1}`
 
 func writePRs(t *testing.T, d, json string) {
 	t.Helper()
@@ -60,6 +61,9 @@ func TestDoneCloses(t *testing.T) {
 		in       bool // the commits are in the default branch
 		dirt     int
 		working  bool
+		down     bool   // the multiplexer does not answer
+		pr       string // the pull request's state
+		later    bool   // commits made after the pull request's head
 		tty      bool
 		answer   bool
 		yes      bool
@@ -71,6 +75,9 @@ func TestDoneCloses(t *testing.T) {
 		{name: "discarded", stage: "discarded", in: true, closed: true, wantText: "closed (the branches stay)"},
 		{name: "dirty", stage: "done", in: true, dirt: 2, tty: true, answer: true, wantText: "pending changes"},
 		{name: "working agent", stage: "done", in: true, working: true, tty: true, answer: true, wantText: "an agent works"},
+		{name: "multiplexer down", stage: "done", in: true, working: true, down: true, tty: true, answer: true, wantText: "cannot tell whether an agent works"},
+		{name: "squashed", stage: "done", pr: "MERGED", closed: true, wantText: "closed (the branches stay)"},
+		{name: "commits after the merge", stage: "done", pr: "MERGED", later: true, tty: true, asked: 1, wantText: "not merged"},
 		{name: "unmerged, yes", stage: "done", tty: true, answer: true, asked: 1, closed: true, wantText: "closed (the branches stay)"},
 		{name: "unmerged, no", stage: "done", tty: true, asked: 1, wantText: "not merged"},
 		{name: "unmerged, --yes", stage: "done", tty: true, answer: true, yes: true, wantText: "not merged"},
@@ -84,6 +91,11 @@ func TestDoneCloses(t *testing.T) {
 			writeState(t, d, `{"stage":"ship"}`)
 			w.vcs.In = map[string]bool{wt: c.in}
 			w.vcs.Dirt[wt] = c.dirt
+			w.vcs.New = map[string]bool{wt: c.later}
+			w.tr.States = map[string]string{wt: c.pr}
+			if c.down {
+				m.Fail = map[string]error{"Snapshot": errors.New("connection refused")}
+			}
 			if c.working {
 				md := filepath.Join(d, "TASK.md")
 				must0(t, os.WriteFile(md, []byte(strings.Replace(read(t, md), "\n---\n", "\nsession_implementer: s-impl\n---\n", 1)), 0o644))
@@ -255,5 +267,131 @@ func TestUpstreamClosedCloses(t *testing.T) {
 	settleNow(t)
 	if _, closed := stageOf(t, d); !closed || store.Exists(wt) {
 		t.Error("clean: not closed")
+	}
+}
+
+// Commits made after the merge keep the task in ship: the watch never takes the branch's last pull request for them.
+func TestSettleCommitsAfterTheMerge(t *testing.T) {
+	w, _, d := gateWorld(t, nil)
+	wt := filepath.Join(d, "api")
+	setStage(t, d, "ship")
+	writeState(t, d, `{"stage":"ship"}`)
+	writePRs(t, d, mergedPR)
+	w.tr.States = map[string]string{wt: "MERGED"}
+	w.vcs.New = map[string]bool{wt: true}
+	if n := settleNow(t); len(n) != 0 {
+		t.Errorf("notices %v", n)
+	}
+	if s, closed := stageOf(t, d); s != "ship" || closed || !store.Exists(wt) {
+		t.Errorf("stage %s closed %v", s, closed)
+	}
+}
+
+// With the multiplexer down nothing pending is lost: the tick says it waits, and the next one does it.
+func TestSettleMultiplexerDown(t *testing.T) {
+	down := map[string]error{"*": errors.New("connection refused")}
+	t.Run("close", func(t *testing.T) {
+		w, m, d := gateWorld(t, nil)
+		wt := filepath.Join(d, "api")
+		setStage(t, d, "ship")
+		writeState(t, d, `{"stage":"ship"}`)
+		writePRs(t, d, mergedPR)
+		w.tr.States = map[string]string{wt: "MERGED"}
+		m.Fail = down
+		if n := settleNow(t); len(n) != 1 || n[0].Key != "close job" || !store.Exists(wt) {
+			t.Fatalf("down: %v worktree %v", n, store.Exists(wt))
+		}
+		m.Fail = nil
+		settleNow(t)
+		if _, closed := stageOf(t, d); !closed {
+			t.Error("up again: not closed")
+		}
+	})
+	t.Run("tester", func(t *testing.T) {
+		w, m, d := gateWorld(t, nil)
+		must(t)(w.run("open", "job", "--no-agent"))
+		setStage(t, d, "check")
+		writeState(t, d, `{"stage":"check","check_phase":"test","env_blocked":["tunnel down"]}`)
+		host.Preflight = func(string) []string { return nil }
+		m.Fail = down
+		for range 2 {
+			if n := settleNow(t); len(n) != 1 || n[0].Key != "tester job" {
+				t.Fatalf("down: %v", n)
+			}
+		}
+		m.Fail = nil
+		if n := settleNow(t); len(n) != 0 || !strings.Contains(strings.Join(m.Calls, "\n"), "Task job, test. Your part:") {
+			t.Errorf("up again: %v", n)
+		}
+		if b, _ := state(t, d)["env_blocked"].([]any); len(b) != 0 {
+			t.Errorf("still blocked: %v", b)
+		}
+	})
+	t.Run("review", func(t *testing.T) {
+		w, m, d := gateWorld(t, nil)
+		must(t)(w.run("open", "job", "--no-agent"))
+		setStage(t, d, "check")
+		writeState(t, d, `{"stage":"check","check_phase":"review"}`)
+		if _, err := store.Mark(d, reviewPending); err != nil {
+			t.Fatal(err)
+		}
+		m.Fail = down
+		if n := settleNow(t); len(n) != 1 || n[0].Key != "review job" {
+			t.Fatalf("down: %v", n)
+		}
+		m.Fail = nil
+		if n := settleNow(t); len(n) != 0 || store.Marked(d, reviewPending) || !strings.Contains(strings.Join(m.Calls, "\n"), "Your part: fresh review") {
+			t.Errorf("up again: %v\n%s", n, strings.Join(m.Calls, "\n"))
+		}
+	})
+}
+
+// A reopening that fails on the way (the screen, a worktree) stays closed, so the next open does all of it.
+func TestReopenIsTriedAgain(t *testing.T) {
+	w, m, d := gateWorld(t, nil)
+	ok := must(t)
+	wt, api := filepath.Join(d, "api"), w.vcs.Repos[filepath.Join(w.repos, "api")]
+	ok(w.run("open", "job"))
+	w.vcs.In = map[string]bool{wt: true}
+	host.Ask = func(string, io.Writer) bool { return true }
+	ok(w.run("stage", "job", "done"))
+	for _, c := range []struct {
+		name string
+		fail map[string]error
+		add  bool
+	}{{"worktree", nil, true}, {"screen", map[string]error{"*": errors.New("connection refused")}, false}} {
+		m.Fail, api.FailAdd = c.fail, c.add
+		if code, _, _ := w.run("open", "job"); code == 0 {
+			t.Errorf("%s: open succeeded", c.name)
+		}
+		if s, closed := stageOf(t, d); s != "done" || !closed {
+			t.Fatalf("%s: stage %s closed %v", c.name, s, closed)
+		}
+	}
+	m.Fail = nil
+	ok(w.run("open", "job"))
+	if s, closed := stageOf(t, d); s != "build" || closed || !store.Exists(wt) {
+		t.Errorf("opened again: %s closed %v", s, closed)
+	}
+}
+
+// After a /clear the session is unknown: the agent's pane names it, and an agent nobody can name never ends the review.
+func TestReadyCheckAfterClear(t *testing.T) {
+	for _, c := range []struct {
+		name, agent string
+		phase       string
+	}{{"implementer", "tjob-impl", "review"}, {"reviewer", "tjob-rev", "test"}, {"unknown", "", "review"}} {
+		t.Run(c.name, func(t *testing.T) {
+			w, m, d := gateWorld(t, map[string]string{"CLAUDE_CODE_SESSION_ID": "s-new", "HERDR_PANE_ID": "w9:p9"})
+			must(t)(w.run("open", "job", "--no-agent"))
+			setStage(t, d, "check")
+			writeState(t, d, `{"stage":"check","check_phase":"review","plan_approved":true}`)
+			host.Preflight = func(string) []string { return []string{"tunnel down"} }
+			m.Agents = append(m.Agents, mux.Agent{PaneID: "w9:p9", Name: c.agent, Session: "s-new", Status: "idle"})
+			must(t)(w.run("ready", "job", "check"))
+			if p := state(t, d)["check_phase"]; p != c.phase {
+				t.Errorf("phase %v, want %s", p, c.phase)
+			}
+		})
 	}
 }

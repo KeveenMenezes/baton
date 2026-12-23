@@ -47,8 +47,12 @@ func runRelink(args []string, out, errw io.Writer) error {
 		return err
 	}
 	id = r.ID
+	on, err := e.busyOnScreen(r, true, "")
+	if err != nil {
+		return fmt.Errorf("%s: nothing changed, cannot tell whether an agent works: %w", id, err)
+	}
 	var busy []string
-	for _, b := range e.busyOnScreen(r, true, "") {
+	for _, b := range on {
 		if strings.HasPrefix(b, "agent: ") {
 			busy = append(busy, strings.TrimPrefix(b, "agent: "))
 		}

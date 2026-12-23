@@ -26,7 +26,7 @@ type closeRow struct {
 	Link         bool // a link to a worktree elsewhere (the main clone's): never removed, never checked
 	Dirty        int
 	PR           string // MERGED, OPEN, CLOSED or "" (no PR)
-	Merged       bool   // the PR is, or the commits are in origin's default branch (a merge without a PR)
+	Merged       bool   // every commit is in the merged PR or in origin's default branch (a merge without a PR)
 }
 
 // closeRows checks each repository of the task. Ported from cmd_close (dotfiles bin/task).
@@ -44,8 +44,12 @@ func (e *env) closeRows(ctx context.Context, r store.Ref) ([]closeRow, error) {
 		if err != nil {
 			return nil, err
 		}
-		x := closeRow{Repo: n, Branch: v.Branch(p), Dirty: d, PR: issues.PRState(ctx, p)}
-		x.Merged = x.PR == "MERGED" || x.PR == "" && v.Merged(p)
+		pr, head := issues.PRState(ctx, p)
+		x := closeRow{Repo: n, Branch: v.Branch(p), Dirty: d, PR: pr}
+		if pr != "MERGED" {
+			head = ""
+		}
+		x.Merged = (pr == "MERGED" || pr == "") && v.Merged(p, head)
 		rows = append(rows, x)
 	}
 	return rows, nil
@@ -132,7 +136,9 @@ func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 		e.warn(fmt.Sprintf("%d branch(es) not merged; the code stays in the branches, only the worktrees go away", unmerged))
 	}
 	// the pane running this (an agent of the task closing its own task, through the user's "!") never blocks
-	if busy := e.busyAgents(r); busy != "" {
+	if busy, err := e.busyAgents(r); err != nil {
+		return fmt.Errorf("cannot tell whether an agent of this task works, so it is not closed: %s", firstLine(err.Error()))
+	} else if busy != "" {
 		return fmt.Errorf("an agent of this task is working or blocked (%s); never closed", busy)
 	}
 	label := board.Label(r.ID)
@@ -150,12 +156,15 @@ func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 }
 
 // busyAgents is the task's agents that work or are blocked, but the one running this ("" when none).
-func (e *env) busyAgents(r store.Ref) string {
-	busy := e.busyOnScreen(r, true, selfPane())
+func (e *env) busyAgents(r store.Ref) (string, error) {
+	busy, err := e.busyOnScreen(r, true, selfPane())
+	if err != nil {
+		return "", err
+	}
 	for k, b := range busy {
 		busy[k] = strings.TrimPrefix(b, "agent: ")
 	}
-	return strings.Join(busy, ";")
+	return strings.Join(busy, ";"), nil
 }
 
 // closeFinished closes a task that was just moved to done or discarded: with clean worktrees, idle agents and merged
@@ -165,9 +174,6 @@ func (e *env) closeFinished(r store.Ref, ask bool) (why string) {
 	if host.Getenv("CLAUDE_CODE_SESSION_ID") != "" || host.Getenv("BATON_AGENT") != "" {
 		return "an agent's command never closes a task (x in the hub does)"
 	}
-	if busy := e.busyAgents(r); busy != "" {
-		return "an agent works or is blocked (" + busy + ")"
-	}
 	rows, err := e.closeRows(context.Background(), r)
 	if err != nil {
 		return err.Error()
@@ -176,11 +182,16 @@ func (e *env) closeFinished(r store.Ref, ask bool) (why string) {
 	if dirty > 0 {
 		return fmt.Sprintf("%d worktree(s) with pending changes", dirty)
 	}
+	why = fmt.Sprintf("%d branch(es) not merged", unmerged)
+	if unmerged > 0 && !ask {
+		return why
+	}
+	if busy, err := e.busyAgents(r); err != nil {
+		return "cannot tell whether an agent works (" + firstLine(err.Error()) + ")"
+	} else if busy != "" {
+		return "an agent works or is blocked (" + busy + ")"
+	}
 	if unmerged > 0 {
-		why := fmt.Sprintf("%d branch(es) not merged", unmerged)
-		if !ask {
-			return why
-		}
 		printCloseRows(e.errw, rows)
 		if !host.Ask("Not merged; the code stays in the branches. Close "+r.ID+"?", e.errw) {
 			return why

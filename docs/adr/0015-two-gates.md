@@ -10,18 +10,21 @@ environment. Each step was a question with one possible answer, and a forgotten 
 
 ## Decision
 - **Open starts the build.** A task with no stage goes to `build` (by baton) when its implementer comes up. A task made
-  for a review (a reviewer, no stage) keeps none. A closed task that is opened loses `closed:`, gets its worktrees
-  back from the note's Repositories block and returns to `build`.
+  for a review (a reviewer, no stage) keeps none. A closed task that is opened gets its worktrees back from the note's
+  Repositories block and returns to `build`; `closed:` goes last, so an open that failed on the way is done again whole.
 - **Done is closed.** The move to `done` or `discarded` closes the task in the same step; the branches stay. It does
   not close with uncommitted changes or a working agent. Code that is not merged gets one question; `--yes` or no
   terminal is a no there. The message says what kept the task open.
-- **Merged** means: every pull request of the round is merged, or the branch's commits are in origin's default branch.
+- **Merged** means that the worktree's commits are in: in the head of its merged pull request (a squash leaves no other
+  trace) or in origin's default branch. A `MERGED` pull request alone says nothing about commits made after it.
   A pull request merged before the task's last way back to build belongs to the round before and does not count.
 - **The watch does the waiting** (`settle`, on every tick): a `ship` task whose pull requests are all merged is done
   and closes; so does a task whose upstream item closed; a tester held back by the preflight starts once it passes; a
   fresh review starts once the running reviewer stops. What cannot move is notified once while it lasts.
-- **New code during the check** (`ready . check` by the implementer, known by its session) starts a fresh review with
-  no question. The tester cannot propose the ship while a review is open.
+- **Not knowing is not idle.** With the multiplexer down nothing closes, since an agent may be at work; a reviewer or a
+  tester that could not start stays pending, and the watch tries it again on every tick.
+- **New code during the check** (`ready . check` by the implementer, known by its session, or by its pane after a
+  `/clear`) starts a fresh review with no question. An agent nobody can name never ends a review. The tester cannot propose the ship while a review is open.
 - **An agent's command never closes a task**, not even by moving it to `done`: the deny rules of ADR 0013 hold for the
   close inside the stage move. The watch and the user's keys do it.
 - **The panels open by default** (`panels` in config.toml, `TASK_CYCLE`), and the messages name the key (`y` in the

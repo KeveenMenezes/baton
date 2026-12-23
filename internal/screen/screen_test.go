@@ -271,7 +271,7 @@ func TestStartRetriesAndFailures(t *testing.T) {
 	m.Fail = map[string]error{"Prompt": errors.New("boom")}
 	warns = nil
 	s.Run(ctx, Task{ID: id, Notes: n}, []cycle.Effect{eff("brief", "tester", "test")})
-	if !reflect.DeepEqual(warns, []string{"could not brief t8880-migracao-plataforma-test"}) || len(n.logs) != 1 {
+	if !reflect.DeepEqual(warns, []string{"could not brief t8880-migracao-plataforma-test"}) || len(n.logs) != 0 {
 		t.Errorf("prompt fails: warns %v logs %v", warns, n.logs)
 	}
 }
@@ -488,5 +488,56 @@ func TestHeadless(t *testing.T) {
 	s.Run(ctx, Task{ID: id, Dir: "/t/x", Notes: n}, []cycle.Effect{eff("park-role", "reviewer")})
 	if len(warns) != 1 || !strings.Contains(warns[0], "is working: left as it is") {
 		t.Errorf("warns %v", warns)
+	}
+}
+
+// A fresh review that could not start stays pending, without a reviewer to make way for the next time.
+func TestRolesReviewerNotStarted(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name  string
+		fail  string
+		keeps bool // nothing was touched: the old session stays
+	}{{"down", "*", true}, {"start", "StartAgent", false}, {"prompt", "Prompt", false}} {
+		m, warns := open(), []string{}
+		m.Fail = map[string]error{c.fail: errors.New("connection refused")}
+		s := service(m, &warns)
+		n := newNotes(model.State{Stage: model.StageCheck})
+		n.fields["session_reviewer"], n.waits = "rev-1", true
+		run := func() {
+			s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "check", "check")})
+		}
+		run()
+		run()
+		if !n.waits || (n.fields["session_reviewer"] == "rev-1") != c.keeps || len(warns) == 0 {
+			t.Errorf("%s: waits %v fields %v warns %v", c.name, n.waits, n.fields, warns)
+		}
+		m.Fail = nil
+		run()
+		if n.waits || n.fields["previous_reviewer"] != "rev-1" || n.fields["session_reviewer"] == "" ||
+			!strings.Contains(strings.Join(m.Calls, "\n"), ", check. Your part: fresh review") {
+			t.Errorf("%s, up again: waits %v fields %v\n%s", c.name, n.waits, n.fields, strings.Join(m.Calls, "\n"))
+		}
+	}
+}
+
+// A tester that could not start keeps waiting, and its briefing does not call the environment blocked.
+func TestStartTesterFails(t *testing.T) {
+	ctx := context.Background()
+	for _, fail := range []string{"*", "StartAgent", "Prompt"} {
+		m, warns := open(), []string{}
+		m.Fail = map[string]error{fail: errors.New("connection refused")}
+		s := service(m, &warns)
+		n := newNotes(model.State{Stage: model.StageCheck, CheckPhase: "test", EnvBlocked: []string{"VPN off"}})
+		s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("start-tester")})
+		if len(n.blocked) != 1 || !strings.HasPrefix(n.blocked[0], "could not ") {
+			t.Errorf("%s: blocked %v", fail, n.blocked)
+		}
+		m.Fail = nil
+		s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("start-tester")})
+		calls := strings.Join(m.Calls, "\n")
+		if len(n.blocked) != 0 || !strings.Contains(calls, ", test. Your part:") || strings.Contains(calls, "blocked: env") {
+			t.Errorf("%s, up again: blocked %v\n%s", fail, n.blocked, calls)
+		}
 	}
 }

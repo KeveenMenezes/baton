@@ -22,7 +22,7 @@ func TestReviews(t *testing.T) {
 	for _, c := range pr.Comments {
 		ids = append(ids, c.ID+":"+c.Kind+":"+c.Author)
 	}
-	if pr.Number != 7 || pr.Me != "me" || pr.Merged || pr.URL == "" ||
+	if pr.Number != 7 || pr.Me != "me" || pr.Merged || pr.Head != "abc123" || pr.URL == "" ||
 		strings.Join(ids, " ") != "rPRR_1:review:ana cIC_3:comment:me i55:inline:bob" || pr.Comments[2].Line != 12 {
 		t.Errorf("Review = %+v", pr)
 	}

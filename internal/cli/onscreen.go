@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -147,7 +148,7 @@ func selfPane() string {
 // asked, starts its implementer and focuses it. A closed task is reopened first; one without a stage starts in build
 // with its implementer. Ported from cmd_open / task_up (dotfiles bin/task, task/layout.sh).
 func (e *env) openOnScreen(r store.Ref, o openOpts) error {
-	reopened, err := e.unclose(r)
+	reopened, err := e.restore(r)
 	if err != nil {
 		return err
 	}
@@ -158,7 +159,17 @@ func (e *env) openOnScreen(r store.Ref, o openOpts) error {
 	if name != "" {
 		e.info("implementer: " + name)
 	}
-	if err := e.startBuild(r, reopened, o.Agent); err != nil {
+	err = e.startBuild(r, reopened, o.Agent)
+	if reopened {
+		// closed: goes last, so an open that failed on the way is a reopening again the next time
+		if err == nil {
+			err = e.st.DelField(r.Note, "closed")
+		}
+		if err != nil {
+			return fmt.Errorf("%s not reopened: %w", r.ID, err)
+		}
+	}
+	if err != nil {
 		e.warn(cycle.Label(r.ID) + ": not started in build: " + err.Error())
 	}
 	if o.Focus {
@@ -251,7 +262,7 @@ func (e *env) closePopup() {
 // closed) and, unless agentsOnly, "proc: …" (a pane running something besides a shell). self is the pane running
 // the command (never counted). Without a screen (mux none) the agents come from the registry their hooks feed, as
 // park reads them. Ported from task_busy (dotfiles task/layout.sh).
-func (e *env) busyOnScreen(r store.Ref, agentsOnly bool, self string) []string {
+func (e *env) busyOnScreen(r store.Ref, agentsOnly bool, self string) ([]string, error) {
 	return e.screenOf().Busy(context.Background(), e.screenTask(r), agentsOnly, self)
 }
 
