@@ -143,6 +143,16 @@ func TestHookStopSkipsTheTurn(t *testing.T) {
 		}
 		reviewerOnce(t, run)
 	})
+	t.Run("Next step changed after task ready", func(t *testing.T) {
+		for _, active := range []bool{false, true} {
+			run := toCheck(t, "impl", nil)
+			next(t, mustGetwd(t), "Built; the check is next.")
+			if stopAs(t, run, "impl", active) {
+				t.Error("the implementer that moved it is reminded")
+			}
+			reviewerOnce(t, run)
+		}
+	})
 	t.Run("the reviewer stops before the implementer", func(t *testing.T) {
 		run := toCheck(t, "impl", nil)
 		reviewerOnce(t, run)

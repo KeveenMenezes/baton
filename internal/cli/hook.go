@@ -333,6 +333,9 @@ func hookStop(h *hookEnv, w *bytes.Buffer) error {
 	stage := memory.TaskStage(text, string(st.Stage))
 	key := store.StageKey(stage, st.Rounds)
 	moved := store.TakeMoved(dir, h.in.Session, key) // taken in the turn this hook asked for too: it is this stop's
+	if moved {                                       // what the mover wrote in Next step after its task ready is not the new stage's agent's work
+		_ = store.StageStarted(dir, key, memory.FirstLine(text), true)
+	}
 	if h.in.StopHookActive {
 		return nil
 	}
