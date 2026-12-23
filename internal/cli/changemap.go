@@ -211,6 +211,7 @@ func runMap(args []string, out, errw io.Writer) error {
 		if err != nil {
 			return e.mapUsageErr(err)
 		}
+		o.Prog = e.Prog
 		m, err := e.st.Map(r.NoteDir)
 		if err != nil {
 			return err
@@ -278,7 +279,7 @@ func renderOptions(args []string) (mapgraph.Options, error) {
 	return o, nil
 }
 
-// mapWatch is `map <id> render --watch`: the map in a panel redrawn when map.json changes and on a resize; ? r q.
+// mapWatch is `map <id> render --watch`: the map in a panel redrawn when map.json changes and on a resize; ? r.
 // Ported from map_sig/map_frame/map_key on panel_watch (dotfiles task/cycle.sh).
 func (e *env) mapWatch(r store.Ref) error {
 	title := cyclepanel.Title(r.ID, "map", e.accountOf(r))
@@ -293,7 +294,7 @@ func (e *env) mapWatch(r store.Ref) error {
 		},
 		Frame: func(c, l int) string {
 			mp, _ := e.st.Map(r.NoteDir)
-			return mappanel.Frame(norm(mp), title, c, l)
+			return mappanel.Frame(norm(mp), title, e.Prog, c, l)
 		}}
 	if t := host.Getenv("PANEL_TRACE"); t != "" {
 		m.Trace = func(s string) { host.Append(t, s) }

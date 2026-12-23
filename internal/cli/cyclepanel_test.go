@@ -55,10 +55,11 @@ func TestCycleWatch(t *testing.T) {
 	if code, _, errw := run("stage", "t1", "build"); code != 0 {
 		t.Fatal(errw)
 	}
+	clockAt(t)
 	var view string
 	host.Screen = func(m tea.Model) (tea.Model, error) {
 		m = tuitest.Drive(m, m.Init())
-		m = tuitest.Send(m, tuitest.Key("g"))
+		m = tuitest.Send(m, tuitest.Key("s"))
 		m = tuitest.Send(m, tuitest.Key("c"))
 		view = m.View().Content
 		return m, nil
@@ -66,10 +67,10 @@ func TestCycleWatch(t *testing.T) {
 	if code, _, errw := run("cycle", "t1", "--watch"); code != 0 {
 		t.Fatalf("code %d: %s", code, errw)
 	}
-	if b, _ := os.ReadFile(calls); string(b) != "user stage t1 check --yes\n" {
+	if b, _ := os.ReadFile(calls); string(b) != "user act stage t1 check\n" {
 		t.Errorf("calls %q", b)
 	}
-	if !strings.Contains(view, "ok: stage t1 check --yes") {
+	if !strings.Contains(view, "ok: act stage t1 check") {
 		t.Errorf("view %q", view)
 	}
 	if b, _ := os.ReadFile(trace); !strings.HasPrefix(string(b), "write\n") {

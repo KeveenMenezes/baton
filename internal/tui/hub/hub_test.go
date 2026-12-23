@@ -125,17 +125,8 @@ func model(f *tui.Fake, pane string) *Model {
 		},
 		Preview: func(_ context.Context, kind, key string, _, _ int) string { return "preview of " + kind + " " + key },
 		Act:     f,
-		Confirm: func(id string) ([]string, string) {
-			switch id {
-			case "t-b":
-				return []string{"approve", id}, ""
-			case "t-e":
-				return []string{"stage", id, "done", "--yes"}, "check → done is not a usual step"
-			}
-			return nil, ""
-		},
-		Edit: func(id string) tea.ExecCommand { return f.Interactive("edit", id) },
-		Pane: pane, Cols: 120, Lines: 30, Fixed: true,
+		Edit:    func(id string) tea.ExecCommand { return f.Interactive("edit", id) },
+		Pane:    pane, Cols: 120, Lines: 30, Fixed: true,
 		exec: func(c tea.ExecCommand, fn tea.ExecCallback) tea.Cmd {
 			return func() tea.Msg { return fn(c.Run()) }
 		},
@@ -148,8 +139,9 @@ func TestKeys(t *testing.T) {
 	f := &tui.Fake{Out: map[string]string{
 		"autopark --dry-run":      "would park t-c\n",
 		"relink t-a 123 --rename": "t-a → 123-x\n",
-		"park t-b":                "parked t-b\n",
-	}}
+		"act park t-b":            "parked t-b\n",
+		"close t-b":               "  api: 1 commit not merged\nClose t-b? [y/N] \nbaton: cancelled (no terminal?)\n",
+	}, Err: map[string]error{"close t-b": errors.New("exit status 1")}}
 	m := model(f, "")
 	tuitest.Drive(m, m.Init())
 	if sel(m) != "epic:e1" || !strings.Contains(m.Frame(), "preview of epic e1") {
@@ -161,17 +153,21 @@ func TestKeys(t *testing.T) {
 		ask      string
 	}{
 		{"down", "task:t-b", nil, ""},
-		{"y", "task:t-b", []string{"approve t-b"}, ""}, // its line does not stop the next key
+		{"y", "task:t-b", []string{"act advance t-b"}, ""},
 		{"h", "task:t-b", []string{"cycle t-b --history"}, ""},
-		{"p", "task:t-b", nil, "park t-b?"},
-		{"n", "task:t-b", nil, ""}, // no
-		{"p", "task:t-b", nil, "park t-b?"},
-		{"y", "task:t-b", []string{"park t-b"}, ""},
-		{"x", "task:t-b", nil, "close t-b (checks, worktrees go, branches stay)?"},
-		{"y", "task:t-b", []string{"close t-b --yes"}, ""},
+		{"p", "task:t-b", []string{"act park t-b"}, ""}, // no question
+		{"q", "task:t-b", nil, ""},                      // the output goes
+		{"z", "task:t-b", []string{"act undo t-b"}, ""},
+		{"a", "task:t-b", []string{"act ask t-b"}, ""},
+		{"x", "task:t-b", []string{"close t-b"}, "close t-b anyway (worktrees go, branches stay)?"},
+		{"esc", "task:t-b", nil, ""},
+		{"x", "task:t-b", []string{"close t-b"}, "close t-b anyway (worktrees go, branches stay)?"},
+		{"s", "task:t-b", []string{"close t-b --yes"}, ""}, // s(im) is a yes too
 		{"s", "task:t-b", nil, "stage for t-b › "},
 		{"down", "task:t-b", nil, "stage for t-b › "},
-		{"enter", "task:t-b", []string{"stage t-b check --yes"}, ""},
+		{"enter", "task:t-b", []string{"act stage t-b check"}, ""},
+		{"s", "task:t-b", nil, "stage for t-b › "},
+		{"x", "task:t-b", []string{"act stage t-b discarded"}, ""},
 		{"m", "task:t-b", nil, "move t-b to › "},
 		{"down", "task:t-b", nil, "move t-b to › "},
 		{"enter", "task:t-b", []string{"move t-b e2"}, ""},
@@ -207,6 +203,18 @@ func TestKeys(t *testing.T) {
 	}
 	if !strings.Contains(m.Frame(), "nothing for y on a epic row") {
 		t.Errorf("no message for an unbound key:\n%s", m.Frame())
+	}
+}
+
+// x on a merged and clean task closes it with no question.
+func TestCloseMerged(t *testing.T) {
+	f := &tui.Fake{Out: map[string]string{"close t-b": "t-b closed\n"}}
+	m := model(f, "")
+	tuitest.Drive(m, m.Init())
+	tuitest.Send(m, tuitest.Key("down"))
+	tuitest.Send(m, tuitest.Key("x"))
+	if m.Ask() != "" || len(f.Called()) != 1 || !strings.Contains(m.Frame(), "t-b closed") {
+		t.Errorf("ask %q, calls %v\n%s", m.Ask(), f.Called(), m.Frame())
 	}
 }
 
@@ -352,9 +360,10 @@ func TestFrame(t *testing.T) {
 // A success is one line that goes by itself or with the next key, which still acts; a failure takes the full screen
 // and its key only goes back; the history (asked for) is whole.
 func TestStatusAndErrors(t *testing.T) {
-	f := &tui.Fake{Out: map[string]string{"approve t-b": "table\n▸ t-b: plan approved\n", "park t-b": "why\n! busy\n",
+	f := &tui.Fake{Out: map[string]string{"act advance t-b": "table\n▸ t-b: plan approved\n",
+		"act advance t-a": "baton: t-a: nothing to confirm (no plan or stage proposed)\n", "act park t-b": "why\n! busy\n",
 		"cycle t-b --history": "one\ntwo\n", "autopark --dry-run": ""},
-		Err: map[string]error{"park t-b": errors.New("exit status 1")}}
+		Err: map[string]error{"act park t-b": errors.New("exit status 1"), "act advance t-a": errors.New("exit status 1")}}
 	m := model(f, "")
 	tuitest.Drive(m, m.Init())
 	press := func(ks ...string) {
@@ -393,7 +402,7 @@ func TestStatusAndErrors(t *testing.T) {
 	has("nothing proposed", []string{"t-a: nothing to confirm"}, []string{"enter to go back"})
 	press("A")
 	has("nothing to park", []string{"nothing to park"}, []string{"enter to go back"})
-	press("up", "p", "y")
+	press("up", "p")
 	has("failure", []string{"why", "busy", "enter to go back"}, nil)
 	press("down")
 	has("after a failure", []string{"preview of task t-b"}, []string{"enter to go back"})
@@ -407,30 +416,12 @@ func TestStatusAndErrors(t *testing.T) {
 	has("a failed command on the terminal", []string{"edit t-a: exit status 2", "enter to go back"}, nil)
 }
 
-// y on a step that is not a usual one asks first.
-func TestConfirmUnusual(t *testing.T) {
-	f := &tui.Fake{}
-	m := model(f, "e1")
-	tuitest.Drive(m, m.Init())
-	for i := 0; i < 10 && sel(m) != "task:t-e"; i++ {
-		tuitest.Send(m, tuitest.Key("down"))
-	}
-	tuitest.Send(m, tuitest.Key("y"))
-	if m.Ask() != "check → done is not a usual step; go anyway?" || len(f.Called()) != 0 {
-		t.Fatalf("ask %q calls %v", m.Ask(), f.Called())
-	}
-	tuitest.Send(m, tuitest.Key("y"))
-	if c := f.Called(); !slices.Equal(c, []string{"stage t-e done --yes"}) {
-		t.Errorf("calls %v", c)
-	}
-}
-
 // A long failure is wrapped: its cause is at the end of the line.
 func TestErrorWraps(t *testing.T) {
 	long := "task: 1 worktree(s) not removed; the task stays open (fix them and run task close again) · " +
 		"git worktree remove /a/long/path/to/the/worktree/of/the/task: exit status 128: fatal: cannot remove a locked working tree"
-	f := &tui.Fake{Out: map[string]string{"close t-b --yes": long + "\n"},
-		Err: map[string]error{"close t-b --yes": errors.New("exit status 1")}}
+	f := &tui.Fake{Out: map[string]string{"close t-b": "task: cancelled (no terminal?)\n", "close t-b --yes": long + "\n"},
+		Err: map[string]error{"close t-b": errors.New("exit status 1"), "close t-b --yes": errors.New("exit status 1")}}
 	m := model(f, "")
 	m.Cols = 100
 	tuitest.Drive(m, m.Init())

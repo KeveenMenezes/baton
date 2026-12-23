@@ -25,10 +25,10 @@ const (
 )
 
 // Header is the popup hub's header line; the pane's starts with the epic's label.
-const Header = "enter open · y approve · s stage · p park · x close · R role · L link ticket · n new task · / search · ? keys · q quit"
+const Header = "enter open · " + tui.ActionHelp + " · x close · R role · L link ticket · n new task · / search · ? keys · q quit"
 
 // PaneHeader is the pane's header after the epic's label.
-const PaneHeader = " · Azure/GitHub columns · enter open · y approve · p park · ? keys"
+const PaneHeader = " · Azure/GitHub columns · enter open · " + tui.ActionHelp + " · ? keys"
 
 // Model is the hub. Ported from cmd_hub and hub_pane (task/hub.sh): fzf's list, search and preview, the actions of
 // hub_act with their confirmations, selectors and prompt inside the screen.
@@ -38,8 +38,6 @@ type Model struct {
 	// Preview is the preview of a row at a size.
 	Preview func(ctx context.Context, kind, key string, cols, lines int) string
 	Act     tui.Actions
-	// Confirm is what y confirms on a task: the command (nil: nothing is proposed) and why to ask first ("": do not).
-	Confirm func(id string) (args []string, why string)
 	// Edit is the editor on a task's note (e).
 	Edit func(id string) tea.ExecCommand
 	// Autopark runs the auto-park when its period is over: once on the popup's start, on the pane's timer.
@@ -88,6 +86,7 @@ type ask struct {
 	pre     string // what came before the question (a dry run)
 	options []string
 	labels  []string
+	keys    string // a letter per option picks it at once
 	input   bool
 	text    string
 	cur     int
@@ -278,6 +277,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(append(cmds, m.load(Cached))...)
 	case actedMsg:
 		switch {
+		case msg.err != nil && msg.args[0] == "act" && strings.Contains(msg.out, "nothing to "): // nothing proposed or to undo: no failure
+			return m, m.say(tui.LastLine(msg.out))
 		case msg.err != nil:
 			m.fail(msg.out, msg.err)
 		case msg.full && strings.TrimSpace(msg.out) != "":
@@ -308,12 +309,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.load(Cached)
 	case askMsg:
 		then := msg.then
-		m.ask = &ask{q: msg.q, pre: strings.TrimRight(msg.out, "\n"), then: func(a string) tea.Cmd {
-			if a == "y" {
-				return m.run(then...)
-			}
-			return nil
-		}}
+		m.ask = &ask{q: msg.q, pre: strings.TrimRight(msg.out, "\n"), then: func(string) tea.Cmd { return m.run(then...) }}
 		return m, nil
 	case tea.WindowSizeMsg:
 		if !m.Fixed {
@@ -334,7 +330,7 @@ func (m *Model) quit() (tea.Model, tea.Cmd) {
 }
 
 // keys the hub binds (fzf: HUB_ALL_KEYS); the others type into the query.
-const bound = "yshpxeRmLSCXnNAq?"
+const bound = "yspazhxeRmLSCXnNAq?"
 
 func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
@@ -447,20 +443,6 @@ func (m *Model) run(args ...string) tea.Cmd {
 	}
 }
 
-// confirmProposal is y: it confirms the plan or the stage proposed, asking first when the step is not a usual one.
-func (m *Model) confirmProposal(id string) tea.Cmd {
-	return func() tea.Msg {
-		args, why := m.Confirm(id)
-		switch {
-		case len(args) == 0:
-			return sayMsg(id + ": nothing to confirm (no plan or stage proposed)")
-		case why != "":
-			return askMsg{q: why + "; go anyway?", then: args}
-		}
-		return m.run(args...)()
-	}
-}
-
 // term is a command on the terminal (an editor, a wizard, a role's agent in the pane), then a reload.
 func (m *Model) term(what string, c tea.ExecCommand) tea.Cmd {
 	run := m.exec
@@ -508,12 +490,7 @@ func (m *Model) become(args ...string) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) confirm(q string, then func() tea.Cmd) (tea.Model, tea.Cmd) {
-	m.ask = &ask{q: q, then: func(a string) tea.Cmd {
-		if a == "y" {
-			return then()
-		}
-		return nil
-	}}
+	m.ask = &ask{q: q, then: func(string) tea.Cmd { return then() }}
 	return m, nil
 }
 
@@ -553,10 +530,16 @@ func (m *Model) answer(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, a.then(a.options[a.cur])
 		case "esc", "q":
 			m.ask = nil
+		default:
+			if i := strings.Index(a.keys, k); i >= 0 && len(k) == 1 {
+				m.ask = nil
+				return m, a.then(a.options[i])
+			}
 		}
 	default:
 		m.ask = nil
-		if k == "y" || k == "Y" {
+		switch k { // any other key is a no
+		case "y", "Y", "s", "S":
 			return m, a.then("y")
 		}
 	}
@@ -613,22 +596,26 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 			return askMsg{out: out, q: "park these?", then: []string{"autopark"}}
 		}
 	}
+	if args := tui.Act(id, k); args != nil && kind == "task" {
+		return m, m.run(args...)
+	}
 	switch k + ":" + kind {
-	case "y:task":
-		return m, m.confirmProposal(id)
 	case "s:task":
-		st := []string{"build", "check", "ship", "done", "discarded", "paused"}
-		return m.pick("stage for "+id+" › ", st, nil, func(s string) tea.Cmd { return m.run("stage", id, s, "--yes") })
+		a := &ask{q: "stage for " + id + " › ", then: func(key string) tea.Cmd { return m.run(tui.ActStage(id, key)...) }}
+		for _, s := range tui.Stages {
+			a.keys += s.Key
+			a.options, a.labels = append(a.options, s.Key), append(a.labels, s.Key+"  "+s.Stage)
+		}
+		m.ask = a
+		return m, nil
 	case "h:task":
 		return m, func() tea.Msg {
 			args := []string{"cycle", id, "--history"}
 			out, err := m.Act.Run(context.Background(), args...)
 			return actedMsg{args: args, out: out, err: err, full: true}
 		}
-	case "p:task":
-		return m.confirm("park "+id+"?", func() tea.Cmd { return m.run("park", id) })
 	case "x:task":
-		return m.confirm("close "+id+" (checks, worktrees go, branches stay)?", func() tea.Cmd { return m.run("close", id, "--yes") })
+		return m, m.closeTask(id)
 	case "e:task":
 		if m.Edit != nil {
 			return m, m.term("edit "+id, m.Edit(id))
@@ -679,7 +666,25 @@ func (m *Model) action(k string) (tea.Model, tea.Cmd) {
 // sayMsg is a line to show with nothing else done.
 type sayMsg string
 
-// askMsg is a dry run's output followed by a y/N question (A, L).
+// closeTask closes the task; the question comes only when the command stops for one (a branch not merged: with no
+// terminal its answer is no).
+func (m *Model) closeTask(id string) tea.Cmd {
+	return func() tea.Msg {
+		args := []string{"close", id}
+		out, err := m.Act.Run(context.Background(), args...)
+		i := strings.Index(out, "cancelled (")
+		if err == nil || i < 0 {
+			return actedMsg{args: args, out: out, err: err}
+		}
+		out = out[:strings.LastIndex(out[:i], "\n")+1] // the branches, without the answer nobody gave
+		if j := strings.Index(out, "Close "+id+"?"); j >= 0 {
+			out = out[:j]
+		}
+		return askMsg{out: out, q: "close " + id + " anyway (worktrees go, branches stay)?", then: append(args, "--yes")}
+	}
+}
+
+// askMsg is a command's output followed by a y/N question (A, L, x).
 type askMsg struct {
 	out  string
 	q    string

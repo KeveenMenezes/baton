@@ -122,12 +122,9 @@ func TestKeys(t *testing.T) {
 	planGate := Data{ID: "t", State: model.State{Stage: model.StageBuild, Ready: &model.Ready{Kind: "plan",
 		Check: "yes"}}}
 	build := Data{ID: "t", State: model.State{Stage: model.StageBuild, PlanApproved: true, Check: "yes"}}
-	toCheck := build
-	toCheck.State.Ready = &model.Ready{Next: model.StageCheck}
-	merged := Data{ID: "t", State: model.State{Stage: model.StageShip}, PR: PR{Present: true, Merged: true}}
-	out := map[string]string{"approve t": "plan approved\n\n", "stage t check --yes": "t: build → check\n",
-		"stage t done --yes": "t: ship → done", "stage t build --yes": "t: build", "pr t drafts --post --yes": "posted 1",
-		"stage t paused --yes": "t: paused", "stage t ship --yes": "t: ship"}
+	menu := tui.StageMenu()
+	out := map[string]string{"act advance t": "plan approved\n\n", "act stage t build": "t: build", "act park t": "parked",
+		"act undo t": "undone", "act ask t": "asked"}
 	for _, c := range []struct {
 		name  string
 		d     Data
@@ -135,27 +132,25 @@ func TestKeys(t *testing.T) {
 		msgs  string
 		calls string
 	}{
-		{"y approves the plan", planGate, []string{"y"}, "plan approved", "approve t"},
-		{"y confirms a proposal", toCheck, []string{"y"}, "t: build → check", "stage t check --yes"},
-		{"y on a merged PR goes to done", merged, []string{"y"}, "t: ship → done", "stage t done --yes"},
-		{"y with nothing", build, []string{"y"}, "nothing to confirm (no plan or stage proposed)", ""},
+		{"y advances", planGate, []string{"y"}, "plan approved", "act advance t"},
 		{"k at the plan gate flips the proposal", planGate, []string{"k"}, "check: no", "stage t --check no"},
 		{"k later flips the approved check", Data{ID: "t", State: model.State{Check: "no"}}, []string{"k"},
 			"check: yes", "stage t --check yes"},
-		{"g then a letter", build, []string{"g", "b"}, "go to: b build · c check · s ship · d done · x discarded · p paused|t: build",
-			"stage t build --yes"},
-		{"g then nothing", build, []string{"g", "z"}, "go to: b build · c check · s ship · d done · x discarded · p paused|no stage picked", ""},
-		{"p pauses (usual)", build, []string{"p"}, "t: paused", "stage t paused --yes"},
-		{"y to an unusual step asks twice", Data{ID: "t", State: model.State{Stage: model.StageBuild, Check: "yes",
-			Ready: &model.Ready{Next: model.StageShip}}}, []string{"y", "y"},
-			"press y again for ship: build → ship is not a usual step|t: ship", "stage t ship --yes"},
-		{"a shows, then posts", busy(), []string{"a", "a"},
-			"press a again to post: reply 11: thanks, fixed in abc;nudge (copied, not posted): ping|posted 1",
+		{"s then a letter", build, []string{"s", "b"}, menu + "|t: build", "act stage t build"},
+		{"s then nothing", build, []string{"s", "z"}, menu + "|no stage picked", ""},
+		{"p parks at once", build, []string{"p"}, "parked", "act park t"},
+		{"z undoes", build, []string{"z"}, "undone", "act undo t"},
+		{"a asks the implementer", build, []string{"a"}, "asked", "act ask t"},
+		{"d shows, then posts", busy(), []string{"d", "d"},
+			"press d again to post: reply 11: thanks, fixed in abc;nudge (copied, not posted): ping|posted 1",
 			"pr 8880-migracao-fees drafts --post --yes"},
-		{"a with none", build, []string{"a"}, "no drafts", ""},
+		{"another key drops the drafts' confirmation", busy(), []string{"d", "?", "d"},
+			"press d again to post: reply 11: thanks, fixed in abc;nudge (copied, not posted): ping|" + Help +
+				"|press d again to post: reply 11: thanks, fixed in abc;nudge (copied, not posted): ping", ""},
+		{"d with none", build, []string{"d"}, "no drafts", ""},
 		{"? helps", build, []string{"?"}, Help, ""},
-		{"s asks the implementer", build, []string{"s"}, "", "cycle t --ask-stage"},
 		{"c sends the comments", build, []string{"c"}, "", "pr t comments --send"},
+		{"g is gone", build, []string{"g"}, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			o := out
@@ -176,23 +171,16 @@ func TestKeys(t *testing.T) {
 func TestKeysPendingExpires(t *testing.T) {
 	clock := base
 	f := &tui.Fake{}
-	d := Data{ID: "t", State: model.State{Stage: model.StageBuild, Check: "yes", Ready: &model.Ready{Next: model.StageShip}}}
-	k := &Keys{ID: "t", Load: func() Data { return d }, Act: f, Now: func() time.Time { return clock }}
-	k.Key("y")
+	k := &Keys{ID: "t", Load: build, Act: f, Now: func() time.Time { return clock }}
+	k.Key("s")
 	clock = clock.Add(61 * time.Second)
-	if msg := k.Key("y")().(panel.Msg); !strings.HasPrefix(string(msg), "press y again") {
-		t.Errorf("after a minute the second press asks again: %q", msg)
-	}
-	k.Key("k")() // another key drops the pending step
-	if k.Pending() != "" && strings.HasPrefix(k.Pending(), "y") {
-		t.Errorf("pending %q after another key", k.Pending())
-	}
-	if len(f.Called()) != 1 || f.Called()[0] != "stage t --check no" {
-		t.Errorf("calls %v", f.Called())
+	k.Key("p")() // the picker is over: p parks
+	if c := f.Called(); len(c) != 1 || c[0] != "act park t" {
+		t.Errorf("calls %v", c)
 	}
 }
 
-// The panel: a key redraws with its message; r clears it; q quits.
+// The panel: a key redraws with its message; r clears it; q does nothing, ctrl-c quits.
 func TestPanelKeys(t *testing.T) {
 	sig := "a"
 	d := build()
@@ -218,8 +206,11 @@ func TestPanelKeys(t *testing.T) {
 	if got := strings.Join(trace, ","); got != "write,write,write" {
 		t.Errorf("trace %s", got)
 	}
-	if _, cmd := tm.Update(tuitest.Key("q")); cmd == nil {
-		t.Error("q does not quit")
+	if _, cmd := tm.Update(tuitest.Key("q")); cmd != nil {
+		t.Error("q does something")
+	}
+	if _, cmd := tm.Update(tuitest.Key("ctrl+c")); cmd == nil {
+		t.Error("ctrl-c does not quit")
 	}
 }
 

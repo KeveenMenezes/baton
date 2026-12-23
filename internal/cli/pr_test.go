@@ -139,6 +139,19 @@ func TestPRBody(t *testing.T) {
 	if code, _, _ := w.run("pr", "pb", "body", "--post"); code == 0 || len(rv.Posted) != 0 {
 		t.Error("posted without a yes")
 	}
+	for _, a := range [][]string{{"--yes"}, {"--post", "--nope"}} { // a yes with nothing to post, and a typo, are errors
+		if code, _, _ := w.run(append([]string{"pr", "pb", "body"}, a...)...); code == 0 || len(rv.Posted) != 0 {
+			t.Errorf("%v: code %d, posted %v", a, code, rv.Posted)
+		}
+	}
+	ok(w.run("pr", "pb", "body", "--post", "-y", "--dry-run"))
+	if len(rv.Posted) != 0 {
+		t.Error("--dry-run posted")
+	}
+	if ok(w.run("pr", "-y", "pb", "body", "--post")); len(rv.Posted) != 1 { // the yes before --post counts
+		t.Errorf("-y first: %v", rv.Posted)
+	}
+	rv.Posted = nil
 	if _, out, errw := w.run("pr", "pb", "body", "--post", "--yes"); len(rv.Posted) != 1 || !strings.Contains(out+errw, "PR description updated: api#9") {
 		t.Errorf("post: %v %s %s", rv.Posted, out, errw)
 	}

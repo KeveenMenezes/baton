@@ -19,12 +19,12 @@ import (
 )
 
 const epicUsage = "epic list [--json] | open <epic> [--agent] [--no-focus] [--no-board] | sync [--all|<task>|<epic>…] | " +
-	"new --github owner/repo \"title\" | --local \"title\" | --azure <id> [--short S] | relayout <epic> | " +
+	"new --github owner/repo \"title\" | --local \"title\" | --azure <id> [--short S] | " +
 	"close <epic> [--close-issue] [--yes]"
 
 func init() {
 	register(Command{Name: "epic", Usage: epicUsage,
-		Summary: "the epics: list, open, sync the tasks with their epics upstream, new, relayout, close (archive)",
+		Summary: "the epics: list, open, sync the tasks with their epics upstream, new, close (archive)",
 		Run:     runEpic})
 	refreshEpic = func(e *env, root int, epic string) { e.refreshEpicBlock(root, epic) }
 }
@@ -42,21 +42,26 @@ func runEpic(args []string, out, errw io.Writer) error {
 	ctx := context.Background()
 	switch sub {
 	case "list", "ls":
-		return e.epicList(len(rest) > 0 && rest[0] == "--json")
+		var asJSON bool
+		if _, err := e.parse("epic list [--json]", rest, 0, opts{"--json": &asJSON}); err != nil {
+			return err
+		}
+		return e.epicList(asJSON)
 	case "open":
 		return e.epicOpen(rest)
 	case "sync":
 		return e.epicSyncCmd(ctx, rest)
 	case "new":
 		return e.epicNew(ctx, rest)
-	case "relayout": // doctor relayout: a dry run unless --apply
-		switch {
-		case len(rest) == 1:
-			return e.relayout(e.out, rest[0], false)
-		case len(rest) == 2 && rest[1] == "--apply":
-			return e.relayout(e.out, rest[0], true)
+	case "relayout": // doctor relayout: a dry run unless --yes
+		apply, rest, err := e.parseApply("epic relayout <epic> [--yes|--dry-run]", rest, 1, nil)
+		if err != nil {
+			return err
 		}
-		return e.usage("epic relayout <epic> [--apply]")
+		if len(rest) != 1 {
+			return e.usage("epic relayout <epic> [--yes|--dry-run]")
+		}
+		return e.relayout(e.out, rest[0], apply)
 	case "close":
 		return e.epicClose(ctx, rest)
 	case "pick": // the bash's fzf picker (epic_pick)
@@ -145,25 +150,20 @@ func (e *env) epicList(asJSON bool) error {
 
 // epicOpen: ported from epic_open (dotfiles task/epic.sh).
 func (e *env) epicOpen(args []string) error {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return e.usage("epic open <epic> [--agent] [--no-focus] [--no-board]")
+	const usage = "epic open <epic> [--agent] [--no-focus] [--no-board]"
+	var ag, noFocus, noBoard bool
+	rest, err := e.parse(usage, args, 1, opts{"--agent": &ag, "--no-focus": &noFocus, "--no-board": &noBoard})
+	if err != nil {
+		return err
 	}
-	_, id, ok := e.st.Epic(args[0])
+	if len(rest) == 0 {
+		return e.usage(usage)
+	}
+	_, id, ok := e.st.Epic(rest[0])
 	if !ok {
-		return fmt.Errorf("epic not found: %s (%s epic list)", args[0], e.Prog)
+		return fmt.Errorf("epic not found: %s (%s epic list)", rest[0], e.Prog)
 	}
-	ag, focus, board := false, true, true
-	for _, a := range args[1:] {
-		switch a {
-		case "--agent":
-			ag = true
-		case "--no-focus":
-			focus = false
-		case "--no-board":
-			board = false
-		}
-	}
-	if err := e.openEpicOnScreen(id, ag, focus, board); err != nil {
+	if err := e.openEpicOnScreen(id, ag, !noFocus, !noBoard); err != nil {
 		if !errors.Is(err, errNotOnScreen) {
 			return err
 		}
@@ -175,7 +175,12 @@ func (e *env) epicOpen(args []string) error {
 // epicSyncCmd syncs tasks, or an epic's active ones. Ported from epic_sync (dotfiles task/epic.sh).
 func (e *env) epicSyncCmd(ctx context.Context, args []string) error {
 	var refs []store.Ref
-	if len(args) == 0 || args[0] == "--all" {
+	var all bool
+	args, err := e.parse("epic sync [--all|<task>|<epic>…]", args, -1, opts{"--all": &all})
+	if err != nil {
+		return err
+	}
+	if len(args) == 0 || all {
 		refs = e.st.Tasks()
 	} else {
 		for _, a := range args {
@@ -325,25 +330,14 @@ func (e *env) epicNew(ctx context.Context, args []string) error {
 		}
 		short, _ = life.Line("short name (empty: automatic): ", e.errw)
 	}
-	for k := 0; k < len(args); k++ {
-		switch a := args[k]; a {
-		case "--github", "--azure", "--short":
-			if k+1 >= len(args) {
-				return fmt.Errorf("%s needs a value", a)
-			}
-			k++
-			switch a {
-			case "--github":
-				repo = args[k]
-			case "--azure":
-				az = args[k]
-			default:
-				short = args[k]
-			}
-		case "--local":
-		default:
-			title = a
-		}
+	const usage = `epic new --github owner/repo "title" | --local "title" | --azure <id> [--short S]`
+	var local bool
+	rest, err := e.parse(usage, args, 1, opts{"--github": &repo, "--azure": &az, "--short": &short, "--local": &local})
+	if err != nil {
+		return err
+	}
+	if len(rest) > 0 {
+		title = rest[0]
 	}
 	if az != "" { // an Azure epic by its work-item id (work space)
 		i := e.spaceIndex("work")
@@ -370,7 +364,7 @@ func (e *env) epicNew(ctx context.Context, args []string) error {
 		return err
 	}
 	if title == "" {
-		return e.usage(`epic new --github owner/repo "title" | --local "title" | --azure <id> [--short S]`)
+		return e.usage(usage)
 	}
 	var id string
 	if repo != "" {
@@ -395,7 +389,7 @@ func (e *env) epicNew(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	_, err := fmt.Fprintln(e.out, id)
+	_, err = fmt.Fprintln(e.out, id)
 	return err
 }
 
@@ -403,20 +397,15 @@ func (e *env) epicNew(ctx context.Context, args []string) error {
 // its folders go to _archive; its GitHub issue closes only with --close-issue and a yes.
 // Ported from epic_close (dotfiles task/epic.sh).
 func (e *env) epicClose(ctx context.Context, args []string) error {
-	var want string
+	const usage = "epic close <epic> [--close-issue] [--yes]"
 	closeIssue, yes := false, false
-	for _, a := range args {
-		switch a {
-		case "--close-issue":
-			closeIssue = true
-		case "--yes":
-			yes = true
-		default:
-			want = a
-		}
+	rest, err := e.parse(usage, args, 1, opts{"--close-issue": &closeIssue, "--yes": &yes})
+	if err != nil {
+		return err
 	}
+	want := value(rest, 0)
 	if want == "" {
-		return e.usage("epic close <epic> [--close-issue] [--yes]")
+		return e.usage(usage)
 	}
 	i, id, ok := e.st.Epic(want)
 	if !ok {

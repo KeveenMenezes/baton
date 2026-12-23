@@ -36,18 +36,12 @@ func runIssueNew(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	azure, noOpen := false, false
-	for _, a := range args {
-		switch a {
-		case "--azure":
-			azure = true
-		case "--github":
-			azure = false
-		case "--no-open":
-			noOpen = true
-		default:
-			return e.usage("%s", issueNewUsage)
-		}
+	azure, github, noOpen := false, false, false
+	if _, err := e.parse(issueNewUsage, args, 0, opts{"--azure": &azure, "--github": &github, "--no-open": &noOpen}); err != nil {
+		return err
+	}
+	if azure && github {
+		return e.usage("%s", issueNewUsage)
 	}
 	ctx := context.Background()
 	if azure {

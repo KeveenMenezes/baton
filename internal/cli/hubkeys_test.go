@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ import (
 
 // hubVectors presses every letter and enter on a row, answers what it asks (each option of a picker), and returns
 // the argument vectors the hub ran or became.
-func hubVectors(t *testing.T, row hub.Row, epics []hub.Epic, proposed []string) [][]string {
+func hubVectors(t *testing.T, row hub.Row, epics []hub.Epic) [][]string {
 	t.Helper()
 	keys := []string{"enter"}
 	for c := 'a'; c <= 'z'; c++ {
@@ -27,13 +28,14 @@ func hubVectors(t *testing.T, row hub.Row, epics []hub.Epic, proposed []string) 
 	var got [][]string
 	for _, k := range keys {
 		for option := 0; option < 10; option++ {
-			f := &recorder{Fake: tui.Fake{Out: map[string]string{"autopark --dry-run": "would park t1\n"}}}
+			f := &recorder{Fake: tui.Fake{
+				Out: map[string]string{"autopark --dry-run": "would park t1\n", "close " + row.Key: "baton: cancelled (no terminal?)\n"},
+				Err: map[string]error{"close " + row.Key: errors.New("exit status 1")}}}
 			m := &hub.Model{Act: f, Cols: 120, Lines: 30, Fixed: true,
 				Load: func(context.Context, bool, bool, hub.PRs) ([]hub.Row, []hub.Epic) {
 					return []hub.Row{row}, epics
 				},
 				Preview: func(context.Context, string, string, int, int) string { return "" },
-				Confirm: func(string) ([]string, string) { return proposed, "" },
 			}
 			tuitest.Drive(m, m.Init())
 			tuitest.Send(m, tuitest.Key(k))
@@ -85,9 +87,7 @@ func TestHubKeysReachTheCLI(t *testing.T) {
 	epics := []hub.Epic{{ID: e1, Label: "first"}, {ID: "261213-second", Label: "second"}}
 	var all [][]string
 	for _, r := range []hub.Row{{Kind: "task", Key: "t1"}, {Kind: "epic", Key: e1}, {Kind: "dir", Key: folder}, {Kind: "new", Key: "-"}} {
-		for _, p := range [][]string{{"approve", "t1"}, {"stage", "t1", "check", "--yes"}} {
-			all = append(all, hubVectors(t, r, epics, p)...)
-		}
+		all = append(all, hubVectors(t, r, epics)...)
 	}
 	slices.SortFunc(all, slices.Compare)
 	all = slices.CompactFunc(all, slices.Equal)
@@ -95,8 +95,8 @@ func TestHubKeysReachTheCLI(t *testing.T) {
 	for _, v := range all {
 		names = append(names, strings.Join(v, " "))
 	}
-	for _, want := range []string{"approve t1", "stage t1 check --yes", "stage t1 ship --yes", "cycle t1 --history",
-		"park t1", "close t1 --yes", "open t1", "open " + folder, "new-wizard", "epic new", "epic open " + e1,
+	for _, want := range []string{"act advance t1", "act stage t1 check", "act stage t1 ship", "act ask t1", "act undo t1", "cycle t1 --history",
+		"act park t1", "close t1", "close t1 --yes", "open t1", "open " + folder, "new-wizard", "epic new", "epic open " + e1,
 		"epic sync " + e1, "epic close " + e1, "agent t1 reviewer --focus", "agent " + e1 + " controller --focus",
 		"move t1 " + e1, "relink t1 123 --rename", "relink t1 123 --rename --yes", "autopark", "autopark --dry-run"} {
 		if !slices.Contains(names, want) {
@@ -128,13 +128,13 @@ func TestHubKeysReachTheCLI(t *testing.T) {
 	}
 }
 
-// x after the hub's y: no question, the dirty worktree refused.
+// x: a dirty worktree is refused, a clean and merged one closes.
 func TestHubClose(t *testing.T) {
 	w := newLifeWorld(t, map[string]string{"TASK_TRACKER": "0"})
 	ok := must(t)
 	ok(w.run("new", "-", "gone", "--repo", "api", "--no-open"))
 	var args []string
-	for _, v := range hubVectors(t, hub.Row{Kind: "task", Key: "gone"}, nil, nil) {
+	for _, v := range hubVectors(t, hub.Row{Kind: "task", Key: "gone"}, nil) {
 		if v[0] == "close" {
 			args = v
 		}

@@ -7,6 +7,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/KeveenMenezes/baton/internal/agent"
+	"github.com/KeveenMenezes/baton/internal/memory"
+	"github.com/KeveenMenezes/baton/internal/model"
+	"github.com/KeveenMenezes/baton/internal/mux"
+	"github.com/KeveenMenezes/baton/internal/mux/fake"
 )
 
 // clockAt makes the fixture's clock stand still where the returned pointer says.
@@ -103,6 +109,43 @@ func TestActStageAndUndo(t *testing.T) {
 	ok(run("ready", "t1", "build")) // someone moved it since
 	if code, _, errw := run("act", "undo", "t1"); code == 0 || !strings.Contains(errw, "changed since") {
 		t.Errorf("changed since: %d %q", code, errw)
+	}
+}
+
+// ask goes to the implementer of the task, and says so when there is none.
+func TestActAsk(t *testing.T) {
+	_, run := fixture(t, nil)
+	m := &fake.Mux{}
+	host.Mux = m
+	if _, out, errw := run("act", "ask", "t1"); !strings.Contains(out+errw, "no implementer running") {
+		t.Errorf("without one: %q %q", out, errw)
+	}
+	m.Agents = []mux.Agent{{Name: agent.TaskName("t1", "", model.RoleImplementer), PaneID: "w1:p1", Status: "idle"}}
+	must(t)(run("act", "ask", "t1"))
+	if c := strings.Join(m.Calls, "\n"); !strings.Contains(c, "propose the stage") {
+		t.Errorf("calls %q", c)
+	}
+}
+
+// park is one key: paused at once, no question, and the undo brings the stage back.
+func TestActParkAndUndo(t *testing.T) {
+	dir, run := fixture(t, nil)
+	ok := must(t)
+	clockAt(t)
+	host.Mux = &fake.Mux{}
+	host.Ask = func(string, io.Writer) bool { t.Error("asked"); return false }
+	ok(run("stage", "t1", "build"))
+	note := filepath.Join(dir, "TASK.md")
+	if out := ok(run("act", "park", "t1")); !strings.Contains(out, "undo") || memory.FrontMatter(read(t, note), "parked") == "" {
+		t.Errorf("park: %q\n%s", out, read(t, note))
+	}
+	if out := ok(run("act", "undo", "t1")); state(t, dir)["stage"] != "build" {
+		t.Errorf("undo of the park: %q", out)
+	}
+	ok(run("act", "stage", "t1", "paused"))
+	ok(run("act", "undo", "t1"))
+	if s := state(t, dir); s["stage"] != "build" {
+		t.Errorf("stage %v", s["stage"])
 	}
 }
 

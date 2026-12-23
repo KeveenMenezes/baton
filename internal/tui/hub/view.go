@@ -19,14 +19,16 @@ const (
 // the preview is 80 columns or more. Ported from hub_help (task/hub.sh).
 var helpText = `task rows
 enter|open
-y|approve the gate / proposal
+y|advance: plan, proposal, merged PR
 s|set the stage
+p|park
+a|ask the agent for a stage
+z|undo (60 s)
 h|stage history
 e|edit TASK.md
 R|start a role agent
 m|move to another epic
 L|link to a ticket
-p|park
 x|close
 ----
 epic rows

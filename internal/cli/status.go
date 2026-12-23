@@ -23,7 +23,7 @@ import (
 func init() {
 	register(Command{Name: "status", Usage: "status [epic] [--all] [--json] [--pr]",
 		Summary: "the tasks by epic: cycle, agents, Next step, PRs (--all: done too)", Run: runStatus})
-	register(Command{Name: "list", Usage: "list [--all] [--json]",
+	register(Command{Name: "list", Hidden: true, Usage: "list [--all] [--json]",
 		Summary: "the active tasks (--all: every task) and their agents", Run: runList})
 }
 
@@ -134,13 +134,8 @@ func runList(args []string, out, errw io.Writer) error {
 		return err
 	}
 	all, json := false, false
-	for _, a := range args {
-		switch a {
-		case "--all":
-			all = true
-		case "--json":
-			json = true
-		}
+	if _, err := e.parse("list [--all] [--json]", args, 0, opts{"--all": &all, "--json": &json}); err != nil {
+		return err
 	}
 	snap := e.snapshotMux()
 	tasks := e.tasksOf(-1, func(text string) bool {
@@ -192,20 +187,12 @@ func runStatus(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var want string
 	pr, json, all := false, false, false
-	for _, a := range args {
-		switch a {
-		case "--pr":
-			pr = true
-		case "--json":
-			json = true
-		case "--all":
-			all = true
-		default:
-			want = a
-		}
+	rest, err := e.parse("status [epic] [--pr] [--json] [--all]", args, 1, opts{"--pr": &pr, "--json": &json, "--all": &all})
+	if err != nil {
+		return err
 	}
+	want := value(rest, 0)
 	rows, _, err := e.statusRows(want, all, pr)
 	if err != nil {
 		return err

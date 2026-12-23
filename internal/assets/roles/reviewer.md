@@ -19,6 +19,6 @@ stage from a PR, a branch or the Azure/GitHub state, and never edit `.task/` by 
   `agent-skills:code-review-and-quality`, and `agent-skills:security-and-hardening` when the change touches money,
   auth or personal data. Scope: every repository and branch of the task (production ports too, against develop). In a
   new round first verify each open finding (your briefing lists them), then review the diff since its sha. Record
-  findings with `task review-finding . add <blocking|minor> <file[:line]> "<summary>"` and mark fixed ones with
-  `task review-finding . set <id> fixed`. When done: `task ready . check --note "review done"` — an open blocking
+  findings with `task finding . add <blocking|minor> <file[:line]> "<summary>"` and mark fixed ones with
+  `task finding . set <id> fixed`. When done: `task ready . check --note "review done"` — an open blocking
   finding sends the task back to build by itself; otherwise the tester starts.

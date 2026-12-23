@@ -8,6 +8,8 @@ import (
 	"io"
 	"sort"
 	"strings"
+
+	"github.com/KeveenMenezes/baton/internal/cycle"
 )
 
 // Command is one subcommand.
@@ -15,6 +17,7 @@ type Command struct {
 	Name    string
 	Usage   string // one line, shown by help
 	Summary string
+	Hidden  bool // another name of a command, left out of help; it runs all the same
 	Run     func(args []string, out, errw io.Writer) error
 }
 
@@ -48,7 +51,7 @@ func dispatch(args []string, out, errw io.Writer) int {
 		if errors.As(err, &code) {
 			return int(code)
 		}
-		fmt.Fprintf(errw, "%s: %v\n", prog(), err)
+		fmt.Fprintf(errw, "%s: %s\n", prog(), cycle.Named(err.Error(), prog()))
 		return 1
 	}
 	return 0
@@ -59,7 +62,7 @@ func dispatch(args []string, out, errw io.Writer) int {
 var helpGroups = []string{"You", "Agents", "Maintenance"}
 
 var (
-	agentCmds  = set("accept", "finding", "review-finding", "ready", "log", "next", "map", "summary", "preflight", "bg", "run-tab", "hook", "handoff", "pr-body")
+	agentCmds  = set("accept", "finding", "ready", "log", "next", "map", "summary", "preflight", "bg", "run-tab", "hook", "handoff")
 	upkeepCmds = set("config", "doctor", "lint", "rotate", "step", "tracker", "version", "watch", "visual")
 )
 
@@ -85,8 +88,8 @@ func helpGroup(name string) string {
 // and its name (scripts grep it so).
 func help(out io.Writer) {
 	names := make([]string, 0, len(commands))
-	for n := range commands {
-		if !strings.HasPrefix(n, "__") { // hidden: for the screens, the hooks and the tests
+	for n, c := range commands {
+		if !c.Hidden && !strings.HasPrefix(n, "__") { // hidden: for the screens, the hooks and the tests
 			names = append(names, n)
 		}
 	}

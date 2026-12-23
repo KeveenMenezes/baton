@@ -99,7 +99,7 @@ func (e *env) logTask(r store.Ref, lines ...string) {
 
 // snapshot reads what the summary shows; an unreadable file counts as empty, as in cycle-summary.sh.
 func (e *env) snapshot(dir string) cycle.Snapshot {
-	var s cycle.Snapshot
+	s := cycle.Snapshot{Prog: e.Prog}
 	s.State, _ = e.st.State(dir)
 	s.Acc, _ = e.st.Acceptance(dir)
 	s.Rev, _ = e.st.Review(dir)

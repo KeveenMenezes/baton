@@ -335,6 +335,7 @@ func (g *goldenWorld) runStep(st step) string {
 // the goldens are frozen: the test asks to drop an entry once its step matches again.
 var knownDiffs = map[string]string{
 	"stage paused":           "baton does not park blind: herdr cannot be read, so it says to park when the agents are idle",
+	"briefing: check":        "it names the command finding (review-finding, its old name, still runs it)",
 	"compact-memory dry run": "the hint names baton's command, doctor compact-memory (the old name still runs it)",
 }
 

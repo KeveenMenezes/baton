@@ -324,7 +324,7 @@ func TestHooksPorted(t *testing.T) {
 				return
 			}
 			vars := map[string]string{"HOME": filepath.Join(root, "home"), "BATON_ROOTS": filepath.Join(root, "code"),
-				"BATON_NOTES": filepath.Join(root, "vault"), "BATON_PROG": "baton"}
+				"BATON_NOTES": filepath.Join(root, "vault"), "BATON_PROG": "task"}
 			for k, v := range c.env {
 				vars[k] = sub(v)
 			}

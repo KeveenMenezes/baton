@@ -332,7 +332,7 @@ func TestRolesFreshReviewer(t *testing.T) {
 	m.Calls, n.logs = nil, nil
 	s.Run(ctx, Task{ID: id, Dir: "/t", Notes: n}, []cycle.Effect{eff("roles", "build", "check")})
 	if len(m.Calls) != 0 || !reflect.DeepEqual(warns, []string{"the reviewer of " + id + " is working: the fresh review waits"}) ||
-		!reflect.DeepEqual(n.logs, []string{"check: the previous reviewer is still busy; the fresh review waits (task stage " + id + " check again when it is idle)"}) {
+		!reflect.DeepEqual(n.logs, []string{"check: the previous reviewer is still busy; the fresh review waits (baton stage " + id + " check again when it is idle)"}) {
 		t.Errorf("busy: calls %v warns %v logs %v", m.Calls, warns, n.logs)
 	}
 }

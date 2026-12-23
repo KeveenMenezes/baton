@@ -67,15 +67,8 @@ func runVisual(args []string, out, errw io.Writer) error {
 // groups; --dry-run says what it would do. Ported from visual_sync (dotfiles task/visual.sh).
 func (e *env) visualSync(args []string) error {
 	dry, names := false, false
-	for _, a := range args {
-		switch a {
-		case "--dry-run", "-n":
-			dry = true
-		case "--names":
-			names = true
-		default:
-			return e.usage(visualUsage)
-		}
+	if _, err := e.parse(visualUsage, args, 0, opts{"--dry-run": &dry, "--names": &names}); err != nil {
+		return err
 	}
 	ctx, s := context.Background(), e.screenOf()
 	var tasks []screen.Task

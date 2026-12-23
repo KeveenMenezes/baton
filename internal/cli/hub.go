@@ -25,9 +25,9 @@ const hubUsage = "hub [--pane <epic>] | --lines [--mode epic|column] [--closed] 
 
 func init() {
 	register(Command{Name: "hub", Usage: hubUsage,
-		Summary: "the task hub: every task and epic, a preview and a key per action (--pane: an epic's control tab)",
+		Summary: "the task hub: every task and epic, a preview and a key per action (ctrl+b ctrl+t; --pane: an epic's control tab)",
 		Run:     runHub})
-	register(Command{Name: "pick", Usage: "pick", Summary: "the task hub (ctrl+a T t), as hub", Run: runHub})
+	register(Command{Name: "pick", Usage: "pick", Summary: "the task hub, as hub", Hidden: true, Run: runHub})
 }
 
 // output runs a program off screen (zoxide, git), "" on a failure.
@@ -113,7 +113,7 @@ func (e *env) hubPreview(kind, key string, cols int) string {
 		if err != nil {
 			return err.Error()
 		}
-		f := strings.Split(cyclepanel.Frame(e.cycleData(r), cols, cyclepanel.Opts{Now: host.Now()}), "\n")
+		f := strings.Split(cyclepanel.Frame(e.cycleData(r), cols, cyclepanel.Opts{Now: host.Now(), Prog: e.Prog}), "\n")
 		if len(f) > 24 {
 			f = f[:24]
 		}
@@ -214,24 +214,14 @@ func runHub(args []string, out, errw io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "--lines":
-			column, closed, prs := false, false, hub.CacheOnly
-			for i := 1; i < len(args); i++ {
-				switch args[i] {
-				case "--mode":
-					if i+1 >= len(args) {
-						return e.usage(hubUsage)
-					}
-					i++
-					column = args[i] == "column"
-				case "--closed":
-					closed = true
-				case "--pr":
-					prs = hub.Cached
-				default:
-					return e.usage(hubUsage)
-				}
+			mode, closed, pr, prs := "", false, false, hub.CacheOnly
+			if _, err := e.parse(hubUsage, args[1:], 0, opts{"--mode": &mode, "--closed": &closed, "--pr": &pr}); err != nil {
+				return err
 			}
-			rows, _ := e.hubLoad("", column, closed, prs)
+			if pr {
+				prs = hub.Cached
+			}
+			rows, _ := e.hubLoad("", mode == "column", closed, prs)
 			_, err := io.WriteString(out, hub.Text(rows))
 			return err
 		case "--preview":
@@ -270,13 +260,6 @@ func runHub(args []string, out, errw io.Writer) error {
 				return act.Interactive("path", id)
 			}
 			return proc.Command(e.cwd, e.UI.Editor, r.Note)
-		},
-		Confirm: func(id string) ([]string, string) {
-			r, err := e.task(id)
-			if err != nil {
-				return nil, ""
-			}
-			return cyclepanel.Confirm(id, e.cycleData(r))
 		},
 		Pane: pane, Cols: max(cols, 80), Lines: max(lines, 24), Fixed: cols > 0 && lines > 0,
 	}

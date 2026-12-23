@@ -43,17 +43,12 @@ func runOpen(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	o, id := openOpts{Agent: true, Focus: true}, ""
-	for _, a := range args {
-		switch a {
-		case "--no-agent":
-			o.Agent = false
-		case "--no-focus":
-			o.Focus = false
-		default:
-			id = a
-		}
+	var noAgent, noFocus bool
+	rest, err := e.parse(openUsage, args, 1, opts{"--no-agent": &noAgent, "--no-focus": &noFocus})
+	if err != nil {
+		return err
 	}
+	o, id := openOpts{Agent: !noAgent, Focus: !noFocus}, value(rest, 0)
 	if id == "" {
 		return e.usage(openUsage)
 	}
@@ -124,13 +119,10 @@ func runAutopark(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	dry, epics := false, []string{}
-	for _, a := range args {
-		if a == "--dry-run" || a == "-n" {
-			dry = true
-		} else {
-			epics = append(epics, a)
-		}
+	dry := false
+	epics, err := e.parse("autopark [epic…] [--dry-run]", args, -1, opts{"--dry-run": &dry})
+	if err != nil {
+		return err
 	}
 	eps := e.allEpics() // every epic of every space (both 0-loose)
 	if len(epics) > 0 {
@@ -175,17 +167,14 @@ func runAgent(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var pos []string
+	const usage = "agent <id> [implementer|reviewer|tester] [--focus]"
 	focus := false
-	for _, a := range args {
-		if a == "--focus" {
-			focus = true
-		} else {
-			pos = append(pos, a)
-		}
+	pos, err := e.parse(usage, args, 2, opts{"--focus": &focus})
+	if err != nil {
+		return err
 	}
-	if len(pos) == 0 || len(pos) > 2 {
-		return e.usage("agent <id> [implementer|reviewer|tester] [--focus]")
+	if len(pos) == 0 {
+		return e.usage(usage)
 	}
 	role := model.RoleImplementer
 	if len(pos) == 2 {
@@ -283,15 +272,12 @@ func runPanels(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	id, rearrange := "", false
-	for _, a := range args {
-		if a == "--rearrange" {
-			rearrange = true
-		} else {
-			id = a
-		}
+	rearrange := false
+	rest, err := e.parse("panels <id|.> [--rearrange]", args, 1, opts{"--rearrange": &rearrange})
+	if err != nil {
+		return err
 	}
-	r, err := e.task(id)
+	r, err := e.task(value(rest, 0))
 	if err != nil {
 		return err
 	}

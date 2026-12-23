@@ -93,11 +93,16 @@ func allPass(acc []model.Criterion) bool {
 type Opts struct {
 	Loc *time.Location
 	Now time.Time
+	// Prog is the command's name in the hints ("": baton).
+	Prog string
 }
 
 // Frame draws the panel for a size (cols wide; lines is the pane's height, the panel loop cuts the frame).
 func Frame(d Data, cols int, o Opts) string {
-	loc := o.Loc
+	loc, prog := o.Loc, o.Prog
+	if prog == "" {
+		prog = "baton"
+	}
 	if loc == nil {
 		loc = time.Local
 	}
@@ -127,7 +132,7 @@ func Frame(d Data, cols int, o Opts) string {
 			line += D + " ─ " + R
 		}
 	}
-	out = append(out, line, status(d, loc, o.Now), "")
+	out = append(out, line, status(d, loc, o.Now, prog), "")
 	var waits []string
 	if r := st.Ready; r != nil {
 		switch {
@@ -148,7 +153,7 @@ func Frame(d Data, cols int, o Opts) string {
 			}
 			waits = append(waits, Y+"ship?"+R+" check all clear"+note+"  "+D+"(y)"+R)
 			if !allPass(d.Acc) {
-				waits = append(waits, Y+"acceptance only "+AcceptCount(d.Acc)+" passing"+R+" "+D+"(task accept "+d.ID+" list)"+R)
+				waits = append(waits, Y+"acceptance only "+AcceptCount(d.Acc)+" passing"+R+" "+D+"("+prog+" accept "+d.ID+" list)"+R)
 			}
 		default:
 			from := string(r.From)
@@ -163,7 +168,7 @@ func Frame(d Data, cols int, o Opts) string {
 		}
 	}
 	if len(st.EnvBlocked) > 0 {
-		waits = append(waits, Y+"blocked: env"+R+" "+strings.Join(st.EnvBlocked, "; ")+"  "+D+"(task preflight "+d.ID+" when fixed)"+R)
+		waits = append(waits, Y+"blocked: env"+R+" "+strings.Join(st.EnvBlocked, "; ")+"  "+D+"("+prog+" preflight "+d.ID+" when fixed)"+R)
 	}
 	if acc := AcceptCount(d.Acc); acc != "" {
 		if allPass(d.Acc) {
@@ -262,11 +267,11 @@ func Frame(d Data, cols int, o Opts) string {
 }
 
 // status is the line under the strip: since when, the check's phase, the plan, the round.
-func status(d Data, loc *time.Location, now time.Time) string {
+func status(d Data, loc *time.Location, now time.Time, prog string) string {
 	st := d.State
 	D, R, Y := tui.Dim, tui.Reset, tui.Amber
 	if st.Stage == model.StageNone {
-		return Y + "stage not set" + R + D + ": task stage " + d.ID + " <stage>" + R
+		return Y + "stage not set" + R + D + ": " + prog + " stage " + d.ID + " <stage>" + R
 	}
 	s := string(st.Stage)
 	if n := len(st.StageLog); n > 0 {

@@ -24,6 +24,7 @@ type Options struct {
 	Cols, Lines int
 	Title       string
 	Color       bool
+	Prog        string // the command's name in the empty map's hint ("": baton)
 }
 
 var ansiRx = regexp.MustCompile("\033\\[[0-9;]*m")
@@ -47,7 +48,7 @@ func Render(m cycle.Map, o Options) string {
 		out = append(out, o.Title)
 	}
 	if len(m.Nodes) == 0 {
-		out = append(out, d+"empty map: the implementer builds it in plan (task map <id> add-node / add-edge)"+r)
+		out = append(out, d+cycle.Named("empty map: the implementer builds it in plan (task map <id> add-node / add-edge)", o.Prog)+r)
 		return strings.Join(out, "\n") + "\n"
 	}
 	var chart []string

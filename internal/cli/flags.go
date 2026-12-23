@@ -68,3 +68,15 @@ func (e *env) parse(usage string, args []string, most int, o opts) ([]string, er
 	}
 	return rest, nil
 }
+
+// parseApply is parse for the commands that only show what they would do until --yes (--apply is its older name);
+// --dry-run wins over both.
+func (e *env) parseApply(usage string, args []string, most int, o opts) (bool, []string, error) {
+	var yes, apply, dry bool
+	all := opts{"--yes": &yes, "--apply": &apply, "--dry-run": &dry}
+	for k, v := range o {
+		all[k] = v
+	}
+	rest, err := e.parse(usage, args, most, all)
+	return (yes || apply) && !dry, rest, err
+}

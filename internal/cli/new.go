@@ -62,56 +62,24 @@ type newOpts struct {
 	pos                                             []string
 }
 
-func parseNew(args []string) (newOpts, error) {
+func (e *env) parseNew(args []string) (newOpts, error) {
 	var o newOpts
-	val := func(i int) (string, error) {
-		if i+1 >= len(args) {
-			return "", fmt.Errorf("%s needs a value", args[i])
-		}
-		return args[i+1], nil
+	var personal, work bool
+	pos, err := e.parse(newUsage, args, 2, opts{"--repo": &o.Repos, "--base": &o.Base, "--variant": &o.Variant,
+		"--title": &o.Title, "--epic": &o.Epic, "--personal": &personal, "--work": &work, "--no-open": &o.NoOpen,
+		"--sub-issue-linked": &o.Linked, "--review": &o.Review})
+	if err != nil {
+		return o, err
 	}
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		var p *string
-		switch a {
-		case "--repo", "--base", "--variant", "--title", "--epic":
-			v, err := val(i)
-			if err != nil {
-				return o, err
-			}
-			i++
-			switch a {
-			case "--repo":
-				o.Repos = append(o.Repos, v)
-				continue
-			case "--base":
-				p = &o.Base
-			case "--variant":
-				p = &o.Variant
-			case "--title":
-				p = &o.Title
-			case "--epic":
-				p = &o.Epic
-			}
-			*p = v
-		case "--personal", "--work":
-			o.Space = a[2:]
-		case "--no-open":
-			o.NoOpen = true
-		case "--sub-issue-linked":
-			o.Linked = true
-		case "--review":
-			o.Review = true
-		default:
-			if strings.HasPrefix(a, "--") {
-				return o, fmt.Errorf("unknown option: %s", a)
-			}
-			if len(o.pos) == 2 {
-				return o, fmt.Errorf("extra argument: %s", a)
-			}
-			o.pos = append(o.pos, a)
-		}
+	if personal && work {
+		return o, e.usage("%s", newUsage)
 	}
+	if personal {
+		o.Space = "personal"
+	} else if work {
+		o.Space = "work"
+	}
+	o.pos = pos
 	return o, nil
 }
 
@@ -147,9 +115,9 @@ func runNew(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	o, err := parseNew(args)
+	o, err := e.parseNew(args)
 	if err != nil {
-		return fmt.Errorf("%w (usage: %s %s)", err, e.Prog, newUsage)
+		return err
 	}
 	ctx := context.Background()
 	switch len(o.pos) {

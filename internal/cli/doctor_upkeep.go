@@ -21,23 +21,13 @@ import (
 // notes whose agents are working or blocked unless includeBusy. Ported from cmd_compact_memory (dotfiles bin/task).
 func doctorCompact(e *env, out io.Writer, args []string) error {
 	dry, includeBusy := false, false
-	var files []string
-	for _, a := range args {
-		switch a {
-		case "--dry-run":
-			dry = true
-		case "--include-busy":
-			includeBusy = true
-		default:
-			if strings.HasPrefix(a, "-") {
-				return e.usage(doctorUsage)
-			}
-			n, err := e.st.Note(a, e.cwd)
-			if err != nil {
-				return err
-			}
-			files = append(files, n)
-		}
+	names, err := e.parse(doctorUsage, args, -1, opts{"--dry-run": &dry, "--include-busy": &includeBusy})
+	if err != nil {
+		return err
+	}
+	files, err := e.noteFiles(names)
+	if err != nil {
+		return err
 	}
 	if len(files) == 0 {
 		files = e.st.Notes()
@@ -108,27 +98,22 @@ func tilde(p string) string {
 // one-time rewrites (--to-3, --lang-en, --unset-inferred) were done before the bash was retired and only say so
 // (baton reads the older stage names as they are).
 func doctorMigrateStage(e *env, out io.Writer, args []string) error {
-	want, apply, asJSON := "", false, false
 	for _, a := range args {
-		switch a {
-		case "--apply":
-			apply = true
-		case "--dry-run":
-			apply = false
-		case "--json":
-			asJSON = true
-		case "--to-3", "--lang-en", "--unset-inferred":
+		if a == "--to-3" || a == "--lang-en" || a == "--unset-inferred" {
 			return fmt.Errorf("migrate-stage %s is retired: the one-time rewrite of the stages was done (2026) before the bash task went", a)
-		default:
-			if strings.HasPrefix(a, "-") {
-				return e.usage(doctorUsage)
-			}
-			_, id, ok := e.st.Epic(a)
-			if !ok {
-				return fmt.Errorf("epic not found: %s", a)
-			}
-			want = id
 		}
+	}
+	want, asJSON := "", false
+	apply, rest, err := e.parseApply(doctorUsage, args, 1, opts{"--json": &asJSON})
+	if err != nil {
+		return err
+	}
+	if len(rest) > 0 {
+		_, id, ok := e.st.Epic(rest[0])
+		if !ok {
+			return fmt.Errorf("epic not found: %s", rest[0])
+		}
+		want = id
 	}
 	type row struct {
 		ID    string  `json:"id"`
@@ -175,7 +160,7 @@ func doctorMigrateStage(e *env, out io.Writer, args []string) error {
 	}
 	_ = tw.Flush()
 	if apply {
-		e.info("empty states written (.task/state.json): set each stage with task stage <id> <stage>")
+		e.info("empty states written (.task/state.json): set each stage with " + e.Prog + " stage <id> <stage>")
 	} else {
 		e.info("dry run: nothing written (" + prog() + " doctor migrate-stage --apply)")
 	}

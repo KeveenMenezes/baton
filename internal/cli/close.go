@@ -84,22 +84,12 @@ func runClose(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var id string
 	yes, keep := false, false
-	for _, a := range args {
-		switch {
-		case a == "--yes" || a == "-y":
-			yes = true
-		case a == "--keep-screen":
-			keep = true
-		case strings.HasPrefix(a, "-"):
-			return fmt.Errorf("unknown option: %s (%s %s)", a, e.Prog, closeUsage)
-		case id != "":
-			return e.usage("%s", closeUsage)
-		default:
-			id = a
-		}
+	rest, err := e.parse(closeUsage, args, 1, opts{"--yes": &yes, "--keep-screen": &keep})
+	if err != nil {
+		return err
 	}
+	id := value(rest, 0)
 	if id == "" {
 		return e.usage("%s", closeUsage)
 	}
@@ -113,7 +103,7 @@ func runClose(args []string, out, errw io.Writer) error {
 	return e.closeRef(r, yes, keep)
 }
 
-// closeRef closes the task r: the checks, the confirmation (unless yes), the worktrees, the stage, the screen last
+// closeRef closes the task r: the checks, the confirmation (only with an unmerged branch, unless yes), the worktrees, the stage, the screen last
 // (unless keep).
 func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 	ctx := context.Background()
@@ -143,12 +133,11 @@ func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 		fmt.Fprintf(e.out, "\nRemoves the worktrees above (the branches stay) and closes %q on screen (tab or workspace), "+
 			"ending its role agents (their sessions stay resumable). The note stays.\n", label)
 	}
-	if !yes {
-		a, ok := life.Line("Close "+r.ID+"? [y/N] ", e.errw) // from stdin, as the bash read: a pipe answers too
-		if !ok || !yesAnswer(a) {
-			return fmt.Errorf("cancelled (no terminal? %s close %s --yes, or %s close . from the task folder)", e.Prog, r.ID, e.Prog)
-		}
+	// a merged and clean task closes at once: nothing in it can be lost
+	if unmerged > 0 && !yes && !host.Ask("Close "+r.ID+"?", e.errw) {
+		return fmt.Errorf("cancelled (no terminal? %s close %s --yes, or %s close . from the task folder)", e.Prog, r.ID, e.Prog)
 	}
+	store.ClearUndo(r.NoteDir) // a move from before the close is not undone after it
 	// the screen goes last: closing it ends the agents, maybe the one running this
 	places := e.placesOnScreen(r)
 	names := store.Repos(r.Dir)
@@ -203,10 +192,4 @@ func (e *env) closeRef(r store.Ref, yes, keep bool) error {
 		e.closeOnScreen(places, self)
 	}
 	return nil
-}
-
-// yesAnswer: y or s (sim), as the bash [[ $answer =~ ^[yYsS] ]].
-func yesAnswer(a string) bool {
-	a = strings.TrimSpace(a)
-	return a != "" && strings.ContainsAny(a[:1], "yYsS")
 }

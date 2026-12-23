@@ -40,6 +40,38 @@ func TestHelpGroups(t *testing.T) {
 	}
 }
 
+// Another name of a command stays out of help and runs all the same.
+func TestHelpHidesDuplicates(t *testing.T) {
+	_, run := fixture(t, nil)
+	_, out, _ := run("help")
+	for _, n := range []string{"pick", "review-finding", "pr-body", "list"} {
+		if strings.Contains(out, "\n  "+n+" ") {
+			t.Errorf("help shows %s", n)
+		}
+		if !commands[n].Hidden {
+			t.Errorf("%s is not a hidden command", n)
+		}
+	}
+	if strings.Contains(epicUsage, "relayout") || strings.Contains(out, "ctrl+a T") {
+		t.Errorf("help still has the old texts:\n%s", out)
+	}
+	for _, a := range [][]string{{"list"}, {"review-finding", "t1", "list"}, {"pr-body", "t1"}} {
+		if code, _, errw := run(a...); code != 0 {
+			t.Errorf("%v: %d %s", a, code, errw)
+		}
+	}
+}
+
+// The errors that come from the core name the command that was run.
+func TestErrorsNameTheProgram(t *testing.T) {
+	for _, p := range []string{"task", "baton"} {
+		_, run := fixture(t, map[string]string{"BATON_PROG": p})
+		if _, _, errw := run("accept", "t1", "pass", "a9"); !strings.Contains(errw, "("+p+" accept t1 list)") {
+			t.Errorf("%s: %q", p, errw)
+		}
+	}
+}
+
 func TestUnknownCommand(t *testing.T) {
 	if code, _, errw := run("nope"); code != 2 || !strings.Contains(errw, "unknown command") {
 		t.Fatalf("unknown: %d %q", code, errw)

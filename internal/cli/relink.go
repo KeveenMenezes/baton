@@ -14,11 +14,11 @@ import (
 	"github.com/KeveenMenezes/baton/internal/tracker"
 )
 
-const relinkUsage = "relink <id> <ticket> [--rename] [--slug S] [--yes]"
+const relinkUsage = "relink <id> <ticket> [--rename] [--slug S] [--yes|--dry-run]"
 
 func init() {
 	register(Command{Name: "relink", Usage: relinkUsage,
-		Summary: "link a task to a work item or issue; --rename gives it the standard name (worktrees, notes, transcripts move); dry run without --yes",
+		Summary: "link a task to a work item or issue; --rename gives it the standard name (worktrees, notes, transcripts move); shows the steps and asks (without a terminal it only shows them)",
 		Run:     runRelink})
 }
 
@@ -32,25 +32,13 @@ func runRelink(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var id, ticket, slug string
-	rename, yes := false, false
-	for k := 0; k < len(args); k++ {
-		switch a := args[k]; {
-		case a == "--rename":
-			rename = true
-		case a == "--yes":
-			yes = true
-		case a == "--slug" && k+1 < len(args):
-			k++
-			slug = args[k]
-		case id == "":
-			id = a
-		case ticket == "":
-			ticket = a
-		default:
-			return e.usage("%s", relinkUsage)
-		}
+	var slug string
+	rename, yes, dry := false, false, false
+	rest, err := e.parse(relinkUsage, args, 2, opts{"--rename": &rename, "--yes": &yes, "--dry-run": &dry, "--slug": &slug})
+	if err != nil {
+		return err
 	}
+	id, ticket, given := value(rest, 0), value(rest, 1), slug
 	if id == "" || ticket == "" {
 		return e.usage("%s", relinkUsage)
 	}
@@ -139,18 +127,26 @@ func runRelink(args []string, out, errw io.Writer) error {
 		}
 	}
 	steps = append(steps, "EPIC.md task lists refreshed")
+	asks := !yes && !dry && life.TTY()
 	head := "relink"
-	if !yes {
+	if dry || !yes && !asks {
 		head = "relink (dry run)"
 	}
 	fmt.Fprintf(e.out, "%s %s → %s\n", head, id, newID)
 	for _, s := range steps {
 		fmt.Fprintf(e.out, "  - %s\n", s)
 	}
-	if !yes {
+	if asks && !host.Ask("Relink "+id+"?", e.errw) {
+		e.info("nothing changed")
+		return nil
+	}
+	if dry || !yes && !asks {
 		flag := ""
 		if rename {
 			flag = " --rename"
+			if given != "" {
+				flag += " --slug " + given
+			}
 		}
 		e.info(fmt.Sprintf("dry run: nothing changed (%s relink %s %s%s --yes)", e.Prog, id, ticket, flag))
 		return nil
