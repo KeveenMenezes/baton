@@ -130,6 +130,7 @@ type PR struct {
 	State    string    `json:"state"`
 	Draft    bool      `json:"draft"`
 	Merged   bool      `json:"merged"`
+	MergedAt string    `json:"merged_at,omitempty"` // RFC 3339; "" in files written before it existed
 	Me       string    `json:"me"`
 	Comments []Comment `json:"comments"`
 }

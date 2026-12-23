@@ -88,7 +88,7 @@ func (g *GitHub) Review(ctx context.Context, wt string) (model.PR, bool, error) 
 	if err := json.Unmarshal(jsonFrom(out, "{"), &v); err != nil {
 		return model.PR{}, false, fmt.Errorf("gh pr view in %s: %w", wt, err)
 	}
-	pr := model.PR{Number: v.Number, URL: v.URL, State: v.State, Draft: v.IsDraft, Merged: v.MergedAt != "",
+	pr := model.PR{Number: v.Number, URL: v.URL, State: v.State, Draft: v.IsDraft, Merged: v.MergedAt != "", MergedAt: v.MergedAt,
 		Comments: []model.Comment{}}
 	for _, r := range v.Reviews {
 		if r.Body != "" {

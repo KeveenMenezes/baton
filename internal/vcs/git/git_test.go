@@ -65,6 +65,23 @@ func TestWorktreeLifeCycle(t *testing.T) {
 	if n, _ := g.Dirty(wt); n != 2 {
 		t.Errorf("Dirty = %d, want 2", n)
 	}
+	if !g.Merged(wt) {
+		t.Error("a branch at origin's default branch is merged")
+	}
+	for _, a := range [][]string{{"add", "a"}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", wt}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", a, err, out)
+		}
+	}
+	if g.Merged(wt) {
+		t.Error("a commit of its own is not merged")
+	}
+	if out, err := exec.Command("git", "-C", wt, "push", "-q", "origin", "HEAD:develop").CombinedOutput(); err != nil {
+		t.Fatalf("push: %v %s", err, out)
+	}
+	if !g.Merged(wt) {
+		t.Error("pushed to the default branch: merged")
+	}
 	if g.RemoveWorktree(main, wt) == nil {
 		t.Error("removed a dirty worktree")
 	}
