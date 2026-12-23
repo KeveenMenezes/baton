@@ -7,7 +7,7 @@ import (
 )
 
 // Reviews is the PR round on GitHub: the PR of a worktree's branch with its comments, and what the user posts back
-// (always after the user said so: the a key, or --post --yes). Ported from pr_sync, pr_drafts and cmd_pr_body
+// (always after the user said so: the d key, or --post --yes). Ported from pr_sync, pr_drafts and cmd_pr_body
 // (dotfiles task/cycle.sh).
 type Reviews interface {
 	// Review is the PR of the branch checked out in wt (Repo left empty: the caller names it), with the reviews'

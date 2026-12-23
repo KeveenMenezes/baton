@@ -237,10 +237,10 @@ func Frame(d Data, cols int, o Opts) string {
 		if d.Replies > 1 {
 			w = "ies"
 		}
-		waits = append(waits, fmt.Sprintf("%sdrafts:%s %d repl%s (a posts them)", Y, R, d.Replies, w))
+		waits = append(waits, fmt.Sprintf("%sdrafts:%s %d repl%s (d posts them)", Y, R, d.Replies, w))
 	}
 	if d.Nudge {
-		waits = append(waits, Y+"nudge:"+R+" no answer for 24 working hours (a copies it)")
+		waits = append(waits, Y+"nudge:"+R+" no answer for 24 working hours (d copies it)")
 	}
 	if len(waits) > 0 {
 		out = append(out, "", B+"waiting on you"+R)

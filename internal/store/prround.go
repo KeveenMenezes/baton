@@ -16,7 +16,7 @@ import (
 //   pr.json          the PRs and their comments (PRs reads it)
 //   pr-seen.json     ids of the comments already sent to the implementer
 //   pr-posted.json   the last time replies were posted and review re-requested (Posted)
-//   drafts/          reply-<comment id>.md (posted with a), nudge.md (copied, never posted); sent/ keeps them
+//   drafts/          reply-<comment id>.md (posted with d), nudge.md (copied, never posted); sent/ keeps them
 // Ported from the PR round of dotfiles task/cycle.sh.
 
 const (

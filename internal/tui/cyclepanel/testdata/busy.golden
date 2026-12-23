@@ -12,8 +12,8 @@
   [38;2;255;192;102mfailed:[0m  (db)
   [38;2;255;192;102mPR:[0m 2 new comments (c sends them to the implementer)
   [38;2;107;107;107mPR data stale since 15:24 (gh failed: VPN?)[0m
-  [38;2;255;192;102mdrafts:[0m 1 reply (a posts them)
-  [38;2;255;192;102mnudge:[0m no answer for 24 working hours (a copies it)
+  [38;2;255;192;102mdrafts:[0m 1 reply (d posts them)
+  [38;2;255;192;102mnudge:[0m no answer for 24 working hours (d copies it)
 
 [1mnext step[0m
   Shipping: PR #12 open, waiting for the review of a colleague; the fee calculation moved to the 
