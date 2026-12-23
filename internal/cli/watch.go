@@ -101,8 +101,11 @@ func runWatch(args []string, out, errw io.Writer) error {
 		return err
 	}
 	ctx := context.Background()
-	if len(args) > 0 {
-		switch args[0] {
+	if sub := value(args, 0); sub == "install" || sub == "uninstall" || sub == "status" {
+		if _, err := e.parse("watch "+sub, args[1:], 0, nil); err != nil {
+			return err
+		}
+		switch sub {
 		case "install":
 			return e.watchInstall(ctx)
 		case "uninstall":

@@ -124,7 +124,7 @@ func runCycle(args []string, out, errw io.Writer) error {
 	}
 	act := e.actionsWith("TASK_STAGE_BY=user")
 	keys := &cyclepanel.Keys{ID: r.ID, Load: func() cyclepanel.Data { return e.cycleData(r) }, Act: act, Now: host.Now}
-	m := &panel.Model{Sig: func() string { return cycleSig(r) }, Frame: frame, Key: keys.Key, Cols: cols,
+	m := &panel.Model{Sig: func() string { return cycleSig(r) }, Frame: frame, Key: keys.Key, Pending: func() bool { return keys.Pending() != "" }, Cols: cols,
 		Lines: lines, Fixed: fixed}
 	if t := host.Getenv("PANEL_TRACE"); t != "" {
 		m.Trace = func(s string) { host.Append(t, s) }

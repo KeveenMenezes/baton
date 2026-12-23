@@ -76,7 +76,8 @@ func TestUnknownFlagRefused(t *testing.T) {
 		"map t1 show --foo", "map t1 mermaid --json", "map t1 order --foo --json", "map t1 order extra", "map t1 render --foo",
 		"map t1 render --watch --foo", "map t1 add-node a api --foo", "map t1 add-node a api A -n", "map t1 add-edge a --foo",
 		"map t1 set a --foo", "tickets --foo", "tickets extra", "handoff t1 old --foo", "handoff t1 old extra", "path t1 --foo",
-		"version --foo", "visual trail --foo", "visual report t1 --foo",
+		"watch install --dry-run", "watch uninstall --dry-run", "watch uninstall extra", "watch status --foo",
+		"hub --help-keys --foo", "version --foo", "visual trail --foo", "visual report t1 --foo",
 	} {
 		if code, out, errw := run(strings.Fields(c)...); code == 0 || out != "" || !strings.Contains(errw, "usage: ") {
 			t.Errorf("%s: %d %q %q", c, code, out, errw)

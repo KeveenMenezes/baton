@@ -214,6 +214,37 @@ func TestPanelKeys(t *testing.T) {
 	}
 }
 
+// A pending key (the stage picker, the drafts) is only for the next key, whatever it is: q, esc and r cancel it, so the
+// key after them is an action again.
+func TestPanelPendingCancelled(t *testing.T) {
+	for _, c := range []struct{ keys, want string }{
+		{"s q p", "act park t"},
+		{"s esc p", "act park t"},
+		{"s r d", ""}, // the drafts are shown, nothing moves
+		{"s r c", "pr t comments --send"},
+		{"s enter y", "act advance t"},
+		{"d esc d", ""}, // shown again, not posted
+		{"d r d", ""},
+		{"d q d", ""},
+		{"s d", "act stage t done"},
+		{"d d", "pr t drafts --post --yes"},
+	} {
+		d := build()
+		d.Drafts = []string{"PR #1: hello"}
+		f := &tui.Fake{}
+		k := &Keys{ID: "t", Load: func() Data { return d }, Act: f, Now: func() time.Time { return base }}
+		m := &panel.Model{Cols: 60, Lines: 20, Fixed: true, Key: k.Key, Pending: func() bool { return k.Pending() != "" },
+			Frame: func(int, int) string { return "frame" }}
+		var tm tea.Model = m
+		for _, key := range strings.Fields(c.keys) {
+			tm = tuitest.Send(tm, tuitest.Key(key))
+		}
+		if got := strings.Join(f.Called(), ","); got != c.want {
+			t.Errorf("%s: calls %q, want %q", c.keys, got, c.want)
+		}
+	}
+}
+
 func build() Data {
 	return Data{ID: "t", Account: "wiipo", State: model.State{Stage: model.StageBuild, PlanApproved: true}}
 }

@@ -231,6 +231,9 @@ func runHub(args []string, out, errw io.Writer) error {
 			_, err := io.WriteString(out, e.hubPreview(args[1], args[2], atoiOr(host.Getenv("FZF_PREVIEW_COLUMNS"), 80)))
 			return err
 		case "--help-keys":
+			if _, err := e.parse(hubUsage, args[1:], 0, nil); err != nil {
+				return err
+			}
 			_, err := io.WriteString(out, hub.Help(atoiOr(host.Getenv("FZF_PREVIEW_COLUMNS"), atoiOr(host.Getenv("COLUMNS"), 80))))
 			return err
 		case "--pane":

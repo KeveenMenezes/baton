@@ -26,6 +26,10 @@ type Model struct {
 	Sig   func() string
 	Frame func(cols, lines int) string
 	Key   func(key string) tea.Cmd
+	// Pending says Key waits for a second key (the stage picker, a confirmation): then the next key goes there
+	// whatever it is, q, r and esc too, so that nothing stays armed behind a message line that is gone.
+	Pending func() bool
+
 	Cols  int
 	Lines int
 	Fixed bool          // the size from BOARD_COLS/BOARD_LINES: resizes are ignored
@@ -106,7 +110,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.msg = string(msg)
 		m.redraw(true)
 	case tea.KeyPressMsg:
-		switch k := msg.String(); k {
+		k := msg.String()
+		if k != "ctrl+c" && m.Pending != nil && m.Pending() {
+			cmd := m.Key(k)
+			if cmd == nil {
+				m.msg = ""
+			}
+			m.redraw(true)
+			return m, cmd
+		}
+		switch k {
 		case "ctrl+c":
 			m.quitting = true
 			return m, tea.Quit
