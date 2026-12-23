@@ -30,6 +30,9 @@ func runHandoff(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if args, err = e.parse("handoff <task-id> <pane|agent>", args, 2, nil); err != nil {
+		return err
+	}
 	if len(args) < 2 {
 		return e.usage("handoff <task-id> <pane|agent>")
 	}

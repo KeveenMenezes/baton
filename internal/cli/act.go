@@ -128,9 +128,9 @@ func (e *env) move(r store.Ref, fn func(model.State, cycle.Facts) (cycle.Outcome
 		e.apply(r, o)
 		return o, nil
 	}
-	e.keepUndo(r, u)
+	e.keepUndo(r, &u)
 	e.apply(r, o)
-	e.keepUndo(r, u)
+	e.restampUndo(r, u)
 	return o, nil
 }
 
@@ -144,14 +144,16 @@ func (e *env) park(r store.Ref, reason string, force bool) error {
 	u := e.undoOf(r, "park")
 	u.Before = cycle.NormalizeState(st)
 	u.After = u.Before
-	e.keepUndo(r, u)
+	e.keepUndo(r, &u)
 	if err := e.screenOf().Park(context.Background(), e.screenTask(r), reason, force); err != nil {
-		if store.ClearUndo(r.NoteDir); oldErr == nil { // nothing moved: the move before it is still the last
-			_ = e.st.WriteUndo(r.NoteDir, old)
+		last := &old // nothing moved: the move before it is still the last
+		if oldErr != nil {
+			last = nil
 		}
+		_ = e.st.SwapUndo(r.NoteDir, u.At, last)
 		return err
 	}
-	e.keepUndo(r, u)
+	e.restampUndo(r, u)
 	return nil
 }
 
@@ -162,10 +164,19 @@ func (e *env) undoOf(r store.Ref, verb string) cycle.Undo {
 		Roles: e.screenOf().Running(context.Background(), t)}
 }
 
-func (e *env) keepUndo(r store.Ref, u cycle.Undo) {
+func (e *env) keepUndo(r store.Ref, u *cycle.Undo) {
 	u.At = host.Now()
-	if err := e.st.WriteUndo(r.NoteDir, u); err != nil {
+	if err := e.st.WriteUndo(r.NoteDir, *u); err != nil {
 		e.warn(cycle.Label(r.ID) + ": this move cannot be undone: " + err.Error())
+	}
+}
+
+// restampUndo starts u's minute again, now that its effects ran; a move made on another screen meanwhile stays.
+func (e *env) restampUndo(r store.Ref, u cycle.Undo) {
+	was := u.At
+	u.At = host.Now()
+	if err := e.st.SwapUndo(r.NoteDir, was, &u); err != nil {
+		e.warn(cycle.Label(r.ID) + ": the time to undo this move was not renewed: " + err.Error())
 	}
 }
 
@@ -179,7 +190,9 @@ func (e *env) undo(r store.Ref) error {
 	if err != nil {
 		return err
 	}
-	store.ClearUndo(r.NoteDir)
+	if err := e.st.SwapUndo(r.NoteDir, u.At, nil); err != nil {
+		e.warn(cycle.Label(r.ID) + ": " + err.Error())
+	}
 	e.apply(r, o)
 	e.reopen(r, u)
 	return e.stateOut(r, false, o.Message)

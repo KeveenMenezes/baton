@@ -30,9 +30,13 @@ func runVisual(args []string, out, errw io.Writer) error {
 	if err != nil {
 		return err
 	}
-	switch {
-	case len(args) >= 1 && args[0] == "sync":
+	if value(args, 0) == "sync" {
 		return e.visualSync(args[1:])
+	}
+	if args, err = e.parse(visualUsage, args, 2, nil); err != nil {
+		return err
+	}
+	switch {
 	case len(args) == 2 && args[0] == "report":
 		r, err := e.task(args[1])
 		if err != nil {

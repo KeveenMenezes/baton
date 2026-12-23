@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/mux/fake"
+	"github.com/KeveenMenezes/baton/internal/store"
 )
 
 // clockAt makes the fixture's clock stand still where the returned pointer says.
@@ -168,6 +170,49 @@ func TestActUndoParkOffScreen(t *testing.T) {
 	}
 	if c := strings.Join(m.Calls, "\n"); strings.Contains(strings.ToLower(c), "create") {
 		t.Errorf("the undo opened a screen: %s", c)
+	}
+}
+
+// moveMeanwhile is a screen that moves the task again while the first move's effects still run.
+type moveMeanwhile struct {
+	*fake.Mux
+	ready func() bool
+	move  func()
+}
+
+func (m *moveMeanwhile) Snapshot(ctx context.Context) (mux.Snapshot, error) {
+	if m.move != nil && m.ready() {
+		f := m.move
+		m.move = nil
+		f()
+	}
+	return m.Mux.Snapshot(ctx)
+}
+
+// A slow move does not take the undo of the one made after it.
+func TestActSlowMoveKeepsTheLaterUndo(t *testing.T) {
+	dir, run := fixture(t, nil)
+	ok := must(t)
+	at := clockAt(t)
+	ok(run("stage", "t1", "build"))
+	store.ClearUndo(dir)
+	m := &moveMeanwhile{Mux: &fake.Mux{}, ready: func() bool {
+		_, err := os.Stat(filepath.Join(dir, ".task", "undo.json"))
+		return err == nil
+	}}
+	moved := false
+	m.move = func() {
+		moved = true
+		*at = at.Add(time.Second)
+		ok(run("act", "stage", "t1", "check"))
+	}
+	host.Mux = m
+	ok(run("act", "park", "t1"))
+	if !moved {
+		t.Fatal("the second move did not run during the park")
+	}
+	if out := ok(run("act", "undo", "t1")); state(t, dir)["stage"] != "build" || !strings.Contains(out, "back to build") {
+		t.Errorf("undo: %q, stage %v", out, state(t, dir)["stage"])
 	}
 }
 

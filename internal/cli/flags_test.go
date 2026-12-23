@@ -4,6 +4,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	muxfake "github.com/KeveenMenezes/baton/internal/mux/fake"
+	"github.com/KeveenMenezes/baton/internal/tracker"
+	"github.com/KeveenMenezes/baton/internal/tracker/fake"
 )
 
 func TestParse(t *testing.T) {
@@ -53,5 +57,35 @@ func TestParse(t *testing.T) {
 	// a command that does not take --yes does not take -y either
 	if _, err := e.parse("x", []string{"-y"}, 1, nil); err == nil {
 		t.Error("-y accepted by a command without --yes")
+	}
+}
+
+// Every subcommand refuses a flag it does not have, before it does anything.
+func TestUnknownFlagRefused(t *testing.T) {
+	dir, run := fixture(t, nil)
+	ticketed(t, dir, "me/tool#5")
+	f := &fake.Tracker{Starts: map[string]tracker.Started{"me/tool#5": {Done: []string{"assigned to me"}}}}
+	withTracker(t, f)
+	m := &muxfake.Mux{}
+	host.Mux = m
+	before := readMD(t, dir)
+	for _, c := range []string{
+		"tracker start t1 --dry-run", "tracker start -n t1", "tracker --dry-run start t1", "tracker start t1 t2",
+		"tracker create Task x -n", "tracker create Task x --dry-run", "tracker create Task x d 1 extra",
+		"tracker pr /w/a --foo", "tracker item me/tool#5 --foo", "tracker items 1 --foo", "tracker wiql q --foo", "tracker me --foo",
+		"map t1 show --foo", "map t1 mermaid --json", "map t1 order --foo --json", "map t1 order extra", "map t1 render --foo",
+		"map t1 render --watch --foo", "map t1 add-node a api --foo", "map t1 add-node a api A -n", "map t1 add-edge a --foo",
+		"map t1 set a --foo", "tickets --foo", "tickets extra", "handoff t1 old --foo", "handoff t1 old extra", "path t1 --foo",
+		"version --foo", "visual trail --foo", "visual report t1 --foo",
+	} {
+		if code, out, errw := run(strings.Fields(c)...); code == 0 || out != "" || !strings.Contains(errw, "usage: ") {
+			t.Errorf("%s: %d %q %q", c, code, out, errw)
+		}
+	}
+	if len(f.Calls) != 0 || len(m.Calls) != 0 || readMD(t, dir) != before {
+		t.Errorf("a refused command acted: %q %q", f.Calls, m.Calls)
+	}
+	if code, out, errw := run("map", "t1", "order", "--json"); code != 0 || !strings.HasPrefix(out, "[") && !strings.HasPrefix(out, "{") {
+		t.Errorf("order --json: %d %q %q", code, out, errw)
 	}
 }

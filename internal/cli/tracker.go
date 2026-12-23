@@ -23,6 +23,20 @@ import (
 const trackerUsage = "tracker start <task> | pr <worktree>… | item <ref> | items <id,id…> [fields] | " +
 	"create <type> <title> [description] [parent] | wiql <query> | me"
 
+// trackerSubs: how many arguments each subcommand takes (most -1: any number).
+var trackerSubs = map[string]struct {
+	usage       string
+	least, most int
+}{
+	"start":  {"start <task>", 1, 1},
+	"pr":     {"pr <worktree>…", 1, -1},
+	"item":   {"item <owner/repo#n|AB#id>", 1, 1},
+	"items":  {"items <id,id…> [fields]", 1, 2},
+	"create": {"create <type> <title> [description] [parent]", 2, 4},
+	"wiql":   {"wiql <query>", 1, 1},
+	"me":     {"me", 0, 0},
+}
+
 func init() {
 	register(Command{Name: "tracker", Usage: trackerUsage,
 		Summary: "the issue / work item upstream (GitHub, Azure Boards): start it, PR lines, read, create", Run: runTracker})
@@ -91,24 +105,24 @@ func runTrackerSub(args []string, out, errw io.Writer) error {
 		return err
 	}
 	ctx := context.Background()
+	// no subcommand has a flag: one given (--dry-run…) is refused before anything is written upstream; a text that
+	// starts with a dash goes after --
+	if args, err = e.parse(trackerUsage, args, -1, nil); err != nil {
+		return err
+	}
+	c, ok := trackerSubs[value(args, 0)]
+	if !ok {
+		return errors.New("usage: " + prog() + " " + trackerUsage)
+	}
 	sub, rest := args[0], args[1:]
-	need := func(n int, usage string) error {
-		if len(rest) < n {
-			return errors.New("usage: " + prog() + " tracker " + usage)
-		}
-		return nil
+	if len(rest) < c.least || c.most >= 0 && len(rest) > c.most {
+		return errors.New("usage: " + prog() + " tracker " + c.usage)
 	}
 	switch sub {
 	case "start":
-		if err := need(1, "start <task>"); err != nil {
-			return err
-		}
 		gh, az, _ := trackers(e)
 		return e.trackerStart(ctx, gh, az, rest[0])
 	case "pr":
-		if err := need(1, "pr <worktree>…"); err != nil {
-			return err
-		}
 		_, _, prs := trackers(e)
 		c := e.prCache(prs)
 		for _, wt := range rest {
@@ -118,9 +132,6 @@ func runTrackerSub(args []string, out, errw io.Writer) error {
 		}
 		return nil
 	case "item":
-		if err := need(1, "item <owner/repo#n|AB#id>"); err != nil {
-			return err
-		}
 		gh, t, _ := trackers(e)
 		if tracker.IsGitHub(rest[0]) {
 			t = gh
@@ -133,9 +144,6 @@ func runTrackerSub(args []string, out, errw io.Writer) error {
 		_, err = fmt.Fprintln(out, string(b))
 		return err
 	case "items":
-		if err := need(1, "items <id,id…> [fields]"); err != nil {
-			return err
-		}
 		fields := ""
 		if len(rest) > 1 {
 			fields = rest[1]
@@ -147,9 +155,6 @@ func runTrackerSub(args []string, out, errw io.Writer) error {
 		_, err = fmt.Fprintln(out, string(b))
 		return err
 	case "create":
-		if err := need(2, "create <type> <title> [description] [parent]"); err != nil {
-			return err
-		}
 		a := append(append([]string{}, rest...), "", "")
 		if a[3] != "" && !tracker.IsWorkItem(a[3]) {
 			return fmt.Errorf("not a work item id: %s", a[3])
@@ -161,9 +166,6 @@ func runTrackerSub(args []string, out, errw io.Writer) error {
 		_, err = fmt.Fprintln(out, id)
 		return err
 	case "wiql":
-		if err := need(1, "wiql <query>"); err != nil {
-			return err
-		}
 		ids, err := e.azure().WIQL(ctx, rest[0])
 		if err != nil {
 			return err

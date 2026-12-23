@@ -19,9 +19,18 @@ var (
 // An unknown flag, a missing value and an extra argument are errors: nothing is ignored in silence. After --,
 // everything is text.
 func (e *env) parse(usage string, args []string, most int, o opts) ([]string, error) {
-	bad := func(format string, a ...any) error {
-		return fmt.Errorf("%s (usage: %s %s)", fmt.Sprintf(format, a...), e.Prog, usage)
+	rest, err := splitFlags(args, o)
+	if err == nil && most >= 0 && len(rest) > most {
+		err = fmt.Errorf("unexpected argument %q", rest[most])
 	}
+	if err != nil {
+		return nil, fmt.Errorf("%w (usage: %s %s)", err, e.Prog, usage)
+	}
+	return rest, nil
+}
+
+// splitFlags is parse without the count and the usage, for the commands that word their own errors (map).
+func splitFlags(args []string, o opts) ([]string, error) {
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -41,18 +50,18 @@ func (e *env) parse(usage string, args []string, most int, o opts) ([]string, er
 			}
 		}
 		if !ok {
-			return nil, bad("unknown flag %s", name)
+			return nil, fmt.Errorf("unknown flag %s", name)
 		}
 		if b, isBool := to.(*bool); isBool {
 			if has {
-				return nil, bad("%s takes no value", name)
+				return nil, fmt.Errorf("%s takes no value", name)
 			}
 			*b = true
 			continue
 		}
 		if !has {
 			if i++; i >= len(args) {
-				return nil, bad("%s needs a value", name)
+				return nil, fmt.Errorf("%s needs a value", name)
 			}
 			val = args[i]
 		}
@@ -62,9 +71,6 @@ func (e *env) parse(usage string, args []string, most int, o opts) ([]string, er
 		case *[]string:
 			*t = append(*t, val)
 		}
-	}
-	if most >= 0 && len(rest) > most {
-		return nil, bad("unexpected argument %q", rest[most])
 	}
 	return rest, nil
 }

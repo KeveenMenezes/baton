@@ -155,7 +155,9 @@ The user's moves go through one layer (ADR 0013): `baton act advance|stage|park|
 which never asks. A stage move or a park can be taken back for 60 seconds (`.task/undo.json`; `cycle.Undo`). A question
 (`host.Ask`: one key, no terminal = no) is left for closing a task with an unmerged branch and for writes to GitHub or
 Azure, and `--yes` answers it. Every command reads its flags with `e.parse`: any position, an unknown one is an error,
-`-y` is `--yes` and `-n` is `--dry-run`.
+`-y` is `--yes` and `-n` is `--dry-run`; after `--` everything is text. A command with no dry run refuses the flag
+(`tracker`). Two word their own errors (`map`, over the same parser, and `stats`), and `capture` and `log` take
+their arguments as the text to note, `bg` and `run-tab` as the command to run.
 
 `task` is a link to `baton` (the dotfiles' `install.sh` makes it): run under that name, baton says `task` in its
 messages (`BATON_PROG`) and takes the bash's old command names (`internal/cli/legacy.go`: `hooks` → `doctor hooks`,

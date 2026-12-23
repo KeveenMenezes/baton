@@ -26,8 +26,46 @@ type undoJSON struct {
 
 // WriteUndo keeps u as the task's last move.
 func (s *Store) WriteUndo(dir string, u cycle.Undo) error {
-	return s.writeJSON(dir, undoFile, undoJSON{Verb: u.Verb, At: u.At, Parked: u.Parked, Screen: u.Screen, Roles: u.Roles,
-		Before: json.RawMessage(stateValue(u.Before, true).indent()), After: json.RawMessage(stateValue(u.After, true).indent())})
+	return s.writeJSON(dir, undoFile, undoOf(u))
+}
+
+func undoOf(u cycle.Undo) undoJSON {
+	return undoJSON{Verb: u.Verb, At: u.At, Parked: u.Parked, Screen: u.Screen, Roles: u.Roles,
+		Before: json.RawMessage(stateValue(u.Before, true).indent()), After: json.RawMessage(stateValue(u.After, true).indent())}
+}
+
+// SwapUndo puts u (nil: nothing) in the place of the move kept at was. When that one is no longer the last move
+// (another screen moved the task, or took it back, meanwhile) it changes nothing.
+func (s *Store) SwapUndo(dir string, was time.Time, u *cycle.Undo) error {
+	p, unlock, err := s.lockCycle(dir, undoFile)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	b, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	var now undoJSON
+	if err == nil {
+		err = json.Unmarshal(b, &now)
+	}
+	if err != nil {
+		return fmt.Errorf("read %s: %w", p, err)
+	}
+	if !now.At.Equal(was) {
+		return nil
+	}
+	if u == nil {
+		if err := os.Remove(p); err != nil {
+			return fmt.Errorf("remove %s: %w", p, err)
+		}
+		return nil
+	}
+	if b, err = json.MarshalIndent(undoOf(*u), "", "  "); err != nil {
+		return fmt.Errorf("write %s: %w", p, err)
+	}
+	return writeAtomicMode(p, append(b, '\n'), ".undo.", 0o644)
 }
 
 // Undo reads the task's last move: cycle.ErrNoUndo when there is none.
