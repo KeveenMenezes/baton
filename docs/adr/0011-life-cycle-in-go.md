@@ -48,10 +48,11 @@ multiplexer, not only herdr.
   (`TASK_BATON_BIN` names the binary, as for the commands). `baton doctor hooks [--apply]` rewrites every task's and
   epic's `.claude/settings.json` (a dry run by default); `new`, `add-repo` and `epic new` render the same template,
   so the two never differ.
-- **Only the user closes a task.** `close` is a baton command now, so the folders' settings deny it however an agent
-  names it: `Bash(task close:*)`, `Bash(baton close:*)`, `Bash(*task close*)`, `Bash(*baton close*)` (an absolute
-  path, `env`, `bash -c`, variables in front). A shell alias is not seen by the rules (an agent's shell does not load
-  the user's aliases); the user's `! task close .` does not go through permissions.
+- **Only the user closes a task.** `close` is a baton command now, so the folders' settings deny it:
+  `Bash(task close:*)`, `Bash(baton close:*)` and the same two by the installed binary's absolute path (ADR 0013: the
+  first version's `Bash(*task close*)` also denied every command that only mentioned it). A shell alias is not seen by
+  the rules (an agent's shell does not load the user's aliases); the user's `! task close .` does not go through
+  permissions.
 - **Maintenance lives under `doctor`** (`hooks`, `roles`, `migrate`, `vault`, `relayout`, `compact-memory`,
   `migrate-stage`, `panels`); the bash's old names delegate to it.
 

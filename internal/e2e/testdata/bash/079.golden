@@ -4,7 +4,7 @@ $ task stats --json
 -- stdout
 {
  "summary": {
-  "date": "2026-12-13",
+  "date": "DAY",
   "days": 7,
   "sessions": 0,
   "avg_ctx_per_call": 0,

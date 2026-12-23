@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(task accept:*)", "Bash(task finding:*)", "Bash(task review-finding:*)", "Bash(task log:*)", "Bash(task map:*)", "Bash(task ready:*)", "Bash(task status:*)", "Bash(task list:*)", "Bash(task lint:*)", "Bash(task path:*)", "Bash(task summary:*)", "Bash(task preflight:*)", "Bash(task capture:*)", "Bash(task help:*)",
+      "Bash(baton accept:*)", "Bash(baton finding:*)", "Bash(baton review-finding:*)", "Bash(baton log:*)", "Bash(baton map:*)", "Bash(baton ready:*)", "Bash(baton status:*)", "Bash(baton list:*)", "Bash(baton lint:*)", "Bash(baton path:*)", "Bash(baton summary:*)", "Bash(baton preflight:*)", "Bash(baton capture:*)", "Bash(baton help:*)",
+      "Bash(go test:*)", "Bash(dotnet test:*)", "Bash(gh pr view:*)", "Bash(herdr agent read:*)", "Bash(herdr pane read:*)", "Bash(herdr pane list:*)"
+    ]
+  }
+}

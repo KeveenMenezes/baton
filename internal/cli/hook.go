@@ -75,6 +75,7 @@ func hookAgentState(errw io.Writer) error {
 // hookInput is what Claude Code sends a hook on stdin (the fields these hooks read).
 type hookInput struct {
 	Cwd            string          `json:"cwd"`
+	Session        string          `json:"session_id"`
 	Source         string          `json:"source"`
 	ToolName       string          `json:"tool_name"`
 	StopHookActive bool            `json:"stop_hook_active"`
@@ -213,6 +214,8 @@ func hookSessionStart(h *hookEnv, w *bytes.Buffer) error {
 		}
 	}
 	if store.HasState(dir) {
+		st, _ := h.st.State(dir)
+		_ = store.StageStarted(dir, store.StageKey(memory.TaskStage(text, string(st.Stage)), st.Rounds), memory.FirstLine(text), false)
 		fmt.Fprintf(w, "\nTask cycle now: %s (details: task accept . list, task review-finding . list).\n", h.snapshot(dir).Line())
 	}
 	return nil
@@ -311,10 +314,11 @@ func (h *hookEnv) noteEdited(note, file string, w *bytes.Buffer) error {
 // block under it is refreshed on every stop), the change map's statuses when there is one, and to call `task ready`
 // when the stage's work is done (and, past the size limit, to move long sections out of the note); a broken config
 // is said once. It never loops: nothing while a Stop hook is already active, outside task folders, without a cycle
-// state, on an exit (done / discarded / paused) or when this stage was already reminded.
+// state, on an exit (done / discarded / paused), when this stage was already reminded, or when the agent already did
+// what it asks: task ready ran, or Next step's first line changed, in this stage and round.
 // Ported from stop-reminder.sh (dotfiles task/hooks).
 func hookStop(h *hookEnv, w *bytes.Buffer) error {
-	if host.Getenv("TASK_STOP_HOOK") == "off" || h.in.StopHookActive {
+	if host.Getenv("TASK_STOP_HOOK") == "off" {
 		return nil
 	}
 	note, _, text := h.note()
@@ -327,6 +331,14 @@ func hookStop(h *hookEnv, w *bytes.Buffer) error {
 	}
 	st, _ := h.st.State(dir)
 	stage := memory.TaskStage(text, string(st.Stage))
+	key := store.StageKey(stage, st.Rounds)
+	moved := store.TakeMoved(dir, h.in.Session, key) // taken in the turn this hook asked for too: it is this stop's
+	if moved {                                       // what the mover wrote in Next step after its task ready is not the new stage's agent's work
+		_ = store.StageStarted(dir, key, memory.FirstLine(text), true)
+	}
+	if h.in.StopHookActive {
+		return nil
+	}
 	switch stage {
 	case "done", "discarded", "paused", "descartada", "pausada":
 		return nil
@@ -345,8 +357,10 @@ func hookStop(h *hookEnv, w *bytes.Buffer) error {
 		msg, _, _ := strings.Cut(h.configErr.Error(), "\n")
 		return block(fmt.Sprintf("baton's config is invalid, so every baton command fails (the hooks' Log lines included): %s: %s. Tell the user (baton config check); do not edit their config yourself. Then stop.", prog(), msg))
 	}
-	marker := fmt.Sprintf("reminded-%s-r%d", or(stage, "none"), st.Rounds)
-	if first, err := store.Mark(dir, marker); err != nil || !first {
+	if moved || store.NextChanged(dir, key, memory.FirstLine(text)) {
+		return nil // the agent did its part already: a reminder is a turn for nothing
+	}
+	if first, err := store.Remind(dir, key); err != nil || !first {
 		return err
 	}
 	var reason string

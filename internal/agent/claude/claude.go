@@ -14,8 +14,8 @@ type Runtime struct{}
 func (Runtime) Name() string { return "claude" }
 
 // Args implements agent.Runtime. Ported from role_up (dotfiles task/epic.sh): the role prompt appended to the
-// system prompt, the session named "<label> · <role>", the model and effort when set, the 200k window unless the
-// role keeps 1M, --add-dir for each extra working folder (the vault note's), then --resume for a session with a
+// system prompt, the session named "<label> · <role>", the model and effort when set, the settings with the safe
+// commands allowed and the 200k window (the 1M one when the role keeps it), --add-dir for each extra working folder (the vault note's), then --resume for a session with a
 // transcript, else --session-id.
 func (Runtime) Args(s agent.Spec) []string {
 	role := string(s.Role)
@@ -26,9 +26,13 @@ func (Runtime) Args(s agent.Spec) []string {
 	if s.Effort != "" {
 		args = append(args, "--effort", s.Effort)
 	}
-	if !s.Window1M {
-		args = append(args, "--settings", filepath.Join(s.RolesDir, "settings-200k.json"))
+	// the allowlist travels here, not in the folder's .claude/settings.json: Claude Code ignores a project's allow
+	// rules until its trust dialog is accepted, once per folder, and every task is a new folder (ADR 0013)
+	settings := "settings-200k.json"
+	if s.Window1M {
+		settings = "settings-1m.json"
 	}
+	args = append(args, "--settings", filepath.Join(s.RolesDir, settings))
 	for _, d := range s.Dirs {
 		args = append(args, "--add-dir", d)
 	}

@@ -12,6 +12,12 @@ epic's Shared decisions come from the SessionStart hook.
   failure scenario. Skip style; report only correctness, security, data and behaviour problems.
 - A longer write-up goes to `analises/review-<date>.md` beside the note, never into TASK.md.
 
+## Commands
+- Absolute paths, or `git -C <repo>`, `make -C <repo>`: never a leading `cd X && …`, which no permission rule
+  matches, so it asks. A tool that must run inside the repository (`go test`): `cd` in a call of its own, once (the
+  folder stays for the next calls), then the plain command.
+- A write-up goes through the Edit and Write tools, never a python heredoc or an inline script.
+
 ## The task cycle
 build → check → ship. Your part is in check, in your own tab; you are briefed when it starts. Never set or suggest a
 stage from a PR, a branch or the Azure/GitHub state, and never edit `.task/` by hand.

@@ -56,7 +56,9 @@ run on a clean Linux account with baton, tmux and Claude, all three had to chang
   tester's preflight. The state of an agent is only as fresh as its last hook; one that dies without SessionEnd
   stays until its pane is gone or back at its shell or its tmux server is gone (tmux), or 7 days (none). With none
   an agent that ended without SessionEnd shows as idle until then.
-- Every Claude session started from a task folder writes to the registry, herdr's too; herdr does not read it.
+- With tmux or none every Claude session started from a task folder writes to the registry. With herdr, which does not
+  read it, the hook is not installed (since 2026-12-22; it ran on every tool call for nothing): changing `mux` needs
+  `baton doctor hooks --apply`.
 - A machine's checks and tools live in the user's config.toml (the author's: the dotfiles' `baton/config.toml`),
   so the preflight of one company does not run elsewhere, and a new one needs no code.
 - The CI runs on ubuntu and macOS with tmux installed: the tmux adapter's integration test drives a real server.

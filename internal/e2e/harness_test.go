@@ -225,6 +225,7 @@ var masks = []struct {
 	{regexp.MustCompile(`"ts": ?[0-9]+`), `"ts":TS`},
 	{regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}`), "STAMP"},
 	{regexp.MustCompile(`"idle_s": [0-9]+`), `"idle_s": N`},
+	{regexp.MustCompile(`"date": "\d{4}-\d{2}-\d{2}"`), `"date": "DAY"`},
 }
 
 // mask replaces the world's folder with ROOTDIR and the clock's values with fixed words, so two runs at different

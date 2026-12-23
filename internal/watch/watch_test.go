@@ -190,6 +190,23 @@ func TestShipTick(t *testing.T) {
 	if got := lines(out); got[len(got)-1] != "ship: 4 task(s) checked (PR state, nudge)" {
 		t.Errorf("log %q", got)
 	}
+	// the same tasks: nothing said; one more, one less: said once
+	out.Reset()
+	w.Tick(context.Background())
+	t7 := task(t, root, "t7", "ship", "active")
+	w.Tick(context.Background())
+	w.Tick(context.Background())
+	_ = os.WriteFile(filepath.Join(t7, ".task", "state.json"), []byte(`{"stage":"build"}`), 0o644)
+	w.Tick(context.Background())
+	var ship []string
+	for _, l := range lines(out) {
+		if strings.HasPrefix(l, "ship:") {
+			ship = append(ship, l)
+		}
+	}
+	if strings.Join(ship, "|") != "ship: 5 task(s) checked (PR state, nudge)|ship: 4 task(s) checked (PR state, nudge)" {
+		t.Errorf("ship lines %q", ship)
+	}
 	if _, err := os.Stat(filepath.Join(stale, ".task", "pr.sync.lock")); err == nil {
 		t.Error("lock left behind")
 	}

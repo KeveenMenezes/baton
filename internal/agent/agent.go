@@ -14,12 +14,12 @@ import (
 type Spec struct {
 	Role     model.Role
 	Label    string // the task's or epic's label ("6424 · x"): the session is named "<label> · <role>"
-	RolesDir string // the folder of the role prompts (<role>.md) and settings-200k.json
+	RolesDir string // the folder of the role prompts (<role>.md), settings-200k.json and settings-1m.json
 	Session  string // the session id
 	Resume   bool   // the session has a transcript: resume it, else start a new one with that id
 	Model    string // TASK_MODEL_<role>, "" for the default
 	Effort   string // TASK_EFFORT_<role>, "" for the default
-	Window1M bool   // TASK_1M_<role>=1: keep the 1M window (else the 200k settings)
+	Window1M bool   // TASK_1M_<role>=1: keep the 1M window (settings-1m.json, else settings-200k.json)
 	// Dirs are more working folders: the note's folder when the note is in the vault (ADR 0007), so the agent reads
 	// and edits it without a prompt. On the command line, not in .claude/settings.json: a folder whose settings add
 	// directories makes Claude ask the trust question in every new task folder.

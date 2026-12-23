@@ -48,7 +48,7 @@ flowchart LR
 | `internal/mux[/…]` | the port (snapshot, tabs, panes, sidebar tokens, notifications, focus, agents); `herdr/` (the herdr CLI, JSON), `tmux/` (sessions, windows and panes; labels and tokens in `@baton_*` options; the agents from the registry), `none/` (prints the command to start a role and the text to paste; the agents from the registry), `desktop/` (osascript / notify-send), `fake/` (in memory, for tests) (ADR 0009) | `model`, `config`, `agentstate` | processes via adapters |
 | `internal/agentstate` | the agent registry: the status and session of each Claude Code session, from its hooks (`baton hook agent-state`), one JSON file per session under `$XDG_STATE_HOME/baton/agents` (ADR 0009) | – | the registry folder |
 | `internal/vcs[/…]` | the port to git for the life-cycle commands (worktrees: add, remove, dirty count, branch, main clone, default base, the bootstrap script); `git/` (the git CLI), `fake/` (in memory, for tests) | – | processes via `git/` |
-| `internal/assets` | the roles and templates baton ships, embedded (`embed`): the role prompts and `settings-200k.json`, the notes' and folders' templates (`TASK.md`, `EPIC.md`, `CLAUDE-*.md`, `.claude/settings.json`); `<name>` in `~/.config/baton/{roles,templates}/` replaces one, `<name>.local.md` is appended; `Materialize` writes the composed roles to `$XDG_STATE_HOME/baton/roles` for the agents (TASK_ROLES_DIR, when set, wins) | – | reads the override folder, writes the roles' state folder |
+| `internal/assets` | the roles and templates baton ships, embedded (`embed`): the role prompts and the agents' `settings-200k.json`/`settings-1m.json` (the allowlist, the 1M window off or on; ADR 0013), the notes' and folders' templates (`TASK.md`, `EPIC.md`, `CLAUDE-*.md`, `.claude/settings.json`); `<name>` in `~/.config/baton/{roles,templates}/` replaces one, `<name>.local.md` is appended; `Materialize` writes the composed roles to `$XDG_STATE_HOME/baton/roles` for the agents (TASK_ROLES_DIR, when set, wins) | – | reads the override folder, writes the roles' state folder |
 | `internal/shellcmd` | what a shell command an agent ran did, as the PostToolUse hook reads it: a `git push`, a `gh pr create` and its URL, a test run and whether its output shows a failure, the folder it ran in; quoted strings and heredocs never count (ported from `post-tool.sh`) | – | pure |
 | `internal/agent[/…]` | the agent names and the runtime port; `claude/` (Claude Code's command line for a role) | `model`, `config` | builds command lines |
 
@@ -104,8 +104,11 @@ baton starts role agents through `agent.Runtime` in panes from `mux.Mux`. Agent 
 post-tool) call back into baton to inject context and record milestones, so agents do not have to.
 
 Each task's and epic's `.claude/settings.json` comes from the `settings.json` template (`internal/assets`, the same
-for `new`, `epic new` and `doctor hooks`), denies `task close`/`baton close` to the agents however they name it, and
-runs `"${BATON_BIN:-baton}" hook <event>` (stdin: Claude Code's event). The hooks find the note from the session's folder alone, in either
+for `new`, `epic new` and `doctor hooks`; `assets.Settings` fits it to the machine), denies running `task close`/`baton
+close` to the agents, by name and by the installed path, and runs `"${BATON_BIN:-baton}" hook <event>` (stdin: Claude
+Code's event). The commands an agent may run without asking are in the roles' `settings-200k.json` and
+`settings-1m.json`, passed with `--settings`: Claude Code ignores a project's allow rules until the folder is trusted
+(ADR 0013). The hooks find the note from the session's folder alone, in either
 layout and with a broken config (`store.HookNote`: the vault note its CLAUDE.md names, else TASK.md / EPIC.md, up the
 tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem goes to stderr):
 
@@ -113,8 +116,8 @@ tree, else `CLAUDE_PROJECT_DIR`), and never fail the session (exit 0; a problem 
 |---|---|---|
 | `session-start` | SessionStart | a task: the epic's title, Goal and Shared decisions (`memory.EpicDigest`) and the cycle line, plus the note after a compaction or when it is in the vault; an epic: its note on the same terms |
 | `post-tool` | PostToolUse (Bash, Edit, Write, MultiEdit) | a Log line for a push, a PR opened or a green test run (`internal/shellcmd`; the same line twice is written once, `.task/autolog.json`); after an edit of the note: rotation, the Next step block, and one line to the agent over the size limit |
-| `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; a broken config said once |
-| `agent-state` | every event | the agents' registry (ADR 0009) |
+| `stop` | Stop | the Next step block refreshed; once per stage and round (`.task/reminded-<stage>-r<round>`) a reminder to rewrite Next step's first line, the change map and `task ready`; no turn when the agent already ran `task ready` (when that moved the stage, at that session's next stop too, `.task/stage-moved`) or changed that line since the stage started (`.task/next-<stage>-r<round>`); a broken config said once |
+| `agent-state` | every event; not installed with `mux = herdr` | the agents' registry (ADR 0009) |
 
 `baton doctor hooks [--apply]` brings every task's and epic's settings to the template (an archived epic's too,
 `_epics/_archive/<id>`, when it has one: a session opened there still runs its hooks) and every task's and epic's

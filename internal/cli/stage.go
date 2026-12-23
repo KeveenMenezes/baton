@@ -6,6 +6,7 @@ import (
 
 	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/model"
+	"github.com/KeveenMenezes/baton/internal/store"
 )
 
 // The cycle's moves: the user's (stage, approve) and the agents' (ready). Each writes the state under its lock, then
@@ -146,12 +147,16 @@ func runReady(args []string, out, errw io.Writer) error {
 		return err
 	}
 	at := host.Now()
+	var in string
 	o, err := e.update(r.NoteDir, func(st model.State) (cycle.Outcome, error) {
+		in = stageKey(st)
 		return cycle.Ready(st, r.ID, n, note, v, why, f, at), nil
 	})
 	if err != nil {
 		return err
 	}
+	// at worst the Stop hook reminds once more; the session is the agent's, whose own Stop hook sends the same id
+	_ = store.ReadyRan(r.NoteDir, in, stageKey(o.State), host.Getenv("CLAUDE_CODE_SESSION_ID"))
 	e.apply(r, o)
 	return e.stateOut(r, json, o.Message)
 }

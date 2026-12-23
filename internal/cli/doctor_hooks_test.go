@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,10 +26,7 @@ func TestDoctorHooks(t *testing.T) {
 		must0(t, os.MkdirAll(filepath.Dir(p), 0o755))
 		must0(t, os.WriteFile(p, []byte("# x\n"), 0o644))
 	}
-	want, err := renderSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
+	want := settingsOf(t)
 	if !strings.Contains(string(want), `"${BATON_BIN:-baton}\" hook stop"`) || strings.Contains(string(want), ".sh") {
 		t.Fatalf("settings: %s", want)
 	}
@@ -112,5 +110,47 @@ func TestDoctorRoles(t *testing.T) {
 	if _, out, _ := run("doctor", "roles"); !strings.Contains(out, "roles/implementer.md             TASK_ROLES_DIR") ||
 		strings.Contains(out, "roles/reviewer.md") {
 		t.Fatalf("TASK_ROLES_DIR:\n%s", out)
+	}
+}
+
+// settingsOf is the settings.json baton writes in the test's world.
+func settingsOf(t *testing.T) []byte {
+	t.Helper()
+	e, err := newEnv(io.Discard, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.renderSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// The agent-state hook is there for the multiplexers that need the registry, not for herdr; and the close is denied
+// by the path of the installed binaries too.
+func TestSettingsOfTheMachine(t *testing.T) {
+	bin := t.TempDir()
+	must0(t, os.WriteFile(filepath.Join(bin, "baton"), []byte("#!/bin/sh\n"), 0o755))
+	must0(t, os.Symlink("baton", filepath.Join(bin, "task")))
+	for mux, want := range map[string]bool{"": false, "herdr": false, "tmux": true, "none": true} {
+		fixture(t, map[string]string{"BATON_MUX": mux, "PATH": "rel" + string(filepath.ListSeparator) + bin})
+		s := string(settingsOf(t))
+		if got := strings.Contains(s, "hook agent-state"); got != want {
+			t.Errorf("mux %q: agent-state %v, want %v", mux, got, want)
+		}
+		for _, h := range []string{"hook session-start", "hook post-tool", "hook stop"} {
+			if !strings.Contains(s, h) {
+				t.Errorf("mux %q: no %s", mux, h)
+			}
+		}
+		for _, n := range []string{"task", "baton"} {
+			if r := `"Bash(` + filepath.Join(bin, n) + ` close:*)"`; !strings.Contains(s, r) {
+				t.Errorf("mux %q: no rule %s in\n%s", mux, r, s)
+			}
+		}
+	}
+	if got := installed(t.TempDir()); got != nil {
+		t.Errorf("not installed: %v", got)
 	}
 }

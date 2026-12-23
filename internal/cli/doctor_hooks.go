@@ -13,21 +13,37 @@ import (
 	"github.com/KeveenMenezes/baton/internal/store"
 )
 
-// renderSettings is a task's or epic's .claude/settings.json: the template, embedded or its override. Ported from
-// render_settings (dotfiles task/epic.sh).
-func renderSettings() ([]byte, error) {
-	t, _, err := assetSet().Template("settings.json")
+// renderSettings is a task's or epic's .claude/settings.json: the template, embedded or its override, for this
+// machine: the agent-state hook only when the multiplexer needs it, the close denied by the installed paths too.
+// Ported from render_settings (dotfiles task/epic.sh).
+func (e *env) renderSettings() ([]byte, error) {
+	t, err := e.template("settings.json")
 	if err != nil {
 		return nil, err
 	}
-	return []byte(assets.Render(t, nil)), nil
+	return assets.Settings(t, assets.SettingsOpts{AgentState: e.Mux != "herdr", Binaries: installed(host.Getenv("PATH"))})
+}
+
+// installed are the absolute paths of task and baton in path, the first of each (none when not installed).
+func installed(path string) []string {
+	var out []string
+	for _, name := range []string{"task", "baton"} {
+		for _, d := range filepath.SplitList(path) {
+			p := filepath.Join(d, name)
+			if fi, err := os.Stat(p); filepath.IsAbs(p) && err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
 }
 
 // doctorHooks brings every task's and epic's .claude/settings.json (an archived epic's too, when it has one), and
 // every task's and epic's CLAUDE.md, to the current templates (a dry run unless apply); running agents read them on their next session. Ported from
 // cmd_hooks (dotfiles task/cycle.sh).
 func doctorHooks(e *env, out io.Writer, apply bool) error {
-	want, err := renderSettings()
+	want, err := e.renderSettings()
 	if err != nil {
 		return err
 	}

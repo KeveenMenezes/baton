@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +52,11 @@ func TestSettingsTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := Render(txt, nil)
+	b, err := Settings(Render(txt, nil), SettingsOpts{AgentState: true, Binaries: []string{"/Users/me/.local/bin/task", "/Users/me/.local/bin/baton"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(b)
 	var v struct {
 		Permissions struct{ Deny []string }
 		Hooks       map[string][]struct {
@@ -62,16 +67,18 @@ func TestSettingsTemplate(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &v); err != nil || strings.Contains(out, "{{") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	// only the user closes a task (the ! of its agent, which no rule sees): an agent's close is denied however it
-	// names the binary — task or baton, an absolute path, env/bash -c or variables in front (review f1)
+	// only the user closes a task (the ! of its agent, which no rule sees): running it is denied by name, by the
+	// installed path, with variables in front and inside a compound command
 	for _, c := range []string{"task close .", "baton close .", "task close 120-x --yes", "/Users/me/.local/bin/baton close .",
-		"~/dotfiles/bin/task close .", "TASK_BATON=0 task close .", "env BATON_BIN=/x/baton baton close .",
-		"bash -c 'baton close .'", "cd /x && baton close ."} {
+		"/Users/me/.local/bin/task close .", "TASK_BATON=0 task close .", "cd /x && baton close .", "(task close .)",
+		"task list; task close ."} {
 		if !denied(v.Permissions.Deny, c) {
 			t.Errorf("not denied: %q (deny %v)", c, v.Permissions.Deny)
 		}
 	}
-	for _, c := range []string{"task list", "baton open .", "task ready . check"} {
+	// naming it is not running it: a search, a Log line, a commit message go through (the wide rules denied them)
+	for _, c := range []string{"task list", "baton open .", "task ready . check", `grep -rn "task close" docs`,
+		`task log "only the user runs task close"`, `git commit -m "docs: baton close stays denied"`} {
 		if denied(v.Permissions.Deny, c) {
 			t.Errorf("denied: %q", c)
 		}
@@ -107,21 +114,104 @@ func TestSettingsTemplate(t *testing.T) {
 	}
 }
 
-// denied says whether one of Claude Code's Bash rules matches cmd: "Bash(p:*)" a prefix, "*" any text.
+var (
+	subcommand = regexp.MustCompile(`&&|\|\||[;|()]`)
+	leadingVar = regexp.MustCompile(`^(\w+=\S* +)+`)
+)
+
+// denied says whether a "Bash(p:*)" rule matches cmd as Claude Code's deny rules do: the prefix of any of its
+// subcommands, past the variables in front. The split ignores quotes, which the cases keep free of separators.
 func denied(rules []string, cmd string) bool {
-	for _, r := range rules {
-		p := strings.TrimSuffix(strings.TrimPrefix(r, "Bash("), ")")
-		p = strings.TrimSuffix(p, ":*")
-		if !strings.HasSuffix(r, ":*)") && !strings.HasSuffix(p, "*") {
-			p = "^" + strings.ReplaceAll(regexp.QuoteMeta(p), `\*`, ".*") + "$"
-		} else {
-			p = "^" + strings.ReplaceAll(regexp.QuoteMeta(p), `\*`, ".*")
-		}
-		if regexp.MustCompile(p).MatchString(cmd) {
+	for _, sub := range subcommand.Split(cmd, -1) {
+		if matches(rules, leadingVar.ReplaceAllString(strings.TrimSpace(sub), "")) {
 			return true
 		}
 	}
 	return false
+}
+
+// matches says whether one of the "Bash(p:*)" rules is cmd's prefix, at a word's end.
+func matches(rules []string, cmd string) bool {
+	for _, r := range rules {
+		p := strings.TrimSuffix(strings.TrimPrefix(r, "Bash("), ":*)")
+		if cmd == p || strings.HasPrefix(cmd, p+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// The template without the agent-state hook (mux herdr): the other hooks and the deny rules stay.
+func TestSettingsWithoutAgentState(t *testing.T) {
+	txt, _, err := Set{}.Template("settings.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Settings(txt, SettingsOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Permissions struct{ Deny []string }
+		Hooks       map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	var evs []string
+	for ev := range v.Hooks {
+		evs = append(evs, ev)
+	}
+	sort.Strings(evs)
+	if got := strings.Join(evs, " "); got != "PostToolUse SessionStart Stop" || strings.Contains(string(b), "agent-state") {
+		t.Errorf("events %q\n%s", got, b)
+	}
+	if len(v.Permissions.Deny) != 2 {
+		t.Errorf("deny %v", v.Permissions.Deny)
+	}
+	if _, err := Settings("{", SettingsOpts{}); err == nil {
+		t.Error("a broken template passes")
+	}
+}
+
+// The agents' settings: the same allowlist in both, with the commands an agent runs all day and none of the user's
+// gates, of the ones that write to GitHub, or git (git -C <repo> would allow push --force too).
+func TestAgentSettings(t *testing.T) {
+	var lists []string
+	for _, n := range []string{"settings-200k.json", "settings-1m.json"} {
+		txt, _, err := Set{}.Role(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v struct {
+			Env         map[string]string
+			Permissions struct{ Allow []string }
+		}
+		if err := json.Unmarshal([]byte(txt), &v); err != nil {
+			t.Fatalf("%s: %v", n, err)
+		}
+		if got := v.Env["CLAUDE_CODE_DISABLE_1M_CONTEXT"] == "1"; got != (n == "settings-200k.json") {
+			t.Errorf("%s: 1M disabled %v", n, got)
+		}
+		allow := v.Permissions.Allow
+		lists = append(lists, strings.Join(allow, "\n"))
+		for _, c := range []string{"task status", "task ready . check --note x", "baton accept . list", "task log x",
+			"go test ./...", "dotnet test", "gh pr view 7 --json state", "herdr agent read x", "herdr pane list"} {
+			if !matches(allow, c) {
+				t.Errorf("%s: not allowed: %q", n, c)
+			}
+		}
+		for _, c := range []string{"task approve x", "task stage x build", "task pr .", "task pr-body .", "task close .",
+			"baton approve x", "baton close .", "baton stage x build", "baton doctor hooks --apply", "git push", "git -C r push --force",
+			"gh pr create", "gh api x", "herdr agent send x", "herdr pane run x", "go run ./x", "make check"} {
+			if matches(allow, c) {
+				t.Errorf("%s: allowed: %q", n, c)
+			}
+		}
+	}
+	if lists[0] != lists[1] {
+		t.Errorf("the allowlists differ:\n%s\n--\n%s", lists[0], lists[1])
+	}
 }
 
 // The hook lines run baton's hook, or the binary BATON_BIN names (the tests, a build of one's own): the bash
@@ -207,7 +297,7 @@ func TestOverrides(t *testing.T) {
 	if it := got["roles/implementer.md"]; it.Source != EmbeddedLocal || it.Path != filepath.Join(dir, "roles", "implementer.local.md") {
 		t.Errorf("implementer: %+v", it)
 	}
-	if _, ok := got["roles/implementer.local.md"]; ok || len(got) != 6+6 {
+	if _, ok := got["roles/implementer.local.md"]; ok || len(got) != 7+6 {
 		t.Errorf("sources: %v", got)
 	}
 	// TASK_ROLES_DIR: the roles are that folder's

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,8 @@ type Watcher struct {
 	Notify bool
 	Now    func() time.Time
 	Out    io.Writer
+
+	inShip string // the tasks in ship at the last tick
 }
 
 func (w *Watcher) say(format string, a ...any) {
@@ -97,8 +100,11 @@ func (w *Watcher) Tick(ctx context.Context) {
 		}
 		w.blocked(ctx, snap)
 	}
-	if n := w.ship(ctx); n > 0 {
-		w.say("ship: %d task(s) checked (PR state, nudge)", n)
+	ids := w.ship(ctx)
+	sort.Strings(ids)
+	if now := strings.Join(ids, " "); now != w.inShip { // said on a change: a line a minute buries the rest of the log
+		w.inShip = now
+		w.say("ship: %d task(s) checked (PR state, nudge)", len(ids))
 	}
 }
 
@@ -167,17 +173,17 @@ func (w *Watcher) underRoot(dir string) bool {
 }
 
 // ship checks every active task in ship: its PR state when .task/pr.json is TASK_PR_CACHE_TTL old (one sync at a
-// time, under .task/pr.sync.lock) and a nudge when one could be due. It returns how many it checked.
+// time, under .task/pr.sync.lock) and a nudge when one could be due. It returns the ones in ship.
 // Ported from the ship loop of watch_tick and cycle_tick (dotfiles task/watch.sh, task/cycle.sh).
-func (w *Watcher) ship(ctx context.Context) int {
+func (w *Watcher) ship(ctx context.Context) []string {
 	var wg sync.WaitGroup
-	n := 0
+	var ids []string
 	for _, r := range w.Store.Tasks() {
 		st, err := w.Store.State(r.NoteDir)
 		if err != nil || st.Stage != model.StageShip || !active(r.Note) {
 			continue
 		}
-		n++
+		ids = append(ids, r.ID)
 		sync := false
 		var unlock func()
 		if store.PRSyncDue(r.NoteDir, time.Duration(w.Env.PRTTL)*time.Second, w.Now()) {
@@ -196,7 +202,7 @@ func (w *Watcher) ship(ctx context.Context) int {
 		}(r.ID)
 	}
 	wg.Wait()
-	return n
+	return ids
 }
 
 func active(note string) bool {

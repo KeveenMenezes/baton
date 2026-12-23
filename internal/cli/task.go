@@ -8,6 +8,7 @@ import (
 
 	"github.com/KeveenMenezes/baton/internal/config"
 	"github.com/KeveenMenezes/baton/internal/cycle"
+	"github.com/KeveenMenezes/baton/internal/memory"
 	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/store"
 )
@@ -160,8 +161,10 @@ func (e *env) effects(r store.Ref, effs []cycle.Effect) {
 // the stage writes the keys of a stage move even when zero (the bash filter sets them all), plus extra.
 func (e *env) update(dir string, fn func(model.State) (cycle.Outcome, error), extra ...string) (cycle.Outcome, error) {
 	var o cycle.Outcome
+	var before string
 	_, err := e.st.UpdateState(dir, func(st model.State) (model.State, []string, error) {
 		st = cycle.NormalizeState(st)
+		before = stageKey(st)
 		var err error
 		if o, err = fn(st); err != nil {
 			return st, nil, err
@@ -172,8 +175,16 @@ func (e *env) update(dir string, fn func(model.State) (cycle.Outcome, error), ex
 		}
 		return o.State, force, nil
 	})
+	if key := stageKey(o.State); err == nil && key != before {
+		// the Stop hook tells by it whether the stage's agent rewrote Next step; without it, it reminds as before
+		if text, err := store.ReadNote(store.NoteIn(dir)); err == nil {
+			_ = store.StageStarted(dir, key, memory.FirstLine(text), true)
+		}
+	}
 	return o, err
 }
+
+func stageKey(st model.State) string { return store.StageKey(string(st.Stage), st.Rounds) }
 
 // stateOut is how stage, ready and approve end: the state as JSON, or the message.
 func (e *env) stateOut(r store.Ref, json bool, msg string) error {
