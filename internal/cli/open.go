@@ -204,6 +204,10 @@ func runAgent(args []string, out, errw io.Writer) error {
 
 // taskHere is the task argument, or the task of the working folder (bg and run-tab run from the task's panes).
 func (e *env) taskHere(args []string, cmd string) (store.Ref, error) {
+	args, err := e.parse(cmd+" [id]", args, 1, nil)
+	if err != nil {
+		return store.Ref{}, err
+	}
 	if len(args) > 0 && args[0] != "" {
 		return e.task(args[0])
 	}
