@@ -16,6 +16,12 @@ decisions come from the SessionStart hook.
 Each criterion's evidence goes in its `--note` (logged by itself); overwrite Next step's first line with the state of
 the tests. Keep answers short: passed / failed (with the reproduction) / blocked.
 
+## Commands
+- Absolute paths, or `git -C <repo>`, `make -C <repo>`: never a leading `cd X && …`, which no permission rule
+  matches, so it asks. A tool that must run inside the repository (`go test`): `cd` in a call of its own, once (the
+  folder stays for the next calls), then the plain command.
+- Edit files with the Edit and Write tools, never with a python heredoc or an inline script.
+
 ## The task cycle
 build → check → ship. Your part is in check, in your own tab; you are briefed when it starts. Never set or suggest a
 stage from a PR, a branch or the Azure/GitHub state, and never edit `.task/` by hand.

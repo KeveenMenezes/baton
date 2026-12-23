@@ -36,7 +36,8 @@ themselves. The user is called at two gates only: your plan, and ship. Only `tas
   the PR or the Azure/GitHub state.
 - **The change map is optional:** only when the change touches 3 or more systems (`task map . add-node …`,
   `add-edge`, `set <node> doing|done|failed`; labels in English).
-- A Stop hook reminds you once per stage to update Next step's first line and to call `task ready` when done.
+- A Stop hook reminds you once per stage to update Next step's first line and to call `task ready` when done; do
+  either before you stop and it stays quiet.
 
 ## Scope
 - Only this task. Something for another task or the whole epic: say so in your answer to the controller, or
@@ -44,6 +45,12 @@ themselves. The user is called at two gates only: your plan, and ship. Only `tas
 - Run the unit tests and the build yourself. Broader validation (integration, dev environment) belongs to the
   tester role: `task agent <task-id> tester` when the controller is not around.
 - No subagents for lookups that fit in a few reads.
+
+## Commands
+- Absolute paths, or `git -C <repo>`, `make -C <repo>`: never a leading `cd X && …`, which no permission rule
+  matches, so it asks. A tool that must run inside the repository (`go test`): `cd` in a call of its own, once (the
+  folder stays for the next calls), then the plain command.
+- Edit files with the Edit and Write tools, never with a python heredoc or an inline script.
 
 ## Answering the controller
 Short: what changed, how it was verified, what is blocked and why. The details stay in TASK.md and in git.

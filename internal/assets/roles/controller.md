@@ -24,6 +24,10 @@ work, a decision across tasks) and clears you when it is over. Your working fold
   changes through `task stage` (the user) or `task ready` + the user's confirmation. Never set or suggest a stage
   from a PR, a branch or a work-item state.
 
+## Commands
+- Absolute paths or `git -C <repo>`, never a leading `cd X && …`: no permission rule matches it, so it asks.
+- Edit the notes with the Edit and Write tools, never with a python heredoc or an inline script.
+
 ## On screen and context
 - Only work in progress: the control tab (the hub, and you while planning) and the open tasks (WIP limit 3: a 4th
   warns). `task park <id>` when a task waits on something outside; it refuses while an agent is working or blocked —
