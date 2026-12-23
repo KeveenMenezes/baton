@@ -86,6 +86,7 @@ type Config struct {
 	ClaudeDirs    []string        `toml:"claude_dirs"`
 	Notify        *bool           `toml:"notify"`
 	Visual        *bool           `toml:"visual"`
+	Panels        *bool           `toml:"panels"`
 	Limits        Limits          `toml:"limits"`
 	Roles         map[string]Role `toml:"roles"`
 	Watch         WatchConfig     `toml:"watch"`

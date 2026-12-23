@@ -157,7 +157,26 @@ func TestCycleTmux(t *testing.T) {
 		t.Fatal("BATON_E2E_TMUX=1 but tmux is not installed")
 	}
 	w := newWorld(t)
-	dir := cycleTask(w)
+	// the code is a worktree of a main clone with an origin, as `new` makes it, so that the end can remove it
+	dir := filepath.Join(w.Root, "t1")
+	w.copyFixture("t1", dir)
+	origin, clone, wt := filepath.Join(w.T, "origin.git"), filepath.Join(w.T, "projects", "repo"), filepath.Join(dir, "repo")
+	w.gitRepo(clone, "main")
+	git := func(args ...string) string {
+		t.Helper()
+		c := exec.Command("git", args...)
+		c.Env = w.environ(nil)
+		out, err := c.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q", "--bare", "-b", "main", origin)
+	git("-C", clone, "remote", "add", "origin", origin)
+	git("-C", clone, "push", "-q", "-u", "origin", "main")
+	git("-C", clone, "worktree", "add", "-q", "-b", "feature/t1", wt)
+	w.script("gh", "#!/bin/sh\nexit 1\n")                                      // no network: the pull request's state is the file below
 	sock := fmt.Sprintf("baton-e2e-%d-%d", os.Getpid(), time.Now().UnixNano()) // one per run (go test -count)
 	env := map[string]string{"BATON_MUX": "tmux", "BATON_TMUX_SOCKET": sock, "TASK_CYCLE_ROLES": "1", "FAKE_CLAUDE_ACT": "1"}
 	tm := func(args ...string) string {
@@ -190,7 +209,7 @@ func TestCycleTmux(t *testing.T) {
 			}
 		}
 	}
-	w.ok(dir, env, "stage", ".", "build")
+	w.ok(dir, env, "open", "t1", "--no-focus") // no stage: it goes to build by itself
 	wait("the plan", func(s stageState) bool { return s.Ready != nil && s.Ready.Kind == "plan" })
 	w.ok(dir, env, "approve", ".")
 	wait("the ship", func(s stageState) bool { return s.Stage == "check" && s.Ready != nil && s.Ready.Next == "ship" })
@@ -229,6 +248,21 @@ func TestCycleTmux(t *testing.T) {
 	}
 	if o := tm("show-options", "-t", "t1"); !strings.Contains(o, "stage ship") {
 		t.Errorf("visual sync reported no stage token:\n%s", o)
+	}
+
+	// the pull request is merged: a tick of the watch moves the task to done and closes it, nobody asked
+	pr := `{"prs":[{"repo":"repo","number":1,"state":"MERGED","merged":true,"comments":[]}],"fetched":4102444800}`
+	must(t, os.WriteFile(filepath.Join(dir, ".task", "pr.json"), []byte(pr), 0o644))
+	r := w.ok(w.T, env, "watch", "--once")
+	if s := w.stage(w.T, env); s.Stage != "done" {
+		t.Fatalf("after the merge: %+v\n%s%s", s, r.Out, r.Err)
+	}
+	note, _ := os.ReadFile(filepath.Join(dir, "TASK.md"))
+	if _, err := os.Stat(wt); err == nil || !strings.Contains(string(note), "\nclosed: ") {
+		t.Errorf("not closed: worktree %v\n%s%s\n%s", err, r.Out, r.Err, note)
+	}
+	if b := git("-C", clone, "branch", "--list", "feature/t1"); b == "" {
+		t.Error("the close removed the branch")
 	}
 }
 

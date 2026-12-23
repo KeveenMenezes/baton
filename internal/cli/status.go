@@ -12,6 +12,7 @@ import (
 	"github.com/KeveenMenezes/baton/internal/board"
 	"github.com/KeveenMenezes/baton/internal/cycle"
 	"github.com/KeveenMenezes/baton/internal/memory"
+	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/mux"
 	"github.com/KeveenMenezes/baton/internal/mux/desktop"
 	"github.com/KeveenMenezes/baton/internal/mux/herdr"
@@ -87,7 +88,9 @@ func (e *env) boardTask(i int, r store.Ref, text string, prs bool) board.Task {
 	}
 	if st, err := e.st.State(r.NoteDir); err == nil {
 		t.State = cycle.NormalizeState(st)
+		t.Merged = t.State.Stage == model.StageShip && e.mergedPRs(r.NoteDir, t.State)
 	}
+	t.NotClosed = notClosed(r, text)
 	// idle: since the last write of the note or of any role's transcript. Ported from task_idle_s (task/layout.sh).
 	newest := store.MTime(note(r))
 	for _, role := range []string{"implementer", "tester", "reviewer"} {
@@ -106,8 +109,13 @@ func (e *env) boardTask(i int, r store.Ref, text string, prs bool) board.Task {
 	return t
 }
 
+// notClosed reports whether a finished task still has its worktrees: only the close removes them.
+func notClosed(r store.Ref, text string) bool {
+	return board.Active(memory.TaskStatus(text)) == "done" && memory.FrontMatter(text, "closed") == "" && len(store.Repos(r.Dir)) > 0
+}
+
 // tasksOf lists the tasks of every root (only root `only` when >= 0) whose status keep accepts.
-func (e *env) tasksOf(only int, keep func(text string) bool, prs bool) []board.Task {
+func (e *env) tasksOf(only int, keep func(r store.Ref, text string) bool, prs bool) []board.Task {
 	var out []board.Task
 	for i, root := range e.st.Roots {
 		if only >= 0 && i != only {
@@ -118,7 +126,7 @@ func (e *env) tasksOf(only int, keep func(text string) bool, prs bool) []board.T
 				continue // the bash glob skips hidden folders
 			}
 			text, err := store.ReadNote(note(r))
-			if err != nil || !keep(text) {
+			if err != nil || !keep(r, text) {
 				continue
 			}
 			out = append(out, e.boardTask(i, r, text, prs))
@@ -138,7 +146,7 @@ func runList(args []string, out, errw io.Writer) error {
 		return err
 	}
 	snap := e.snapshotMux()
-	tasks := e.tasksOf(-1, func(text string) bool {
+	tasks := e.tasksOf(-1, func(_ store.Ref, text string) bool {
 		return all || memory.OpenTask(text)
 	}, false)
 	rows := board.List(tasks, snap)
@@ -166,11 +174,11 @@ func (e *env) statusRows(want string, all, prs bool) ([]board.StatusRow, string,
 		only, want = i, id
 	}
 	snap := e.snapshotMux()
-	tasks := e.tasksOf(only, func(text string) bool {
+	tasks := e.tasksOf(only, func(r store.Ref, text string) bool {
 		switch board.Active(memory.TaskStatus(text)) {
 		case "active":
 		case "done":
-			if !all {
+			if !all && !notClosed(r, text) {
 				return false
 			}
 		default:

@@ -136,7 +136,7 @@ type Screen struct {
 	Layout    string // TASK_LAYOUT: auto (workspaces when the multiplexer has groups, else tabs) | tabs
 	WIPLimit  int    // TASK_WIP_LIMIT, default 3: tasks of an epic open at once before task open warns
 	ParkHours int    // TASK_PARK_HOURS, default 8: idle hours before autopark closes a task's screen
-	Panels    bool   // TASK_CYCLE=1: task open adds the cycle and map panels beside the implementer
+	Panels    bool   // TASK_CYCLE, panels, default 1: open adds the cycle and map panels beside the implementer
 }
 
 // Tracker is what the tracker adapters and the PR cache take from the environment (the bash task's names) and the
@@ -310,6 +310,7 @@ func (e Env) Settings() []Setting {
 	add("claude_dirs", strings.Join(e.ClaudeDirs, " "))
 	add("notify", e.Screen.Notify)
 	add("visual", e.Screen.Visual)
+	add("panels", e.Screen.Panels)
 	add("limits.log_keep", e.LogKeep)
 	add("limits.task_kb", e.TaskKB)
 	add("limits.epic_kb", e.EpicKB)
@@ -418,7 +419,7 @@ func screenEnv(s sources, c Config) Screen {
 	sc.Layout = s.str("layout", []string{"TASK_LAYOUT"}, c.Layout, "auto")
 	sc.WIPLimit = s.num("wip_limit", []string{"TASK_WIP_LIMIT"}, c.WIPLimit, 3)
 	sc.ParkHours = s.num("park_hours", []string{"TASK_PARK_HOURS"}, c.ParkHours, 8)
-	sc.Panels = getenv("TASK_CYCLE") == "1"
+	sc.Panels = s.flag("panels", "TASK_CYCLE", c.Panels, true)
 	return sc
 }
 

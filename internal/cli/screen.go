@@ -50,6 +50,19 @@ func (n taskNotes) SessionExists(uuid string) bool {
 	return store.SessionFile(n.e.ClaudeDirs, uuid) != ""
 }
 func (n taskNotes) Cycle() cycle.Snapshot { return n.e.snapshot(n.r.NoteDir) }
+func (n taskNotes) ReviewWaits(on bool) bool {
+	if !on {
+		if err := store.Unmark(n.r.NoteDir, reviewPending); err != nil {
+			n.e.warn(err.Error())
+		}
+		return false
+	}
+	first, err := store.Mark(n.r.NoteDir, reviewPending)
+	if err != nil {
+		n.e.warn(err.Error())
+	}
+	return first
+}
 func (n taskNotes) SetEnvBlocked(p []string) error {
 	_, err := n.e.st.UpdateState(n.r.NoteDir, func(st model.State) (model.State, []string, error) {
 		st.EnvBlocked = append([]string{}, p...)
@@ -76,6 +89,7 @@ func (n epicNotes) SessionExists(uuid string) bool {
 	return store.SessionFile(n.e.ClaudeDirs, uuid) != ""
 }
 func (n epicNotes) Cycle() cycle.Snapshot        { return cycle.Snapshot{} }
+func (n epicNotes) ReviewWaits(bool) bool        { return false }
 func (n epicNotes) SetEnvBlocked([]string) error { return nil }
 
 // newSession is a random (version 4) UUID, lowercase: a role's new session id. Ported from new_uuid (dotfiles

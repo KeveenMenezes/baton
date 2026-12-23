@@ -134,6 +134,12 @@ func Mark(dir, name string) (bool, error) {
 	return true, f.Close()
 }
 
+// Marked reports whether the marker is there.
+func Marked(dir, name string) bool {
+	_, err := os.Stat(Path(dir, name))
+	return err == nil
+}
+
 // Unmark removes a marker (none is fine).
 func Unmark(dir, name string) error {
 	if err := os.Remove(Path(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {

@@ -161,7 +161,7 @@ func (w *world) environ(extra map[string]string) []string {
 		k, _, _ := strings.Cut(kv, "=")
 		// nothing of the caller's task, herdr or baton setup leaks in
 		if strings.HasPrefix(k, "TASK_") || strings.HasPrefix(k, "BATON_") || strings.HasPrefix(k, "HERDR") ||
-			strings.HasPrefix(k, "TMUX") || k == "GH_TOKEN" || k == "CLAUDE_PROJECT_DIR" || k == "CLAUDECODE" {
+			strings.HasPrefix(k, "TMUX") || k == "GH_TOKEN" || k == "CLAUDE_PROJECT_DIR" || k == "CLAUDECODE" || k == "CLAUDE_CODE_SESSION_ID" {
 			continue
 		}
 		m[k] = kv[len(k)+1:]

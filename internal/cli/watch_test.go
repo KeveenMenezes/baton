@@ -8,11 +8,14 @@ import (
 	"testing"
 
 	"github.com/KeveenMenezes/baton/internal/mux/fake"
+
+	"github.com/KeveenMenezes/baton/internal/watch"
 )
 
 type fakeSteps struct{ calls []string }
 
-func (f *fakeSteps) EpicSync(context.Context) error { f.calls = append(f.calls, "sync"); return nil }
+func (f *fakeSteps) EpicSync(context.Context) error        { f.calls = append(f.calls, "sync"); return nil }
+func (f *fakeSteps) Settle(context.Context) []watch.Notice { return nil }
 func (f *fakeSteps) Autopark(context.Context) (string, error) {
 	f.calls = append(f.calls, "autopark")
 	return "", nil

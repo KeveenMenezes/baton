@@ -231,7 +231,7 @@ func TestNewAddRepoClose(t *testing.T) {
 	w.vcs.Dirt = map[string]int{}
 	w.tr.States = map[string]string{filepath.Join(d, "api"): "MERGED"}
 	out = ok(w.run("close", "fix-login", "--yes"))
-	if !strings.Contains(out, "1 branch(es) without a merged PR") || !strings.Contains(out, "yes (MERGED)") ||
+	if !strings.Contains(out, "1 branch(es) not merged") || !strings.Contains(out, "yes (MERGED)") ||
 		!strings.Contains(out, "task closed: fix-login") {
 		t.Errorf("close:\n%s", out)
 	}

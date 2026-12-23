@@ -70,15 +70,19 @@ func runAct(args []string, out, errw io.Writer) error {
 	return e.usage(actUsage)
 }
 
-// undoHint is the offer after a move that can be taken back.
+// undoHint is what follows a move's message: the close it made or not, and the offer to take it back (none once the
+// task closed).
 func (e *env) undoHint(r store.Ref) string {
-	return fmt.Sprintf(" · undo: z, or %s act undo %s (%d s)", e.Prog, r.ID, int(cycle.UndoWindow.Seconds()))
+	if _, err := e.st.Undo(r.NoteDir); err != nil {
+		return e.exitNote
+	}
+	return e.exitNote + fmt.Sprintf(" · undo: z, or %s act undo %s (%d s)", e.Prog, r.ID, int(cycle.UndoWindow.Seconds()))
 }
 
 func (e *env) advance(r store.Ref) error {
-	merged := store.PRRound(r.NoteDir).Merged
 	var gate bool
 	o, err := e.move(r, func(st model.State, f cycle.Facts) (o cycle.Outcome, err error) {
+		merged := e.mergedPRs(r.NoteDir, st)
 		o, gate, err = cycle.Advance(st, r.ID, merged, e.StageBy, f, host.Now())
 		return o, err
 	}, "check_why")
@@ -99,7 +103,7 @@ func (e *env) stageAct(r store.Ref, ns model.Stage) error {
 	return e.stateOut(r, false, o.Message+e.undoHint(r))
 }
 
-// setStage moves the task to ns and keeps the move for an undo; yes: what an exit offers is only said, not asked.
+// setStage moves the task to ns and keeps the move for an undo; yes: no questions (unmerged code keeps a finished task open).
 func (e *env) setStage(r store.Ref, ns model.Stage, yes bool) (cycle.Outcome, error) {
 	return e.move(r, func(st model.State, f cycle.Facts) (cycle.Outcome, error) {
 		return cycle.SetStage(st, r.ID, ns, e.StageBy, yes, f, host.Now()), nil

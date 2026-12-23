@@ -271,7 +271,7 @@ func status(d Data, loc *time.Location, now time.Time, prog string) string {
 	st := d.State
 	D, R, Y := tui.Dim, tui.Reset, tui.Amber
 	if st.Stage == model.StageNone {
-		return Y + "stage not set" + R + D + ": " + prog + " stage " + d.ID + " <stage>" + R
+		return Y + "stage not set" + R + D + ": " + prog + " open " + d.ID + " starts it in build" + R
 	}
 	s := string(st.Stage)
 	if n := len(st.StageLog); n > 0 {

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/KeveenMenezes/baton/internal/model"
 	"github.com/KeveenMenezes/baton/internal/mux"
 )
 
@@ -101,6 +102,12 @@ func needs(t Task) string {
 	}
 	if len(st.EnvBlocked) > 0 {
 		out = append(out, "blocked env")
+	}
+	if st.Stage == model.StageShip && t.Merged && st.Ready == nil {
+		out = append(out, "PR merged → done")
+	}
+	if t.NotClosed {
+		out = append(out, "done but not closed")
 	}
 	return strings.Join(out, ", ")
 }
@@ -250,6 +257,9 @@ func (r StatusRow) Lines() []string {
 		out = append(out, "     next: "+cut(r.Next, 140))
 	} else {
 		out = append(out, "     "+cY+"next: (empty — the note has no Next step)"+cR)
+	}
+	if r.Needs != "" {
+		out = append(out, "     "+cY+"needs: "+r.Needs+cR)
 	}
 	for _, p := range r.PRs {
 		out = append(out, "     pr: "+p)

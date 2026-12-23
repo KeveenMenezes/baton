@@ -218,7 +218,7 @@ func TestOpenClosesThePopup(t *testing.T) {
 // map add-node puts the map pane up in baton (the bash ran the map-pane effect before); an effect nobody runs is
 // a warning, never dropped in silence.
 func TestMapPaneOnScreen(t *testing.T) {
-	_, run := fixture(t, map[string]string{"BATON_EFFECTS_ONLY": "", "BATON_EFFECTS": "", "TASK_CYCLE": "1"})
+	_, run := fixture(t, map[string]string{"BATON_EFFECTS_ONLY": "", "BATON_EFFECTS": ""})
 	m := &fake.Mux{}
 	host.Mux = m
 	ok := must(t)

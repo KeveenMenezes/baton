@@ -45,6 +45,10 @@ func TestSetStage(t *testing.T) {
 			[]string{"stage: ship → build"}, eff([]string{"relabel"}, []string{"roles", "ship", "build"}, []string{"exit", "build", "0"}), 0},
 		{"ship with failing criteria warns", model.State{Stage: model.StageCheck}, model.StageShip, Facts{Passing: 1, Total: 2}, 0, false, "",
 			[]string{"stage: check → ship", "ship with acceptance 1/2 passing"}, eff([]string{"relabel"}, []string{"roles", "check", "ship"}, []string{"exit", "ship", "0"}), 1},
+		{"a reopened task needs the plan again", model.State{Stage: model.StageDone, PlanApproved: true}, model.StageBuild, Facts{}, 0, false, "",
+			[]string{"stage: done → build"}, eff([]string{"relabel"}, []string{"roles", "done", "build"}, []string{"exit", "build", "0"}), 0},
+		{"check again: a fresh review", model.State{Stage: model.StageCheck, PlanApproved: true, CheckPhase: "test"}, model.StageCheck, Facts{}, 0, true, "review",
+			nil, eff([]string{"relabel"}, []string{"roles", "check", "check"}, []string{"exit", "check", "0"}), 0},
 		{"same stage: no log, no roles", model.State{Stage: model.StageBuild, PlanApproved: true}, model.StageBuild, Facts{}, 0, true, "",
 			nil, eff([]string{"relabel"}, []string{"exit", "build", "0"}), 0},
 	}
@@ -85,7 +89,7 @@ func TestReady(t *testing.T) {
 	}{
 		{"plan", model.State{Stage: model.StageBuild}, model.StageBuild, "plan: x", "no", Facts{Prog: "task"}, model.StageBuild,
 			[]string{"ready: plan: x — plan, check no (small), next build (waiting for the user)"}, []string{"relabel", "notify-ready"},
-			"plan ready (check: no) — the user approves it (y in the cycle panel, or task approve t1)"},
+			"plan ready (check: no) — the user approves it (y in its cycle panel or hub)"},
 		{"build done starts the check", approved, model.StageCheck, "done", "", Facts{Prog: "task"}, model.StageCheck,
 			[]string{"ready: build done — done; the check starts", "stage: build → check"}, []string{"relabel", "roles", "exit"},
 			"build done: the check started (reviewer, then tester)"},
@@ -94,17 +98,28 @@ func TestReady(t *testing.T) {
 			[]string{"relabel", "roles", "exit"}, "build done: check skipped (check: no) — now in ship"},
 		{"plan not approved: a proposal", model.State{Stage: model.StageBuild}, model.StageCheck, "", "", Facts{Prog: "task"}, model.StageBuild,
 			[]string{"ready: next check (waiting for the user)"}, []string{"relabel", "notify-ready"},
-			"ready for check — the user confirms with: task stage t1 check"},
+			"ready for check — the user confirms it (y in its cycle panel or hub)"},
 		{"failed test: back to build", model.State{Stage: model.StageCheck, CheckPhase: "test", PlanApproved: true}, model.StageBuild, "repro: x", "", Facts{Prog: "task"}, model.StageBuild,
 			[]string{"ready: back to build — repro: x", "stage: check → build"}, []string{"relabel", "roles", "exit", "say-implementer"},
 			"back to build (round 1)"},
 		{"ship proposal warns on criteria", model.State{Stage: model.StageCheck, CheckPhase: "test"}, model.StageShip, "", "", Facts{Prog: "task", Passing: 1, Total: 2}, model.StageCheck,
 			[]string{"ready: next ship (waiting for the user)"}, []string{"relabel", "notify-ready"},
-			"ready for ship (warning: acceptance 1/2 passing) — the user confirms with: task stage t1 ship"},
+			"ready for ship (warning: acceptance 1/2 passing) — the user confirms it (y in its cycle panel or hub)"},
 		{"review done, no blocking: tester", model.State{Stage: model.StageCheck, CheckPhase: "review"}, model.StageCheck, "review done", "", Facts{Prog: "task"}, model.StageCheck,
 			[]string{"check: review done — review done; the tester starts"}, []string{"park-role", "start-tester"}, "review done"},
 		{"review done, blocking: back to build", model.State{Stage: model.StageCheck, CheckPhase: "review", PlanApproved: true}, model.StageCheck, "", "", Facts{Prog: "task", Blocking: "[f1] a.go:3 nil"}, model.StageBuild,
 			[]string{"check: blocking findings open → back to build", "stage: check → build"}, []string{"relabel", "roles", "exit"}, "review done"},
+		{"the implementer's new commits: a fresh review", model.State{Stage: model.StageCheck, CheckPhase: "test", PlanApproved: true}, model.StageCheck, "fixed x", "", Facts{Role: model.RoleImplementer}, model.StageCheck,
+			[]string{"ready: new commits during check — fixed x; a fresh review starts"}, []string{"relabel", "roles", "exit"},
+			"a fresh review of the new commits starts by itself"},
+		{"new commits during the review too", model.State{Stage: model.StageCheck, CheckPhase: "review", PlanApproved: true}, model.StageCheck, "", "", Facts{Role: model.RoleImplementer, Blocking: "[f1]"}, model.StageCheck,
+			[]string{"ready: new commits during check; a fresh review starts"}, []string{"relabel", "roles", "exit"},
+			"a fresh review of the new commits starts by itself"},
+		{"the old review ends: the fresh one follows", model.State{Stage: model.StageCheck, CheckPhase: "review"}, model.StageCheck, "", "", Facts{Role: model.RoleReviewer, ReviewWaits: true}, model.StageCheck,
+			[]string{"check: review of older commits done; a fresh review follows"}, []string{"roles"},
+			"the code changed during the review: a fresh reviewer starts when you stop"},
+		{"the tester's ship waits for the fresh review", model.State{Stage: model.StageCheck, CheckPhase: "review"}, model.StageShip, "", "", Facts{Role: model.RoleTester}, model.StageCheck,
+			nil, nil, "not proposed: the code changed, a fresh review runs first (then the tester)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -196,11 +211,11 @@ func TestNormalizeState(t *testing.T) {
 }
 
 func TestStageText(t *testing.T) {
-	if got := StageText(model.State{}, "t1", "task"); got != "stage not set (task stage t1 <stage>)" {
+	if got := StageText(model.State{}, "t1", "task"); got != "stage not set (task open t1 starts it in build)" {
 		t.Error(got)
 	}
 	got := StageText(model.State{Stage: model.StageCheck, Ready: &model.Ready{Next: model.StageShip}}, "t1", "task")
-	if got != "check · ready for ship (task stage t1 ship)" {
+	if got != "check · ready for ship (y in its cycle panel or hub)" {
 		t.Error(got)
 	}
 }

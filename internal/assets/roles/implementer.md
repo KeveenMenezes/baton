@@ -32,8 +32,6 @@ themselves. The user is called at two gates only: your plan, and ship. Only `tas
 - **Back from check** (a blocking finding or a failed test, round + 1): fix the findings the briefing lists, then `task ready . check` again.
 - **ship:** the pull request (`task pr-body .` gives the description; posting needs the user's approval); a change a
   colleague asks for: `task ready . build --note "PR round: <summary>"`.
-- **No stage yet:** propose one with `task ready . <stage> --note "<why>"`, judging only the development work, never
-  the PR or the Azure/GitHub state.
 - **The change map is optional:** only when the change touches 3 or more systems (`task map . add-node …`,
   `add-edge`, `set <node> doing|done|failed`; labels in English).
 - A Stop hook reminds you once per stage to update Next step's first line and to call `task ready` when done; do

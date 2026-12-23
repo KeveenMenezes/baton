@@ -12,8 +12,9 @@ import (
 // first, then its arguments.
 //
 //	relabel                     the task's workspace reports its stage (visual_report)
-//	roles <prev> <next>         the new stage's role gets its briefing, the previous one is parked (cycle_roles)
-//	exit <stage> <0|1>          what an exit does: offer task close, park (cycle_exit; 1 = --yes)
+//	roles <prev> <next>         the new stage's role gets its briefing, the previous one is parked (cycle_roles);
+//	                            check check is a fresh review of the new commits
+//	exit <stage> <0|1>          what an exit does: close the finished task, park (cycle_exit; 1 = --yes: no questions)
 //	notify-ready <next> <kind>  the user is told a proposal waits (visual_notify_ready)
 //	say-implementer <message>   a prompt to the implementer, when it runs (cycle_say_implementer)
 //	brief <role> <what>         start or find the role and send it its briefing (cycle_brief_role)
@@ -22,12 +23,19 @@ import (
 //	map-pane                    the map panel appears under the cycle panel (cycle_map_pane_if_needed)
 type Effect []string
 
-// Facts are what a transition needs from outside the state: the acceptance criteria and the open blocking findings.
+// Facts are what a transition needs from outside the state: the acceptance criteria, the open blocking findings and
+// who is asking.
 type Facts struct {
 	Passing, Total int    // acceptance criteria passing / in all
 	Blocking       string // the open blocking findings in one line; "" when none
 	Prog           string // the command's name in the messages ("": baton)
+
+	Role        model.Role // the role agent that runs the command ("": not known, or the user)
+	ReviewWaits bool       // a fresh review waits for the running reviewer to stop
 }
+
+// onScreen is where the user answers a proposal: a key, never a command to type.
+const onScreen = "y in its cycle panel or hub"
 
 func (f Facts) prog() string { return progOr(f.Prog) }
 
@@ -77,15 +85,16 @@ func StampOf(at time.Time) model.Stamp {
 }
 
 // SetStage moves the task to s (valid; whether the step is usual is StepOK's question, asked before). A step back
-// to build from check or ship starts a round; a round back from check keeps the approved plan, a first stage or a
-// colleague's PR round (ship → build) needs it again. Going to ship with failing criteria warns, never refuses.
+// to build from check or ship starts a round; a round back from check keeps the approved plan, a first stage, a
+// colleague's PR round (ship → build) or a reopened task (done → build) needs it again. check → check is a fresh
+// review of the same round. Going to ship with failing criteria warns, never refuses.
 // Ported from cmd_stage (dotfiles task/cycle.sh).
 func SetStage(st model.State, id string, s model.Stage, by string, yes bool, f Facts, at time.Time) Outcome {
 	prev := st.Stage
 	if (prev == model.StageCheck || prev == model.StageShip) && s == model.StageBuild {
 		st.Rounds++
 	}
-	if prev == model.StageNone || (prev == model.StageShip && s == model.StageBuild) {
+	if prev == model.StageNone || (s == model.StageBuild && (prev == model.StageShip || Finished(prev))) {
 		st.PlanApproved = false
 	}
 	st.CheckPhase = ""
@@ -105,13 +114,16 @@ func SetStage(st model.State, id string, s model.Stage, by string, yes bool, f F
 		o.log(fmt.Sprintf("ship with acceptance %s passing", f.Count()))
 	}
 	o.effect("relabel")
-	if prev != s {
+	if prev != s || s == model.StageCheck {
 		o.effect("roles", string(prev), string(s))
 	}
 	o.effect("exit", string(s), bit(yes))
 	o.Message = StageText(o.State, id, f.Prog)
 	return o
 }
+
+// Finished reports whether s is an end of the cycle: the task has nothing left to do.
+func Finished(s model.Stage) bool { return s == model.StageDone || s == model.StageDiscarded }
 
 func none(s model.Stage) string {
 	if s == model.StageNone {
@@ -133,10 +145,10 @@ func StageText(st model.State, id, prog string) string {
 	prog = progOr(prog)
 	s := string(st.Stage)
 	if s == "" {
-		s = fmt.Sprintf("stage not set (%s stage %s <stage>)", prog, id)
+		s = fmt.Sprintf("stage not set (%s open %s starts it in build)", prog, id)
 	}
 	if st.Ready != nil {
-		s += fmt.Sprintf(" · ready for %s (%s stage %s %s)", st.Ready.Next, prog, id, st.Ready.Next)
+		s += fmt.Sprintf(" · ready for %s (%s)", st.Ready.Next, onScreen)
 	}
 	return s
 }
@@ -194,7 +206,8 @@ func setReady(st model.State, next model.Stage, note, kind, chk, why string, at 
 
 // Ready is the agent saying its part is done. In build, ready build asks for the plan approval (gate 1, with the
 // plan's check decision) and ready check starts the check once the plan is approved (with check no: straight to
-// ship); in check, ready check ends the review, ready build sends the task back (a failed test), ready ship proposes
+// ship); in check, ready check ends the review — or, from the implementer (new
+// commits), starts a fresh one —, ready build sends the task back (a failed test), ready ship proposes
 // ship (gate 2); in ship, ready build starts a new round. Anything else waits for the user.
 // next must be valid; chk/why come from ParseCheck ("" when not given).
 // Ported from cmd_ready (dotfiles task/cycle.sh).
@@ -213,7 +226,7 @@ func Ready(st model.State, id string, next model.Stage, note, chk, why string, f
 		if chk != "" {
 			o.Message += " (check: " + chk + ")"
 		}
-		o.Message += fmt.Sprintf(" — the user approves it (y in the cycle panel, or %s approve %s)", f.prog(), id)
+		o.Message += " — the user approves it (" + onScreen + ")"
 		return o
 	case [2]model.Stage{model.StageBuild, model.StageCheck}:
 		if st.PlanApproved && !st.CheckNeeded() {
@@ -231,10 +244,28 @@ func Ready(st model.State, id string, next model.Stage, note, chk, why string, f
 			return o
 		}
 	case [2]model.Stage{model.StageCheck, model.StageCheck}:
+		switch {
+		case f.Role == model.RoleImplementer:
+			o := Outcome{State: st}
+			o.log("ready: new commits during check" + with(note) + "; a fresh review starts")
+			o.merge(SetStage(st, id, model.StageCheck, "agent", true, f, at))
+			o.Message = "a fresh review of the new commits starts by itself"
+			return o
+		case f.ReviewWaits:
+			o := Outcome{State: st}
+			o.log("check: review of older commits done" + with(note) + "; a fresh review follows")
+			o.effect("roles", string(model.StageCheck), string(model.StageCheck))
+			o.Message = "the code changed during the review: a fresh reviewer starts when you stop"
+			return o
+		}
 		if st.CheckPhase == model.PhaseReview {
 			o := ReviewDone(st, id, note, f, at)
 			o.Message = "review done"
 			return o
+		}
+	case [2]model.Stage{model.StageCheck, model.StageShip}:
+		if f.Role == model.RoleTester && st.CheckPhase == model.PhaseReview {
+			return Outcome{State: st, Message: "not proposed: the code changed, a fresh review runs first (then the tester)"}
 		}
 	case [2]model.Stage{model.StageCheck, model.StageBuild}, [2]model.Stage{model.StageShip, model.StageBuild}:
 		o := Outcome{State: st}
@@ -251,7 +282,7 @@ func Ready(st model.State, id string, next model.Stage, note, chk, why string, f
 	if next == model.StageShip && !f.AllPass() {
 		acc = fmt.Sprintf(" (warning: acceptance %s passing)", f.Count())
 	}
-	o.Message = fmt.Sprintf("ready for %s%s — the user confirms with: %s stage %s %s", next, acc, f.prog(), id, next)
+	o.Message = fmt.Sprintf("ready for %s%s — the user confirms it (%s)", next, acc, onScreen)
 	return o
 }
 

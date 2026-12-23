@@ -1,5 +1,5 @@
 // Package watch is `baton watch`: the daemon that, every minute, syncs the epics, parks idle tasks, tells the user
-// about agents that turned blocked and checks the PRs of the tasks in ship. Ported from task watch (dotfiles
+// about agents that turned blocked, checks the PRs of the tasks in ship and settles what waits on nobody. Ported from task watch (dotfiles
 // task/watch.sh): the same stamps and files in ~/.cache/task and the same log lines. The steps that act on the
 // tasks (epic sync, autopark, the PR sync and nudge) come through the Steps port.
 package watch
@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -32,7 +33,13 @@ type Steps interface {
 	Autopark(ctx context.Context) (string, error)
 	// CycleTick refreshes the task's PR state (sync true) and drafts a nudge when one is due.
 	CycleTick(ctx context.Context, id string, sync bool) error
+	// Settle moves the tasks that wait on nobody (a merged ship, a tester the preflight held, a pending review, a
+	// close) and returns what the user should know.
+	Settle(ctx context.Context) []Notice
 }
+
+// Notice is something to tell the user: once while its Key keeps coming back, every time without one.
+type Notice struct{ Key, Title, Body string }
 
 // Watcher runs the ticks.
 type Watcher struct {
@@ -106,6 +113,32 @@ func (w *Watcher) Tick(ctx context.Context) {
 		w.inShip = now
 		w.say("ship: %d task(s) checked (PR state, nudge)", len(ids))
 	}
+	w.settle(ctx)
+}
+
+// settle runs the Settle step and notifies: a notice with a key once, and again only after it was gone.
+func (w *Watcher) settle(ctx context.Context) {
+	f := filepath.Join(w.Env.Cache, "watch-waits.json")
+	var before []string
+	if b, err := os.ReadFile(f); err == nil {
+		_ = json.Unmarshal(b, &before)
+	}
+	now := []string{}
+	for _, n := range w.Steps.Settle(ctx) {
+		if n.Key != "" {
+			now = append(now, n.Key)
+			if slices.Contains(before, n.Key) {
+				continue
+			}
+		}
+		if w.Notify {
+			_ = w.Mux.Notify(ctx, n.Title, n.Body, "request")
+		}
+		w.say("%s (%s)", n.Title, n.Body)
+	}
+	b, _ := json.Marshal(now)
+	_ = os.MkdirAll(w.Env.Cache, 0o755)
+	_ = os.WriteFile(f, append(b, '\n'), 0o644)
 }
 
 // lastLine is the error's last line without colours, skipping the progress lines (→).

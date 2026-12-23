@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ type Notes interface {
 	Log(line string)                       // a Log line (the Next step block follows)
 	SessionExists(uuid string) bool        // the agent runtime has a transcript for that session
 	Cycle() cycle.Snapshot                 // the cycle files, read now
+	ReviewWaits(on bool) bool              // a fresh review waits for the running reviewer (true: it did not before)
 	SetEnvBlocked(problems []string) error // the state's env_blocked (empty: the tester may start)
 }
 
@@ -131,7 +133,8 @@ func (s *Service) run(ctx context.Context, t Task, kind string, a []string) erro
 	return nil
 }
 
-// exit: done and discarded offer task close (the Desk asks, or closes with yes); paused parks the task.
+// exit: done and discarded close the task (the Desk, which asks only about unmerged code and never with yes); paused
+// parks it.
 // Ported from cycle_exit (dotfiles task/cycle.sh).
 func (s *Service) exit(ctx context.Context, t Task, stage string, yes bool) error {
 	switch stage {
@@ -173,11 +176,14 @@ func (s *Service) startTester(ctx context.Context, t Task) error {
 	if s.Preflight != nil {
 		problems = s.Preflight(ctx, t)
 	}
+	was := t.Notes.Cycle().State.EnvBlocked
 	if err := t.Notes.SetEnvBlocked(problems); err != nil {
 		s.Warn("could not write the preflight of " + t.ID + ": " + err.Error())
 	}
 	if len(problems) > 0 {
-		t.Notes.Log(fmt.Sprintf("check: blocked: env — %s (%s preflight %s when fixed)", strings.Join(problems, ";"), s.prog(), t.ID))
+		if !slices.Equal(was, problems) { // baton watch asks again on every tick
+			t.Notes.Log(fmt.Sprintf("check: blocked: env — %s (the tester starts when it is fixed)", strings.Join(problems, ";")))
+		}
 		return nil
 	}
 	if !s.Roles {
@@ -218,7 +224,7 @@ func (s *Service) notifyReady(ctx context.Context, t Task, next, kind string) {
 	if kind == "plan" {
 		next = "plan"
 	}
-	_ = s.Mux.Notify(ctx, short+" ready: "+next, ws+" — y in its cycle panel", "request")
+	_ = s.Mux.Notify(ctx, short+" ready: "+next, ws+" — y in its cycle panel or hub", "request")
 }
 
 func (s *Service) name(t Task, r model.Role) string {
@@ -276,7 +282,8 @@ func (s *Service) parkRole(ctx context.Context, t Task, r model.Role) {
 }
 
 // roles: the role of the new stage gets its briefing (started if needed; a fresh reviewer for each check); leaving
-// the check parks the reviewer and the tester. Ported from cycle_roles (dotfiles task/cycle.sh).
+// the check parks the reviewer and the tester. check → check is a fresh review of new commits: a reviewer still at work
+// keeps it waiting (Notes.ReviewWaits; baton watch asks again). Ported from cycle_roles (dotfiles task/cycle.sh).
 func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) error {
 	if !s.Roles {
 		return nil
@@ -293,18 +300,28 @@ func (s *Service) roles(ctx context.Context, t Task, prev, next model.Stage) err
 		s.parkRole(ctx, t, model.RoleReviewer)
 		s.parkRole(ctx, t, model.RoleTester)
 	}
+	if next != model.StageCheck {
+		t.Notes.ReviewWaits(false)
+	}
 	if nr == "" {
 		return nil
 	}
-	if nr == model.RoleReviewer && prev != model.StageCheck {
+	if nr == model.RoleReviewer {
 		if old := t.Notes.Field("session_reviewer"); old != "" {
 			closed, ok := s.freshReviewer(ctx, t, place, old)
 			if !ok {
-				t.Notes.Log(fmt.Sprintf("check: the previous reviewer is still busy; the fresh review waits (%s stage %s check again when it is idle)", s.prog(), t.ID))
+				if t.Notes.ReviewWaits(true) {
+					s.Warn(fmt.Sprintf("the reviewer of %s is still at work: the fresh review waits", t.ID))
+					t.Notes.Log("check: the previous reviewer is still busy; the fresh review starts when it stops")
+				}
 				return nil
 			}
 			_ = t.Notes.SetField("previous_reviewer", previousReviewers(t.Notes.Field("previous_reviewer"), old, closed))
 			_ = t.Notes.DelField("session_reviewer")
+		}
+		t.Notes.ReviewWaits(false)
+		if prev == model.StageCheck {
+			s.parkRole(ctx, t, model.RoleTester) // it tests again after the review
 		}
 	}
 	return s.briefAt(ctx, t, place, nr, string(next))
@@ -337,7 +354,6 @@ func (s *Service) freshReviewer(ctx context.Context, t Task, place placement, ol
 		return "", true
 	}
 	if st := s.statusOf(ctx, a); mux.Busy(st) {
-		s.Warn(fmt.Sprintf("the reviewer of %s is %s: the fresh review waits", t.ID, st))
 		return "", false
 	}
 	rt, err := s.roleTab(ctx, t, place, model.RoleReviewer)

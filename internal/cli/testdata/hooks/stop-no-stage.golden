@@ -1,8 +1,3 @@
 == run 1 ==
-{
-  "decision": "block",
-  "reason": "Task cycle: this task has no stage yet. Before you stop, propose one with task ready . <stage> --note \"<why>\", judging only the development work (plan written? code done? tests passing? QA running?), never the PR or the Azure/GitHub state. Then stop."
-}
 == code/t1/.task/ ==
-reminded-none-r1
 state.json

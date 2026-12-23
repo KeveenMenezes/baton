@@ -64,10 +64,12 @@ func TestNeeds(t *testing.T) {
 		{"confirm", model.State{Ready: &model.Ready{Next: "check"}}, "", "confirm check"},
 		{"confirm null", model.State{Ready: &model.Ready{}}, "", "confirm null"},
 		{"env", model.State{EnvBlocked: []string{"vpn"}}, "", "blocked env"},
+		{"merged", model.State{Stage: model.StageShip}, "", "PR merged → done"},
+		{"not closed", model.State{Stage: model.StageDone}, "", "done but not closed"},
 		{"both", model.State{Ready: &model.Ready{Next: "check"}, EnvBlocked: []string{"vpn"}}, "", "confirm check, blocked env"},
 	}
 	for _, c := range cases {
-		if got := needs(Task{State: c.st, Accept: c.accept}); got != c.want {
+		if got := needs(Task{State: c.st, Accept: c.accept, Merged: c.name == "merged", NotClosed: c.name == "not closed"}); got != c.want {
 			t.Errorf("%s: needs = %q, want %q", c.name, got, c.want)
 		}
 	}

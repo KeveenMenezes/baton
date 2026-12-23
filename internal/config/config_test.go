@@ -360,7 +360,7 @@ func TestSettings(t *testing.T) {
 	if s := got["mux"]; s.Value != "herdr" || s.Source != "default" {
 		t.Errorf("mux: %+v", s)
 	}
-	if len(got) != 12+4*len(Roles)+4+4+5 {
+	if len(got) != 13+4*len(Roles)+4+4+5 {
 		t.Errorf("%d settings", len(got))
 	}
 }

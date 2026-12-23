@@ -337,7 +337,7 @@ func (s *Service) EpicUp(ctx context.Context, e Epic) (string, error) {
 }
 
 // Up is the task's main tab, made when missing: its own workspace (dev tab) or its tab in the epic's workspace,
-// the implementer's pane labeled, the cycle and map panels (TASK_CYCLE=1), the stage tokens, the epic's WIP; a task
+// the implementer's pane labeled, the cycle and map panels (unless panels = false), the stage tokens, the epic's WIP; a task
 // brought back up is unparked. Ported from task_up (dotfiles task/layout.sh).
 func (s *Service) Up(ctx context.Context, t Task) (ws, tab string, err error) {
 	snap, err := s.Mux.Snapshot(ctx)
@@ -400,7 +400,7 @@ const (
 )
 
 // Panels opens the cycle panel right of the implementer's pane and, when the task has a change map, the map panel
-// under it; only with TASK_CYCLE=1 unless forced (task panels). Ported from cycle_panels_up (dotfiles task/cycle.sh).
+// under it; not with panels = false (TASK_CYCLE=0) unless forced (task panels). Ported from cycle_panels_up (dotfiles task/cycle.sh).
 func (s *Service) Panels(ctx context.Context, t Task, pane string, force bool) {
 	if !s.Env.Panels && !force || s.Desk == nil {
 		return

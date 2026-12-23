@@ -19,7 +19,7 @@ import (
 
 func init() {
 	register(Command{Name: "watch", Usage: "watch [--once] [--interval S] | install | uninstall | status",
-		Summary: "the daemon: epic sync, autopark, blocked-agent notifications and the PRs of tasks in ship (install: launchd on macOS, systemd --user on Linux)",
+		Summary: "the daemon: epic sync, autopark, notifications, the PRs of tasks in ship (merged: done and closed) and the testers waiting on the preflight (install: launchd on macOS, systemd --user on Linux)",
 		Run:     runWatch})
 }
 
@@ -30,9 +30,13 @@ var watchSteps watch.Steps
 type goSteps struct{ e *env }
 
 func (g goSteps) EpicSync(ctx context.Context) error {
+	g.e.autoClose = true
 	g.e.epicSync(ctx, g.e.st.Tasks(), false)
 	return nil
 }
+
+// Settle moves what waits on nobody (settle.go).
+func (g goSteps) Settle(ctx context.Context) []watch.Notice { return g.e.settle(ctx) }
 
 func (g goSteps) CycleTick(ctx context.Context, id string, sync bool) error {
 	return g.e.cycleTickStep(ctx, id, sync)
