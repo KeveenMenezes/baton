@@ -37,7 +37,7 @@ flowchart LR
 | `internal/stats` | `stats`: token use per session from the agent runtime's transcripts, the task cycle's numbers, the agents' task calls (stats.py's JSON and text); reads the notes read-only, `--save` writes through `store` | – | reads transcripts and notes |
 | `internal/mapgraph` | `map render`: layered drawing of the change map in box characters (no graph-easy), work order, legend | `cycle`, `model` | none |
 | `internal/board` | the rows of `status` and `list` (JSON and text) from tasks + a mux snapshot | `model`, `mux` (types) | none |
-| `internal/tui[/…]` | the live screens in Bubble Tea (ADR 0010): the palette, `Cut`, `Trail` (the herdr tab bar's `visual trail`), the `Actions` port (`proc/` runs a program: the cli's adapter runs this binary, ADR 0012; `Fake`), `tuitest/` (goldens, keys, a model driven without timers); one subpackage per screen with a pure `Frame` and an `Update` tested by messages: `boardview/` (`board`), `panel/` (the loop the panels share: redraw when the inputs change, the message line, q/r), `cyclepanel/` (`cycle --watch`), `mappanel/` (`map render --watch`), `hub/` (`hub`/`pick`: the rows of tasks, epics and folders, the fuzzy search, the preview, the confirmations and pickers of each key, the `--pane` of an epic) | `model`, `cycle`, `board`, `mapgraph`, `memory` | the terminal (Bubble Tea); actions through the port |
+| `internal/tui[/…]` | the live screens in Bubble Tea (ADR 0010): the palette, `Cut`, `Trail` (the herdr tab bar's `visual trail`), the action keys every screen shares and the verb of each (`keys.go`: `Act`, `StageMenu`, ADR 0013), the `Actions` port (`proc/` runs a program: the cli's adapter runs this binary, ADR 0012; `Fake`), `tuitest/` (goldens, keys, a model driven without timers); one subpackage per screen with a pure `Frame` and an `Update` tested by messages: `boardview/` (`board`), `panel/` (the loop the panels share: redraw when the inputs change, the message line, r; q is ignored, ctrl-c closes), `cyclepanel/` (`cycle --watch`), `mappanel/` (`map render --watch`), `hub/` (`hub`/`pick`: the rows of tasks, epics and folders, the fuzzy search, the preview, the confirmations and pickers of each key, the `--pane` of an epic) | `model`, `cycle`, `board`, `mapgraph`, `memory` | the terminal (Bubble Tea); actions through the port |
 | `internal/config` | `config.toml` (spaces, mux, roles, limits, watch; `Load`, `Parse`, `Init`) and `Env`: each setting from the environment, else the file, else its default, with its source (ADR 0006) | – | reads the config file; `init` writes it |
 | `internal/e2e` | end-to-end tests of the built binary in temporary roots (test files only): the goldens recorded from the bash `task` before it was removed (`testdata/bash/`, recorded with `-bash <dotfiles>/bin/task`), the cycle, both layouts, concurrent writers; tmux with `BATON_E2E_TMUX=1`, herdr with the build tag `herdr` and `E2E_SESSION`, a real Claude with `BATON_E2E_CLAUDE=1` | – (runs `cmd/baton`) | temporary folders, the built binary, git, tmux/herdr when enabled |
 | `internal/preflight` | the checks before the tester starts: the `[[preflight]]` list of `config.toml` (a shell command each, by space, with a timeout) and the GitHub check of the task's first repository (ADR 0009) | `config` | runs the checks (`sh -c`, `gh`) |
@@ -148,8 +148,14 @@ run off screen gets `BATON_QUIET=1` and answers with one status line (`internal/
 for 3 s or until the next key; only a failure takes its full screen, with long lines wrapped; a command on the pane's
 terminal that fails waits there for enter, where its message is. Off a terminal, stderr never has colors.
 `TestHubKeysReachTheCLI` runs what every hub key calls through the real parser. `internal/cli/host.go` holds what a command
-takes from the process (environment, working folder, clock, the yes/no prompt), so the commands are tested without
+takes from the process (environment, working folder, clock, the yes/no question), so the commands are tested without
 one.
+
+The user's moves go through one layer (ADR 0013): `baton act advance|stage|park|ask|undo` (`internal/cli/act.go`),
+which never asks. A stage move or a park can be taken back for 60 seconds (`.task/undo.json`; `cycle.Undo`). A question
+(`host.Ask`: one key, no terminal = no) is left for closing a task with an unmerged branch and for writes to GitHub or
+Azure, and `--yes` answers it. Every command reads its flags with `e.parse`: any position, an unknown one is an error,
+`-y` is `--yes` and `-n` is `--dry-run`.
 
 `task` is a link to `baton` (the dotfiles' `install.sh` makes it): run under that name, baton says `task` in its
 messages (`BATON_PROG`) and takes the bash's old command names (`internal/cli/legacy.go`: `hooks` → `doctor hooks`,
